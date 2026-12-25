@@ -219,6 +219,38 @@ class TestAuthorizedEffects(unittest.TestCase):
         self.assert_denied(self.execute())
         self.assertEqual(len(self.gate.list_receipts()), 1)
 
+    def test_require_utc_returns_the_exact_utc_instant_or_rejects(self):
+        from datetime import datetime, timedelta, timezone
+        from zoneinfo import ZoneInfo
+        from lakehouse.delta.reader_as_of import require_utc
+
+        chi = ZoneInfo("America/Chicago")
+        utc = datetime(2026, 6, 15, 13, 40, 0, 123456, tzinfo=timezone.utc)
+        for same_instant in (
+            utc,
+            datetime(2026, 6, 15, 8, 40, 0, 123456, tzinfo=chi),  # CDT, UTC-5
+            datetime(2026, 6, 15, 15, 40, 0, 123456, tzinfo=timezone(timedelta(hours=2))),
+        ):
+            with self.subTest(value=same_instant.isoformat()):
+                result = require_utc(same_instant)
+                self.assertEqual(result, utc)
+                self.assertEqual(result.utcoffset(), timedelta(0))
+                self.assertEqual(result.replace(tzinfo=None), utc.replace(tzinfo=None))
+        # CST, UTC-6: 30 minutes after the fall-back overlap ends at 02:00.
+        self.assertEqual(
+            require_utc(datetime(2025, 11, 2, 2, 30, tzinfo=chi)).replace(tzinfo=None),
+            datetime(2025, 11, 2, 8, 30),
+        )
+        for msg, bad in (
+            ("datetime must be timezone-aware", datetime(2026, 6, 15, 8, 40)),
+            ("nonexistent DST datetime \\(spring-forward gap\\) is rejected", datetime(2026, 3, 8, 2, 30, tzinfo=chi)),
+            ("ambiguous DST datetime \\(fold != 0\\) is rejected", datetime(2025, 11, 2, 1, 30, fold=1, tzinfo=chi)),
+            ("ambiguous DST datetime \\(fall-back overlap\\) is rejected", datetime(2025, 11, 2, 1, 30, fold=0, tzinfo=chi)),
+        ):
+            with self.subTest(case=msg):
+                with self.assertRaisesRegex(ValueError, f"^{msg}$"):
+                    require_utc(bad)
+
     def test_dst_and_naive_datetime_guards_across_policy_entrypoints(self):
         from datetime import datetime, timedelta, timezone
         from zoneinfo import ZoneInfo

@@ -24,7 +24,7 @@ import math
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -52,31 +52,19 @@ DecisionTime = datetime | Callable[[], datetime]
 SessionLookup = Callable[[], Mapping[str, Any] | None]
 
 
-from lakehouse.delta.reader_as_of import parse_utc_timestamp
+from lakehouse.delta.reader_as_of import parse_utc_timestamp, require_utc
 
 
 def _parse_time(value: str) -> datetime:
     return parse_utc_timestamp(value)
 
 
-def _require_utc(instant: datetime) -> datetime:
-    if instant.tzinfo is None or instant.utcoffset() is None:
-        raise ValueError("datetime must be timezone-aware")
-    if instant.astimezone(timezone.utc).astimezone(instant.tzinfo).replace(tzinfo=None) != instant.replace(tzinfo=None):
-        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
-    if instant.fold != 0:
-        raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
-    if instant.replace(fold=0).utcoffset() != instant.replace(fold=1).utcoffset():
-        raise ValueError("ambiguous DST datetime (fall-back overlap) is rejected")
-    return instant.astimezone(timezone.utc)
-
-
 def _decision_time(source: DecisionTime) -> datetime:
-    return _require_utc(source() if callable(source) else source)
+    return require_utc(source() if callable(source) else source)
 
 
 def _event_time(now_utc: datetime, *, timespec: str = "auto") -> str:
-    return _require_utc(now_utc).isoformat(timespec=timespec).replace("+00:00", "Z")
+    return require_utc(now_utc).isoformat(timespec=timespec).replace("+00:00", "Z")
 
 
 def recorded_at_utc(instant: datetime) -> str:
@@ -267,7 +255,7 @@ class PolicyGateService:
     def _auto_execute_count_last_hour(self, proposer_id: str, now_utc: datetime) -> int:
         # This guards a current write. Include every prior commit since the cutoff,
         # even if a different writer has a faster clock.
-        cutoff = _require_utc(now_utc) - timedelta(hours=1)
+        cutoff = require_utc(now_utc) - timedelta(hours=1)
         # Old writers dropped fractions. Keep their entire last second in the window.
         legacy_second = _event_time(cutoff, timespec="seconds")
         row = self.conn.execute(
@@ -302,7 +290,7 @@ class PolicyGateService:
     ) -> dict[str, Any]:
         """Classify an action against schemas/policy_thresholds.yaml (ADR-0056 G3-b)."""
         if now_utc is not None:
-            now_utc = _require_utc(now_utc)
+            now_utc = require_utc(now_utc)
         classes = self.thresholds["authority_classes"]
         eff_metrics = _effective_metrics(payload or {}, metrics)
 
