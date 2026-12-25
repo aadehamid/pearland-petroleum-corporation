@@ -35,6 +35,7 @@ EXPECTED_MODEL_DEPTHS: dict[str, tuple[str, int]] = {
     "po15_sparkplug_lifecycle": ("safety_all", 10),
     "po19_tank_cert_and_crude_switch": ("safety_all", 12),
     "j29_delivery_isolation": ("safety_all", 10),
+    "wm2_authority": ("safety_all", 10),
 }
 
 ORIGINAL_SIX_MUTANTS: frozenset[str] = frozenset({
@@ -65,6 +66,17 @@ ALL_REGISTERED_MUTANTS: dict[str, str] = {
     "j29_mutant_global_key": "j29_delivery_isolation",
     "j29_mutant_early_load2": "j29_delivery_isolation",
     "j29_mutant_late_leak": "j29_delivery_isolation",
+    "wm2_mutant_allow_over_deny": "wm2_authority",
+    "wm2_mutant_expired_grant": "wm2_authority",
+    "wm2_mutant_backdated_grant": "wm2_authority",
+    "wm2_mutant_revoked_grant": "wm2_authority",
+    "wm2_mutant_retroactive_revocation": "wm2_authority",
+    "wm2_mutant_session_cutoff": "wm2_authority",
+    "wm2_mutant_permit_as_release": "wm2_authority",
+    "wm2_mutant_access_as_permit": "wm2_authority",
+    "wm2_mutant_release_by_requester": "wm2_authority",
+    "wm2_mutant_self_approval": "wm2_authority",
+    "wm2_mutant_level_two_write": "wm2_authority",
 }
 
 CONDITION_14_2_NOTE = (
@@ -298,6 +310,45 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
         uncovered_or_abstracted_labels=(
             "microsecond_utc_formatting_checked_in_hypothesis_not_qnt",
             "sqlite_delta_crash_subprocess_checked_in_r11_t30_not_qnt",
+        ),
+    ),
+    "wm2_authority": ModelRegistryEntry(
+        model="wm2_authority",
+        qnt_path="verification/quint/wm2_authority.qnt",
+        invariant="safety_all",
+        min_depth=10,
+        mutants=(
+            "wm2_mutant_allow_over_deny",
+            "wm2_mutant_expired_grant",
+            "wm2_mutant_backdated_grant",
+            "wm2_mutant_revoked_grant",
+            "wm2_mutant_retroactive_revocation",
+            "wm2_mutant_session_cutoff",
+            "wm2_mutant_permit_as_release",
+            "wm2_mutant_access_as_permit",
+            "wm2_mutant_release_by_requester",
+            "wm2_mutant_self_approval",
+            "wm2_mutant_level_two_write",
+        ),
+        original_mutants=(),
+        runtime_entry_points=(
+            "integration.v2.authority.access_decision",
+            "integration.v2.authority.authority_decision",
+            "integration.v2.authority.lot_release_in_force",
+            "integration.v2.authority.maker_checker_problems",
+            "integration.v2.authority.ot_write_decision",
+        ),
+        uncovered_or_abstracted_labels=(
+            "integer_ticks_in_qnt_vs_utc_z_microseconds_in_python",
+            "one_grant_one_resource_in_qnt_vs_grant_lists_in_python",
+            "identity_resolution_and_delegation_checked_in_unit_tests_not_qnt",
+            "permit_type_equipment_area_work_order_and_status_checked_in_unit_tests_not_qnt",
+            "release_and_permit_expiry_revocation_and_disposition_checked_in_unit_tests_not_qnt",
+            "session_expiry_checked_in_unit_tests_and_crosshair_not_qnt",
+            "deny_has_no_end_or_revocation_in_qnt_vs_full_deny_records_in_python",
+            "dispatch_and_work_read_the_latest_access_decision_in_qnt_vs_one_decision_per_request_in_python",
+            "approval_expiry_and_escalation_checked_in_unit_tests_and_crosshair_not_qnt",
+            "r22_decision_history_checked_in_unit_tests_not_qnt",
         ),
     ),
 }
@@ -2565,6 +2616,107 @@ def replay_j29_delivery_isolation() -> ModelReplayResult:
     return _pack_result("j29_delivery_isolation", expected, actual)
 
 
+def replay_wm2_authority() -> ModelReplayResult:
+    """Replay the scenario of ``wm2_authority.qnt`` through ``integration.v2.authority``.
+
+    Tick ``t`` of the model is ``t`` hours after a fixed instant. The expected answers are
+    written out by hand from the model. The actual answers come from the Python rules.
+    """
+    from integration.v2 import authority as au
+    from integration.v2.clocks import micros_to_utc_z, utc_z_to_micros
+
+    base = utc_z_to_micros("2026-06-15T12:00:00.000000Z")
+    hour = 3_600_000_000
+
+    def tick(n: int) -> int:
+        return base + n * hour
+
+    def stamp(n: int) -> str:
+        return micros_to_utc_z(tick(n))
+
+    grant = {
+        "record_kind": "ACCESS_GRANT", "grant_id": "AG-M1", "principal": {"kind": "PERSON", "id": "PER-901"},
+        "action": "REQUEST_ACTION", "resource": "tas", "channel": "workspace", "effect": "ALLOW",
+        "recorded_at_utc": stamp(1), "valid_from_utc": stamp(0), "valid_until_utc": stamp(6), "revocation": None,
+    }
+    revoked = {**grant, "revocation": {"recorded_at_utc": stamp(4), "effective_at_utc": stamp(2)}}
+    deny = {
+        "record_kind": "ACCESS_GRANT", "grant_id": "AG-M2", "principal": {"kind": "ROLE", "id": "Contractor Reviewer"},
+        "action": "*", "resource": "tas", "channel": "*", "effect": "DENY",
+        "recorded_at_utc": stamp(3), "valid_from_utc": stamp(3), "valid_until_utc": None, "revocation": None,
+    }
+    release = {
+        "record_kind": "RELEASE_AUTHORIZATION", "lot_id": "LOT-M1", "disposition": "DISPATCH",
+        "requested_by_person_id": "PER-901", "issuer_person_id": "PER-902", "issuer_role": "Laboratory Supervisor",
+        "recorded_at_utc": stamp(1), "valid_from_utc": stamp(1), "valid_until_utc": None, "revocation": None,
+    }
+    lab_roles = ("Laboratory Supervisor", "Lab Coordinator")
+
+    def ask(grants: list, requested: int, session: int, now: int, roles: tuple = ("Lead Operator",)) -> str:
+        return au.access_decision(
+            grants, person_id="PER-901", role_names=roles, action="REQUEST_ACTION", resource="tas",
+            channel="workspace", requested_cutoff=tick(requested), session_cutoff=tick(session),
+            session_expires_at=tick(now) + hour, server_now=tick(now),
+        )
+
+    def lot_cleared(records: list, roles: tuple = lab_roles) -> bool:
+        return au.lot_release_in_force(
+            records, lot_id="LOT-M1", disposition="DISPATCH", at=tick(2), issuer_roles=roles
+        )
+
+    def approved(proposer: str, approver: str, human: bool) -> bool:
+        return au.maker_checker_problems(proposer, approver, human) == []
+
+    rows: list[tuple[str, dict[str, Any], dict[str, Any], dict[str, Any]]] = [
+        ("backdated_grant_before_recording", {"cutoff": 0},
+         {"decision": "DENY"}, {"decision": ask([grant], 0, 0, 0)}),
+        ("grant_in_force_from_recording", {"cutoff": 1},
+         {"decision": "ALLOW"}, {"decision": ask([grant], 1, 1, 1)}),
+        ("grant_ends_at_valid_until", {"cutoffs": [5, 6]},
+         {"decisions": ["ALLOW", "DENY"]}, {"decisions": [ask([grant], 5, 5, 5), ask([grant], 6, 6, 6)]}),
+        ("revocation_not_retroactive", {"cutoffs": [3, 4], "now": 5},
+         {"decisions": ["ALLOW", "DENY"]}, {"decisions": [ask([revoked], 3, 5, 5), ask([revoked], 4, 5, 5)]}),
+        ("session_binds_cutoff", {"requested": 5, "session": [3, 7], "now": 5},
+         {"decisions": ["ALLOW", "DENY"]}, {"decisions": [ask([revoked], 5, 3, 5), ask([revoked], 5, 7, 5)]}),
+        ("deny_wins", {"cutoff": 3, "orders": ["allow_first", "deny_first"]},
+         {"contractor": ["DENY", "DENY"], "operator": "ALLOW", "before_deny": "ALLOW"},
+         {"contractor": [ask([grant, deny], 3, 3, 3, ("Contractor Reviewer",)),
+                         ask([deny, grant], 3, 3, 3, ("Contractor Reviewer",))],
+          "operator": ask([grant, deny], 3, 3, 3),
+          "before_deny": ask([grant, deny], 2, 3, 3, ("Contractor Reviewer",))}),
+        ("dispatch_needs_release", {"access": True},
+         {"access_only": "DENY", "with_permit": "DENY", "with_release": "ALLOW"},
+         {"access_only": au.authority_decision("LOT_DISPATCH", True, False, False),
+          "with_permit": au.authority_decision("LOT_DISPATCH", True, False, True),
+          "with_release": au.authority_decision("LOT_DISPATCH", True, True, False)}),
+        ("work_needs_permit", {"access": True},
+         {"access_only": "DENY", "with_release": "DENY", "with_permit": "ALLOW"},
+         {"access_only": au.authority_decision("WORK_EXECUTION", True, False, False),
+          "with_release": au.authority_decision("WORK_EXECUTION", True, True, False),
+          "with_permit": au.authority_decision("WORK_EXECUTION", True, False, True)}),
+        ("release_from_lab_only", {"lot": "LOT-M1"},
+         {"lab": True, "manager": False, "permit_record": False, "requester_as_issuer": False},
+         {"lab": lot_cleared([release]),
+          "manager": lot_cleared([{**release, "issuer_role": "Refinery Operations Manager"}]),
+          "permit_record": lot_cleared([{**release, "record_kind": "OPERATIONAL_PERMIT"}]),
+          # The model's try_release refuses the requester as issuer. So does the release rule itself.
+          "requester_as_issuer": lot_cleared([{**release, "issuer_person_id": "PER-901"}])}),
+        ("separation_of_duties", {"proposer": "PER-950"},
+         {"other_human": True, "proposer": False, "agent": False},
+         {"other_human": approved("PER-950", "PER-902", True),
+          "proposer": approved("PER-950", "PER-950", True),
+          "agent": approved("PER-950", "PER-951", False)}),
+        ("no_write_below_level_three", {"levels": [0, 1, 2, 3, 4]},
+         {"approved": ["DENY", "DENY", "DENY", "ALLOW", "ALLOW"], "autonomous_level_3": "DENY", "unapproved_level_4": "DENY"},
+         {"approved": [au.ot_write_decision(level, False, True) for level in range(5)],
+          "autonomous_level_3": au.ot_write_decision(3, True, True),
+          "unapproved_level_4": au.ot_write_decision(4, False, False)}),
+    ]
+    expected = [StepRecord(i, {}, label, inputs, "ENABLED", want, {}) for i, (label, inputs, want, _got) in enumerate(rows)]
+    actual = [StepRecord(i, {}, label, inputs, "ENABLED", got, {}) for i, (label, inputs, _want, got) in enumerate(rows)]
+    return _pack_result("wm2_authority", expected, actual)
+
+
 REPLAY_FUNCTIONS: dict[str, Callable[[], ModelReplayResult]] = {
     "po01_tank_bounds": replay_po01_tank_bounds,
     "po03_idempotency": replay_po03_idempotency,
@@ -2575,6 +2727,7 @@ REPLAY_FUNCTIONS: dict[str, Callable[[], ModelReplayResult]] = {
     "po15_sparkplug_lifecycle": replay_po15_sparkplug_lifecycle,
     "po19_tank_cert_and_crude_switch": replay_po19_tank_cert_and_crude_switch,
     "j29_delivery_isolation": replay_j29_delivery_isolation,
+    "wm2_authority": replay_wm2_authority,
 }
 
 
@@ -2717,6 +2870,15 @@ def run_guard_mutation_probe(model: str) -> dict[str, Any]:
 
         with mock.patch.object(j29h, "_make_recovery_event", mut_j29):
             res = replay_j29_delivery_isolation()
+    elif model == "wm2_authority":
+        from integration.v2 import authority as au
+
+        def mut_wm2(any_allow: bool, any_deny: bool) -> str:
+            # An ALLOW now wins over a DENY.
+            return au.ALLOW if any_allow else au.DENY
+
+        with mock.patch.object(au, "combine_effects", mut_wm2):
+            res = replay_wm2_authority()
     else:
         raise ValueError(f"Unhandled model {model!r}")
 
@@ -2754,8 +2916,8 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                 )
     if not ORIGINAL_SIX_MUTANTS.issubset(quint_checks.MUTANTS):
         errors.append("Missing one or more of the 6 original registered mutants")
-    if len(quint_checks.MUTANTS) != 18:
-        errors.append(f"Expected 18 registered mutants, got {len(quint_checks.MUTANTS)}")
+    if len(quint_checks.MUTANTS) != 29:
+        errors.append(f"Expected 29 registered mutants, got {len(quint_checks.MUTANTS)}")
 
     live_checks: dict[str, str] = {}
     if report is not None:

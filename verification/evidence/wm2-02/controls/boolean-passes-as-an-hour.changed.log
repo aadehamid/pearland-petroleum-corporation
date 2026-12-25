@@ -1,0 +1,21 @@
+control: boolean-passes-as-an-hour
+claim: A boolean is no hour of the day
+file: integration/v2/world_calendar.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.CalendarTests.test_wall_times_that_start_no_day_or_shift_are_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_wall_times_that_start_no_day_or_shift_are_refused (tests.test_wm2_02_calendar_workforce.CalendarTests.test_wall_times_that_start_no_day_or_shift_are_refused) ... FAIL
+
+======================================================================
+FAIL: test_wall_times_that_start_no_day_or_shift_are_refused (tests.test_wm2_02_calendar_workforce.CalendarTests.test_wall_times_that_start_no_day_or_shift_are_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 322, in test_wall_times_that_start_no_day_or_shift_are_refused
+    self.fail(f"{not_an_hour!r} is taken for an hour")
+AssertionError: False is taken for an hour
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

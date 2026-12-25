@@ -1,0 +1,13 @@
+control: role-deny-evaded-by-another-spelling
+claim: A role DENY binds every spelling of the person
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_person
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_role_deny_binds_every_spelling_of_the_person (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_person) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.021s
+
+OK

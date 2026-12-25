@@ -1,0 +1,24 @@
+control: default-allow
+claim: A request that no grant covers is denied
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_default_deny
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_default_deny (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_default_deny) ... FAIL
+
+======================================================================
+FAIL: test_default_deny (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_default_deny)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 512, in test_default_deny
+    self.assertEqual(decide([]), "DENY")
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

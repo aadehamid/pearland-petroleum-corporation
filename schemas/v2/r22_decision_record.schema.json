@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/r22_decision_record.schema.json",
+  "title": "PPC decision history record 2.0.0",
+  "description": "One dated record in the history of a decision (R22, ADR-0093). Five record types keep apart who could decide, who read what, which evidence the decision relied on, who authorized it and what was executed. A dissent and an override are records of their own. A read receipt never counts as reliance; integration/v2/authority.py checks the history as a whole.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "decision_id",
+        "record_id",
+        "recorded_at_utc",
+        "provenance_class",
+        "principal_person_ids"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "eligible_principals"
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^DEC-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^R22-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "provenance_class": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+        },
+        "principal_person_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "decision_id",
+        "record_id",
+        "recorded_at_utc",
+        "provenance_class",
+        "person_id",
+        "evidence_revision_id"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "read_receipt"
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^DEC-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^R22-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "provenance_class": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+        },
+        "person_id": {
+          "type": "string",
+          "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+        },
+        "evidence_revision_id": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "decision_id",
+        "record_id",
+        "recorded_at_utc",
+        "provenance_class",
+        "person_id",
+        "evidence_revision_id"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "relied_on_evidence"
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^DEC-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^R22-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "provenance_class": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+        },
+        "person_id": {
+          "type": "string",
+          "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+        },
+        "evidence_revision_id": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "decision_id",
+        "record_id",
+        "recorded_at_utc",
+        "provenance_class",
+        "person_id",
+        "role_name",
+        "outcome",
+        "acting_for_assignment_id"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "authorization_decision"
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^DEC-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^R22-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "provenance_class": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+        },
+        "person_id": {
+          "type": "string",
+          "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+        },
+        "role_name": {
+          "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "APPROVED",
+            "DENIED"
+          ]
+        },
+        "acting_for_assignment_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^ASG-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "decision_id",
+        "record_id",
+        "recorded_at_utc",
+        "provenance_class",
+        "person_id",
+        "action_receipt_id"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "executed_action"
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^DEC-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^R22-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "provenance_class": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+        },
+        "person_id": {
+          "type": "string",
+          "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+        },
+        "action_receipt_id": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "decision_id",
+        "record_id",
+        "recorded_at_utc",
+        "provenance_class",
+        "person_id",
+        "role_name",
+        "reason"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "dissent"
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^DEC-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^R22-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "provenance_class": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+        },
+        "person_id": {
+          "type": "string",
+          "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+        },
+        "role_name": {
+          "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
+        },
+        "reason": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "decision_id",
+        "record_id",
+        "recorded_at_utc",
+        "provenance_class",
+        "person_id",
+        "role_name",
+        "overrides_record_id",
+        "reason"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "override"
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^DEC-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^R22-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "provenance_class": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+        },
+        "person_id": {
+          "type": "string",
+          "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+        },
+        "role_name": {
+          "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
+        },
+        "overrides_record_id": {
+          "type": "string",
+          "pattern": "^R22-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+        },
+        "reason": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        }
+      }
+    }
+  ]
+}

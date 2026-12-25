@@ -1,0 +1,6059 @@
+{
+ "schema_version": "2.0.0",
+ "slice_id": "workforce_v2",
+ "slice_version": "1.0.0",
+ "generator": {
+  "module": "generators/workforce_v2.py",
+  "seed": "ppc-workforce-v2/1"
+ },
+ "provenance_class": "SYNTHETIC",
+ "world_window": {
+  "opens_at_utc": "2025-07-01T05:00:00.000000Z",
+  "ends_at_utc": "2028-07-01T05:00:00.000000Z"
+ },
+ "standards": {
+  "org": "http://www.w3.org/ns/org#",
+  "party": "https://w3id.org/ds-bp/ontology/",
+  "design_time_raci": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment"
+ },
+ "governance": {
+  "real_repository_identity_steward": "OWNER_PENDING",
+  "adr_0056_ownership": "OWNER_PENDING",
+  "simulation_identity_steward": {
+   "label": "SYNTHETIC Site Identity Steward",
+   "role_name": "IDENTITY_STEWARD",
+   "person_id": "PER-129",
+   "provenance_class": "SYNTHETIC"
+  }
+ },
+ "organizations": [
+  {
+   "organization_id": "ORG-PPC",
+   "name": "Pearland Petroleum Corporation (Synthetic)",
+   "kind": "EMPLOYER",
+   "aligned_class_iri": "http://www.w3.org/ns/org#FormalOrganization",
+   "party_class_iri": "https://w3id.org/ds-bp/ontology/Organization",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "organization_id": "CONT-5A-MECH",
+   "name": "Gulf Coast Mechanical Services (Synthetic)",
+   "kind": "CONTRACTOR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#FormalOrganization",
+   "party_class_iri": "https://w3id.org/ds-bp/ontology/Organization",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "organization_id": "CONT-5A-CAT",
+   "name": "Bayou Specialty Catalysts (Synthetic)",
+   "kind": "CONTRACTOR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#FormalOrganization",
+   "party_class_iri": "https://w3id.org/ds-bp/ontology/Organization",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "organization_id": "CONT-5A-NDE",
+   "name": "PADD-3 NDE & Rotating Services (Synthetic)",
+   "kind": "CONTRACTOR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#FormalOrganization",
+   "party_class_iri": "https://w3id.org/ds-bp/ontology/Organization",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "org_units": [
+  {
+   "org_unit_id": "OU-EXEC",
+   "name": "Supply and Operations Leadership",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-OPS",
+   "name": "Refinery Operations",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-MNT",
+   "name": "Maintenance and Reliability",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-TAR",
+   "name": "Turnaround",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-HSE",
+   "name": "Process Safety and Inspection",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-LAB",
+   "name": "Quality and LIMS",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-SUP",
+   "name": "Supply and Planning",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-LOG",
+   "name": "Logistics and Scheduling",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-COM",
+   "name": "Commercial",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-FIN",
+   "name": "Finance and Credit",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-ASR",
+   "name": "Enterprise Risk and Assurance",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "org_unit_id": "OU-DAT",
+   "name": "Data and Technology",
+   "organization_id": "ORG-PPC",
+   "aligned_class_iri": "http://www.w3.org/ns/org#OrganizationalUnit",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "roles": [
+  {
+   "role_id": "ROLE-01",
+   "role_name": "Refinery Operations Manager",
+   "role_group": "Operations",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-02",
+   "role_name": "Shift Supervisor",
+   "role_group": "Operations",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-03",
+   "role_name": "Lead Operator",
+   "role_group": "Operations",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-04",
+   "role_name": "Area Operations Authority",
+   "role_group": "Operations",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-05",
+   "role_name": "TAR Manager",
+   "role_group": "Maintenance and TAR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-06",
+   "role_name": "Maintenance Engineer",
+   "role_group": "Maintenance and TAR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-07",
+   "role_name": "Reliability Engineer",
+   "role_group": "Maintenance and TAR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-08",
+   "role_name": "Lead Scheduler",
+   "role_group": "Maintenance and TAR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-09",
+   "role_name": "Materials and Logistics Lead",
+   "role_group": "Maintenance and TAR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-10",
+   "role_name": "Process Safety Lead",
+   "role_group": "Safety and Inspection",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-11",
+   "role_name": "Lead Inspection Engineer",
+   "role_group": "Safety and Inspection",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-12",
+   "role_name": "Laboratory Supervisor",
+   "role_group": "Lab and LIMS",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-13",
+   "role_name": "Lab Coordinator",
+   "role_group": "Lab and LIMS",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-14",
+   "role_name": "VP Supply and Operations",
+   "role_group": "Supply, Planning and Scheduling",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-15",
+   "role_name": "Supply Planner",
+   "role_group": "Supply, Planning and Scheduling",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-16",
+   "role_name": "Product Scheduler",
+   "role_group": "Supply, Planning and Scheduling",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-17",
+   "role_name": "Commercial Manager",
+   "role_group": "Commercial and Trading",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-18",
+   "role_name": "Physical Trader",
+   "role_group": "Commercial and Trading",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-19",
+   "role_name": "Finance Controller",
+   "role_group": "Finance, Credit and Control",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-20",
+   "role_name": "Credit Manager",
+   "role_group": "Finance, Credit and Control",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-21",
+   "role_name": "Credit Analyst",
+   "role_group": "Finance, Credit and Control",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-22",
+   "role_name": "Risk Analyst",
+   "role_group": "Assurance, Risk and Audit",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-23",
+   "role_name": "Internal Auditor",
+   "role_group": "Assurance, Risk and Audit",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-24",
+   "role_name": "VCO CI Manager",
+   "role_group": "Assurance, Risk and Audit",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-25",
+   "role_name": "Data Engineer",
+   "role_group": "Data and IT",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-26",
+   "role_name": "IDENTITY_STEWARD",
+   "role_group": "Identity stewardship",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "role_id": "ROLE-27",
+   "role_name": "Contractor Reviewer",
+   "role_group": "Contractor review",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Role",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "positions": [
+  {
+   "position_id": "POS-VP",
+   "role_id": "ROLE-14",
+   "role_name": "VP Supply and Operations",
+   "org_unit_id": "OU-EXEC",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-ROM",
+   "role_id": "ROLE-01",
+   "role_name": "Refinery Operations Manager",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-SS-A",
+   "role_id": "ROLE-02",
+   "role_name": "Shift Supervisor",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": "A",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-SS-B",
+   "role_id": "ROLE-02",
+   "role_name": "Shift Supervisor",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": "B",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-SS-C",
+   "role_id": "ROLE-02",
+   "role_name": "Shift Supervisor",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": "C",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-SS-D",
+   "role_id": "ROLE-02",
+   "role_name": "Shift Supervisor",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": "D",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-LO-A",
+   "role_id": "ROLE-03",
+   "role_name": "Lead Operator",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": "A",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-LO-B",
+   "role_id": "ROLE-03",
+   "role_name": "Lead Operator",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": "B",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-LO-C",
+   "role_id": "ROLE-03",
+   "role_name": "Lead Operator",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": "C",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-LO-D",
+   "role_id": "ROLE-03",
+   "role_name": "Lead Operator",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": "D",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-AOA",
+   "role_id": "ROLE-04",
+   "role_name": "Area Operations Authority",
+   "org_unit_id": "OU-OPS",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-TARM",
+   "role_id": "ROLE-05",
+   "role_name": "TAR Manager",
+   "org_unit_id": "OU-TAR",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-ME",
+   "role_id": "ROLE-06",
+   "role_name": "Maintenance Engineer",
+   "org_unit_id": "OU-MNT",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-RE",
+   "role_id": "ROLE-07",
+   "role_name": "Reliability Engineer",
+   "org_unit_id": "OU-MNT",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-LS",
+   "role_id": "ROLE-08",
+   "role_name": "Lead Scheduler",
+   "org_unit_id": "OU-TAR",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-MLL",
+   "role_id": "ROLE-09",
+   "role_name": "Materials and Logistics Lead",
+   "org_unit_id": "OU-TAR",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-PSL",
+   "role_id": "ROLE-10",
+   "role_name": "Process Safety Lead",
+   "org_unit_id": "OU-HSE",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-LIE",
+   "role_id": "ROLE-11",
+   "role_name": "Lead Inspection Engineer",
+   "org_unit_id": "OU-HSE",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-LABSUP",
+   "role_id": "ROLE-12",
+   "role_name": "Laboratory Supervisor",
+   "org_unit_id": "OU-LAB",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-LABCO",
+   "role_id": "ROLE-13",
+   "role_name": "Lab Coordinator",
+   "org_unit_id": "OU-LAB",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-SP",
+   "role_id": "ROLE-15",
+   "role_name": "Supply Planner",
+   "org_unit_id": "OU-SUP",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-PS",
+   "role_id": "ROLE-16",
+   "role_name": "Product Scheduler",
+   "org_unit_id": "OU-LOG",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-CM",
+   "role_id": "ROLE-17",
+   "role_name": "Commercial Manager",
+   "org_unit_id": "OU-COM",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-PT",
+   "role_id": "ROLE-18",
+   "role_name": "Physical Trader",
+   "org_unit_id": "OU-COM",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-FC",
+   "role_id": "ROLE-19",
+   "role_name": "Finance Controller",
+   "org_unit_id": "OU-FIN",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-CRM",
+   "role_id": "ROLE-20",
+   "role_name": "Credit Manager",
+   "org_unit_id": "OU-FIN",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-CRA",
+   "role_id": "ROLE-21",
+   "role_name": "Credit Analyst",
+   "org_unit_id": "OU-FIN",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-RA",
+   "role_id": "ROLE-22",
+   "role_name": "Risk Analyst",
+   "org_unit_id": "OU-ASR",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-IA",
+   "role_id": "ROLE-23",
+   "role_name": "Internal Auditor",
+   "org_unit_id": "OU-ASR",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-VCO",
+   "role_id": "ROLE-24",
+   "role_name": "VCO CI Manager",
+   "org_unit_id": "OU-ASR",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-DE",
+   "role_id": "ROLE-25",
+   "role_name": "Data Engineer",
+   "org_unit_id": "OU-DAT",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-IDS",
+   "role_id": "ROLE-26",
+   "role_name": "IDENTITY_STEWARD",
+   "org_unit_id": "OU-DAT",
+   "organization_id": "ORG-PPC",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-CR-MECH",
+   "role_id": "ROLE-27",
+   "role_name": "Contractor Reviewer",
+   "org_unit_id": "OU-TAR",
+   "organization_id": "CONT-5A-MECH",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-CR-CAT",
+   "role_id": "ROLE-27",
+   "role_name": "Contractor Reviewer",
+   "org_unit_id": "OU-TAR",
+   "organization_id": "CONT-5A-CAT",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "position_id": "POS-CR-NDE",
+   "role_id": "ROLE-27",
+   "role_name": "Contractor Reviewer",
+   "org_unit_id": "OU-TAR",
+   "organization_id": "CONT-5A-NDE",
+   "crew": null,
+   "aligned_class_iri": "http://www.w3.org/ns/org#Post",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "persons": [
+  {
+   "person_id": "PER-101",
+   "display_name": "Marcus Cole",
+   "name_source": "unit5a-v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-102",
+   "display_name": "Elena Vance",
+   "name_source": "unit5a-v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-103",
+   "display_name": "Ravi Menon",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-104",
+   "display_name": "Tariq Haddad",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-105",
+   "display_name": "Jorge Salinas",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-106",
+   "display_name": "Helen Marsh",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-107",
+   "display_name": "Rachel Cho",
+   "name_source": "unit5a-v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-108",
+   "display_name": "Walter Brandt",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-109",
+   "display_name": "Mei Tanaka",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-110",
+   "display_name": "Grant Whitaker",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-111",
+   "display_name": "Marcus Vance",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-112",
+   "display_name": "Nadia Okafor",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-113",
+   "display_name": "Elena Rostova",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-114",
+   "display_name": "Priya Nair",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-115",
+   "display_name": "Aisha Bello",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-116",
+   "display_name": "Brent Lawson",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-117",
+   "display_name": "Ifeoma Chukwu",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-118",
+   "display_name": "David Okafor",
+   "name_source": "unit5a-v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-119",
+   "display_name": "Pieter Vos",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-120",
+   "display_name": "Victor Solis",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-121",
+   "display_name": "Carlos Mendez",
+   "name_source": "unit5a-v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-122",
+   "display_name": "Samira Patel",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-123",
+   "display_name": "Tomasz Kowal",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-124",
+   "display_name": "Yolanda Price",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-125",
+   "display_name": "Kenji Sato",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-126",
+   "display_name": "Hannah Lind",
+   "name_source": "unit5a-v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-127",
+   "display_name": "Dale Hutchins",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-128",
+   "display_name": "Devon Morales",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-129",
+   "display_name": "Rachel Alvarez",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-130",
+   "display_name": "Luis Ortega",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-131",
+   "display_name": "Owen Gallagher",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-132",
+   "display_name": "Priya Nair",
+   "name_source": "unit5a-v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-133",
+   "display_name": "Anjali Deshmukh",
+   "name_source": "workforce_v2",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-134",
+   "display_name": "Carla Jenkins",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "person_id": "PER-135",
+   "display_name": "Hannah Lindqvist",
+   "name_source": "PPC-018",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "assignments": [
+  {
+   "assignment_id": "ASG-001",
+   "person_id": "PER-106",
+   "position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-002",
+   "person_id": "PER-120",
+   "position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-003",
+   "person_id": "PER-134",
+   "position_id": "POS-SS-A",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-004",
+   "person_id": "PER-130",
+   "position_id": "POS-SS-B",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-005",
+   "person_id": "PER-115",
+   "position_id": "POS-SS-C",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-006",
+   "person_id": "PER-123",
+   "position_id": "POS-SS-D",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-007",
+   "person_id": "PER-128",
+   "position_id": "POS-LO-A",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-008",
+   "person_id": "PER-109",
+   "position_id": "POS-LO-B",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-009",
+   "person_id": "PER-105",
+   "position_id": "POS-LO-C",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-010",
+   "person_id": "PER-116",
+   "position_id": "POS-LO-D",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2026-08-16T05:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ENDED",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-011",
+   "person_id": "PER-117",
+   "position_id": "POS-LO-D",
+   "valid_from_utc": "2026-09-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2026-08-29T05:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-012",
+   "person_id": "PER-101",
+   "position_id": "POS-AOA",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-013",
+   "person_id": "PER-102",
+   "position_id": "POS-TARM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-014",
+   "person_id": "PER-104",
+   "position_id": "POS-ME",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-015",
+   "person_id": "PER-135",
+   "position_id": "POS-RE",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-016",
+   "person_id": "PER-121",
+   "position_id": "POS-LS",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-017",
+   "person_id": "PER-126",
+   "position_id": "POS-MLL",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-018",
+   "person_id": "PER-132",
+   "position_id": "POS-PSL",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-019",
+   "person_id": "PER-118",
+   "position_id": "POS-LIE",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-020",
+   "person_id": "PER-108",
+   "position_id": "POS-LABSUP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2027-01-11T06:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ENDED",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-021",
+   "person_id": "PER-133",
+   "position_id": "POS-LABSUP",
+   "valid_from_utc": "2027-02-01T06:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2027-01-29T06:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-022",
+   "person_id": "PER-122",
+   "position_id": "POS-LABCO",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-023",
+   "person_id": "PER-111",
+   "position_id": "POS-SP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-024",
+   "person_id": "PER-114",
+   "position_id": "POS-PS",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-025",
+   "person_id": "PER-110",
+   "position_id": "POS-CM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-026",
+   "person_id": "PER-113",
+   "position_id": "POS-PT",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-027",
+   "person_id": "PER-107",
+   "position_id": "POS-FC",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-028",
+   "person_id": "PER-107",
+   "position_id": "POS-CRM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-029",
+   "person_id": "PER-112",
+   "position_id": "POS-CRA",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-030",
+   "person_id": "PER-125",
+   "position_id": "POS-RA",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-031",
+   "person_id": "PER-119",
+   "position_id": "POS-IA",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-032",
+   "person_id": "PER-129",
+   "position_id": "POS-VCO",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-033",
+   "person_id": "PER-129",
+   "position_id": "POS-IDS",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-034",
+   "person_id": "PER-131",
+   "position_id": "POS-DE",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "EMPLOYEE",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-035",
+   "person_id": "PER-127",
+   "position_id": "POS-CR-MECH",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "CONTRACTOR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-036",
+   "person_id": "PER-124",
+   "position_id": "POS-CR-CAT",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "CONTRACTOR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "assignment_id": "ASG-037",
+   "person_id": "PER-103",
+   "position_id": "POS-CR-NDE",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "employment_status": "ACTIVE",
+   "employment_type": "CONTRACTOR",
+   "aligned_class_iri": "http://www.w3.org/ns/org#Membership",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "reporting_lines": [
+  {
+   "reporting_line_id": "RL-001",
+   "kind": "LINE",
+   "from_position_id": "POS-ROM",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-002",
+   "kind": "LINE",
+   "from_position_id": "POS-SS-A",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-003",
+   "kind": "LINE",
+   "from_position_id": "POS-SS-B",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-004",
+   "kind": "LINE",
+   "from_position_id": "POS-SS-C",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-005",
+   "kind": "LINE",
+   "from_position_id": "POS-SS-D",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-006",
+   "kind": "LINE",
+   "from_position_id": "POS-LO-A",
+   "to_position_id": "POS-SS-A",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-007",
+   "kind": "LINE",
+   "from_position_id": "POS-LO-B",
+   "to_position_id": "POS-SS-B",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-008",
+   "kind": "LINE",
+   "from_position_id": "POS-LO-C",
+   "to_position_id": "POS-SS-C",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-009",
+   "kind": "LINE",
+   "from_position_id": "POS-LO-D",
+   "to_position_id": "POS-SS-D",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-010",
+   "kind": "LINE",
+   "from_position_id": "POS-AOA",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-011",
+   "kind": "LINE",
+   "from_position_id": "POS-TARM",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-012",
+   "kind": "LINE",
+   "from_position_id": "POS-ME",
+   "to_position_id": "POS-TARM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-013",
+   "kind": "LINE",
+   "from_position_id": "POS-RE",
+   "to_position_id": "POS-TARM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-014",
+   "kind": "LINE",
+   "from_position_id": "POS-LS",
+   "to_position_id": "POS-TARM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-015",
+   "kind": "LINE",
+   "from_position_id": "POS-MLL",
+   "to_position_id": "POS-TARM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-016",
+   "kind": "LINE",
+   "from_position_id": "POS-PSL",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-017",
+   "kind": "LINE",
+   "from_position_id": "POS-LIE",
+   "to_position_id": "POS-PSL",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-018",
+   "kind": "LINE",
+   "from_position_id": "POS-LABSUP",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-019",
+   "kind": "LINE",
+   "from_position_id": "POS-LABCO",
+   "to_position_id": "POS-LABSUP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-020",
+   "kind": "LINE",
+   "from_position_id": "POS-SP",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-021",
+   "kind": "LINE",
+   "from_position_id": "POS-PS",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-022",
+   "kind": "LINE",
+   "from_position_id": "POS-CM",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-023",
+   "kind": "LINE",
+   "from_position_id": "POS-PT",
+   "to_position_id": "POS-CM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-024",
+   "kind": "LINE",
+   "from_position_id": "POS-FC",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-025",
+   "kind": "LINE",
+   "from_position_id": "POS-CRM",
+   "to_position_id": "POS-FC",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-026",
+   "kind": "LINE",
+   "from_position_id": "POS-CRA",
+   "to_position_id": "POS-CRM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-027",
+   "kind": "LINE",
+   "from_position_id": "POS-RA",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-028",
+   "kind": "LINE",
+   "from_position_id": "POS-IA",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-029",
+   "kind": "LINE",
+   "from_position_id": "POS-VCO",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-030",
+   "kind": "LINE",
+   "from_position_id": "POS-DE",
+   "to_position_id": "POS-VCO",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-031",
+   "kind": "LINE",
+   "from_position_id": "POS-IDS",
+   "to_position_id": "POS-VP",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-032",
+   "kind": "LINE",
+   "from_position_id": "POS-CR-MECH",
+   "to_position_id": "POS-TARM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-033",
+   "kind": "LINE",
+   "from_position_id": "POS-CR-CAT",
+   "to_position_id": "POS-TARM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-034",
+   "kind": "LINE",
+   "from_position_id": "POS-CR-NDE",
+   "to_position_id": "POS-TARM",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "reporting_line_id": "RL-035",
+   "kind": "ACTING",
+   "from_position_id": "POS-LABCO",
+   "to_position_id": "POS-ROM",
+   "valid_from_utc": "2027-01-11T06:00:00.000000Z",
+   "valid_until_utc": "2027-02-01T06:00:00.000000Z",
+   "recorded_at_utc": "2027-01-10T06:00:00.000000Z",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "delegations": [
+  {
+   "delegation_id": "DEL-01",
+   "delegator_assignment_id": "ASG-002",
+   "delegate_person_id": "PER-101",
+   "policy_ids": [
+    "AP-08"
+   ],
+   "reason": "OUT_OF_OFFICE",
+   "valid_from_utc": "2025-12-22T06:00:00.000000Z",
+   "valid_until_utc": "2026-01-05T06:00:00.000000Z",
+   "recorded_at_utc": "2025-12-21T12:00:00.000000Z",
+   "revocation": null,
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "delegation_id": "DEL-02",
+   "delegator_assignment_id": "ASG-025",
+   "delegate_person_id": "PER-113",
+   "policy_ids": [
+    "AP-09"
+   ],
+   "reason": "OUT_OF_OFFICE",
+   "valid_from_utc": "2026-03-16T05:00:00.000000Z",
+   "valid_until_utc": "2026-03-23T05:00:00.000000Z",
+   "recorded_at_utc": "2026-03-15T11:00:00.000000Z",
+   "revocation": null,
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "delegation_id": "DEL-03",
+   "delegator_assignment_id": "ASG-013",
+   "delegate_person_id": "PER-121",
+   "policy_ids": [
+    "AP-12"
+   ],
+   "reason": "OUT_OF_OFFICE",
+   "valid_from_utc": "2026-07-06T05:00:00.000000Z",
+   "valid_until_utc": "2026-07-20T05:00:00.000000Z",
+   "recorded_at_utc": "2026-07-05T11:00:00.000000Z",
+   "revocation": null,
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "delegation_id": "DEL-04",
+   "delegator_assignment_id": "ASG-024",
+   "delegate_person_id": "PER-111",
+   "policy_ids": [
+    "AP-13"
+   ],
+   "reason": "SICK_LEAVE",
+   "valid_from_utc": "2026-06-15T05:00:00.000000Z",
+   "valid_until_utc": "2026-06-18T05:00:00.000000Z",
+   "recorded_at_utc": "2026-06-14T11:00:00.000000Z",
+   "revocation": null,
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "delegation_id": "DEL-05",
+   "delegator_assignment_id": "ASG-012",
+   "delegate_person_id": "PER-134",
+   "policy_ids": [
+    "AP-04"
+   ],
+   "reason": "OUT_OF_OFFICE",
+   "valid_from_utc": "2027-08-09T05:00:00.000000Z",
+   "valid_until_utc": "2027-08-16T05:00:00.000000Z",
+   "recorded_at_utc": "2027-08-08T11:00:00.000000Z",
+   "revocation": null,
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "delegation_id": "DEL-06",
+   "delegator_assignment_id": "ASG-001",
+   "delegate_person_id": "PER-120",
+   "policy_ids": [
+    "AP-10"
+   ],
+   "reason": "OUT_OF_OFFICE",
+   "valid_from_utc": "2028-02-14T06:00:00.000000Z",
+   "valid_until_utc": "2028-02-21T06:00:00.000000Z",
+   "recorded_at_utc": "2028-02-13T12:00:00.000000Z",
+   "revocation": null,
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "delegation_id": "DEL-07",
+   "delegator_assignment_id": "ASG-028",
+   "delegate_person_id": "PER-112",
+   "policy_ids": [
+    "AP-11"
+   ],
+   "reason": "SICK_LEAVE",
+   "valid_from_utc": "2026-09-08T05:00:00.000000Z",
+   "valid_until_utc": "2026-09-12T05:00:00.000000Z",
+   "recorded_at_utc": "2026-09-07T11:00:00.000000Z",
+   "revocation": null,
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "delegation_id": "DEL-08",
+   "delegator_assignment_id": "ASG-018",
+   "delegate_person_id": "PER-118",
+   "policy_ids": [
+    "AP-05"
+   ],
+   "reason": "OUT_OF_OFFICE",
+   "valid_from_utc": "2027-11-01T05:00:00.000000Z",
+   "valid_until_utc": "2027-11-08T06:00:00.000000Z",
+   "recorded_at_utc": "2027-10-31T11:00:00.000000Z",
+   "revocation": null,
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "shift_roster": {
+  "roster_id": "ROSTER-REF-A-4CREW",
+  "time_zone": "America/Chicago",
+  "day_shift_start_local": "06:00",
+  "night_shift_start_local": "18:00",
+  "anchor_business_day": "2025-07-01",
+  "cycle_days": 8,
+  "crew_cycles": [
+   {
+    "crew": "A",
+    "cycle_offset_days": 0,
+    "pattern": [
+     "DAY",
+     "DAY",
+     "NIGHT",
+     "NIGHT",
+     "OFF",
+     "OFF",
+     "OFF",
+     "OFF"
+    ],
+    "supervisor_position_id": "POS-SS-A",
+    "lead_operator_position_id": "POS-LO-A"
+   },
+   {
+    "crew": "B",
+    "cycle_offset_days": 2,
+    "pattern": [
+     "DAY",
+     "DAY",
+     "NIGHT",
+     "NIGHT",
+     "OFF",
+     "OFF",
+     "OFF",
+     "OFF"
+    ],
+    "supervisor_position_id": "POS-SS-B",
+    "lead_operator_position_id": "POS-LO-B"
+   },
+   {
+    "crew": "C",
+    "cycle_offset_days": 4,
+    "pattern": [
+     "DAY",
+     "DAY",
+     "NIGHT",
+     "NIGHT",
+     "OFF",
+     "OFF",
+     "OFF",
+     "OFF"
+    ],
+    "supervisor_position_id": "POS-SS-C",
+    "lead_operator_position_id": "POS-LO-C"
+   },
+   {
+    "crew": "D",
+    "cycle_offset_days": 6,
+    "pattern": [
+     "DAY",
+     "DAY",
+     "NIGHT",
+     "NIGHT",
+     "OFF",
+     "OFF",
+     "OFF",
+     "OFF"
+    ],
+    "supervisor_position_id": "POS-SS-D",
+    "lead_operator_position_id": "POS-LO-D"
+   }
+  ],
+  "dst_night_shifts": [
+   {
+    "shift_start_day": "2025-11-01",
+    "kind": "NIGHT",
+    "crew": "A",
+    "start_utc": "2025-11-01T23:00:00.000000Z",
+    "end_utc": "2025-11-02T12:00:00.000000Z",
+    "hours": 13,
+    "supervisor_position_id": "POS-SS-A",
+    "handoff_to_crew": "C",
+    "handoff_to_supervisor_position_id": "POS-SS-C",
+    "handoff_at_utc": "2025-11-02T12:00:00.000000Z"
+   },
+   {
+    "shift_start_day": "2026-03-07",
+    "kind": "NIGHT",
+    "crew": "D",
+    "start_utc": "2026-03-08T00:00:00.000000Z",
+    "end_utc": "2026-03-08T11:00:00.000000Z",
+    "hours": 11,
+    "supervisor_position_id": "POS-SS-D",
+    "handoff_to_crew": "B",
+    "handoff_to_supervisor_position_id": "POS-SS-B",
+    "handoff_at_utc": "2026-03-08T11:00:00.000000Z"
+   },
+   {
+    "shift_start_day": "2026-10-31",
+    "kind": "NIGHT",
+    "crew": "C",
+    "start_utc": "2026-10-31T23:00:00.000000Z",
+    "end_utc": "2026-11-01T12:00:00.000000Z",
+    "hours": 13,
+    "supervisor_position_id": "POS-SS-C",
+    "handoff_to_crew": "A",
+    "handoff_to_supervisor_position_id": "POS-SS-A",
+    "handoff_at_utc": "2026-11-01T12:00:00.000000Z"
+   },
+   {
+    "shift_start_day": "2027-03-13",
+    "kind": "NIGHT",
+    "crew": "B",
+    "start_utc": "2027-03-14T00:00:00.000000Z",
+    "end_utc": "2027-03-14T11:00:00.000000Z",
+    "hours": 11,
+    "supervisor_position_id": "POS-SS-B",
+    "handoff_to_crew": "C",
+    "handoff_to_supervisor_position_id": "POS-SS-C",
+    "handoff_at_utc": "2027-03-14T11:00:00.000000Z"
+   },
+   {
+    "shift_start_day": "2027-11-06",
+    "kind": "NIGHT",
+    "crew": "A",
+    "start_utc": "2027-11-06T23:00:00.000000Z",
+    "end_utc": "2027-11-07T12:00:00.000000Z",
+    "hours": 13,
+    "supervisor_position_id": "POS-SS-A",
+    "handoff_to_crew": "B",
+    "handoff_to_supervisor_position_id": "POS-SS-B",
+    "handoff_at_utc": "2027-11-07T12:00:00.000000Z"
+   },
+   {
+    "shift_start_day": "2028-03-11",
+    "kind": "NIGHT",
+    "crew": "D",
+    "start_utc": "2028-03-12T00:00:00.000000Z",
+    "end_utc": "2028-03-12T11:00:00.000000Z",
+    "hours": 11,
+    "supervisor_position_id": "POS-SS-D",
+    "handoff_to_crew": "A",
+    "handoff_to_supervisor_position_id": "POS-SS-A",
+    "handoff_at_utc": "2028-03-12T11:00:00.000000Z"
+   }
+  ],
+  "provenance_class": "SYNTHETIC"
+ },
+ "authority_policies": [
+  {
+   "policy_id": "AP-01",
+   "authority": "ISSUE_ACCESS_GRANT",
+   "action_class": null,
+   "role_id": "ROLE-26",
+   "role_name": "IDENTITY_STEWARD",
+   "owner_domain": "Access and Grants",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-02",
+   "authority": "ISSUE_RELEASE_AUTHORIZATION",
+   "action_class": null,
+   "role_id": "ROLE-12",
+   "role_name": "Laboratory Supervisor",
+   "owner_domain": "Lab and Quality",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-03",
+   "authority": "ISSUE_RELEASE_AUTHORIZATION",
+   "action_class": null,
+   "role_id": "ROLE-13",
+   "role_name": "Lab Coordinator",
+   "owner_domain": "Lab and Quality",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-04",
+   "authority": "ISSUE_OPERATIONAL_PERMIT",
+   "action_class": null,
+   "role_id": "ROLE-04",
+   "role_name": "Area Operations Authority",
+   "owner_domain": "Maintenance and TAR",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-05",
+   "authority": "ISSUE_OPERATIONAL_PERMIT",
+   "action_class": null,
+   "role_id": "ROLE-10",
+   "role_name": "Process Safety Lead",
+   "owner_domain": "Maintenance and TAR",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-06",
+   "authority": "ISSUE_OPERATIONAL_PERMIT",
+   "action_class": null,
+   "role_id": "ROLE-05",
+   "role_name": "TAR Manager",
+   "owner_domain": "Maintenance and TAR",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-07",
+   "authority": "APPROVE_ACTION",
+   "action_class": "STAGED_L3_L4_WRITE",
+   "role_id": "ROLE-02",
+   "role_name": "Shift Supervisor",
+   "owner_domain": "Plant and Physics",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-08",
+   "authority": "APPROVE_ACTION",
+   "action_class": "OPERATING_PLAN_CHANGE",
+   "role_id": "ROLE-01",
+   "role_name": "Refinery Operations Manager",
+   "owner_domain": "Plant and Physics",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-09",
+   "authority": "APPROVE_ACTION",
+   "action_class": "COMMERCIAL_COMMITMENT",
+   "role_id": "ROLE-17",
+   "role_name": "Commercial Manager",
+   "owner_domain": "Commercial and CRM",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-10",
+   "authority": "APPROVE_ACTION",
+   "action_class": "SUPPLY_PLAN_CHANGE",
+   "role_id": "ROLE-14",
+   "role_name": "VP Supply and Operations",
+   "owner_domain": "Supply Chain and Logistics",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-11",
+   "authority": "APPROVE_ACTION",
+   "action_class": "CREDIT_LIMIT_OVERRIDE",
+   "role_id": "ROLE-20",
+   "role_name": "Credit Manager",
+   "owner_domain": "Finance and GL",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-12",
+   "authority": "APPROVE_ACTION",
+   "action_class": "TURNAROUND_PLANNING_ORDER",
+   "role_id": "ROLE-05",
+   "role_name": "TAR Manager",
+   "owner_domain": "Maintenance and TAR",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-13",
+   "authority": "APPROVE_ACTION",
+   "action_class": "DISPATCH_SCHEDULE_CHANGE",
+   "role_id": "ROLE-16",
+   "role_name": "Product Scheduler",
+   "owner_domain": "Supply Chain and Logistics",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "policy_id": "AP-14",
+   "authority": "APPROVE_ACTION",
+   "action_class": "IDENTITY_MAPPING",
+   "role_id": "ROLE-26",
+   "role_name": "IDENTITY_STEWARD",
+   "owner_domain": "Workforce and Authority",
+   "requires_other_approver": true,
+   "approver_must_be_human": true,
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "source_user_identities": [
+  {
+   "person_id": "PER-115",
+   "source_system": "cmms",
+   "native_handle": "belloa35",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-001"
+  },
+  {
+   "person_id": "PER-117",
+   "source_system": "cmms",
+   "native_handle": "chukwui33",
+   "valid_from_utc": "2026-09-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-002"
+  },
+  {
+   "person_id": "PER-101",
+   "source_system": "cmms",
+   "native_handle": "colem19",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-003"
+  },
+  {
+   "person_id": "PER-104",
+   "source_system": "cmms",
+   "native_handle": "haddadt81",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-004"
+  },
+  {
+   "person_id": "PER-127",
+   "source_system": "cmms",
+   "native_handle": "hutchinsd22",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-005"
+  },
+  {
+   "person_id": "PER-134",
+   "source_system": "cmms",
+   "native_handle": "jenkinsc47",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-006"
+  },
+  {
+   "person_id": "PER-123",
+   "source_system": "cmms",
+   "native_handle": "kowalt25",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-007"
+  },
+  {
+   "person_id": "PER-116",
+   "source_system": "cmms",
+   "native_handle": "lawsonb13",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2026-08-16T05:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-008"
+  },
+  {
+   "person_id": "PER-116",
+   "source_system": "cmms",
+   "native_handle": "leadop_d",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2026-08-16T05:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-009"
+  },
+  {
+   "person_id": "PER-117",
+   "source_system": "cmms",
+   "native_handle": "leadop_d",
+   "valid_from_utc": "2026-09-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-010"
+  },
+  {
+   "person_id": "PER-126",
+   "source_system": "cmms",
+   "native_handle": "lindh90",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-011"
+  },
+  {
+   "person_id": "PER-135",
+   "source_system": "cmms",
+   "native_handle": "lindqvisth97",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-012"
+  },
+  {
+   "person_id": "PER-121",
+   "source_system": "cmms",
+   "native_handle": "mendezc92",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-013"
+  },
+  {
+   "person_id": "PER-103",
+   "source_system": "cmms",
+   "native_handle": "menonr96",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-014"
+  },
+  {
+   "person_id": "PER-128",
+   "source_system": "cmms",
+   "native_handle": "moralesd84",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-015"
+  },
+  {
+   "person_id": "PER-132",
+   "source_system": "cmms",
+   "native_handle": "nairp60",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-016"
+  },
+  {
+   "person_id": "PER-118",
+   "source_system": "cmms",
+   "native_handle": "okaford28",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-017"
+  },
+  {
+   "person_id": "PER-130",
+   "source_system": "cmms",
+   "native_handle": "ortegal44",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-018"
+  },
+  {
+   "person_id": "PER-124",
+   "source_system": "cmms",
+   "native_handle": "pricey44",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-019"
+  },
+  {
+   "person_id": "PER-105",
+   "source_system": "cmms",
+   "native_handle": "salinasj18",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-020"
+  },
+  {
+   "person_id": "PER-120",
+   "source_system": "cmms",
+   "native_handle": "solisv56",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-021"
+  },
+  {
+   "person_id": "PER-109",
+   "source_system": "cmms",
+   "native_handle": "tanakam30",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-022"
+  },
+  {
+   "person_id": "PER-102",
+   "source_system": "cmms",
+   "native_handle": "vancee67",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-023"
+  },
+  {
+   "person_id": "PER-115",
+   "source_system": "email",
+   "native_handle": "aisha.bello@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-024"
+  },
+  {
+   "person_id": "PER-133",
+   "source_system": "email",
+   "native_handle": "anjali.deshmukh@pearland-petro.example",
+   "valid_from_utc": "2027-02-01T06:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-025"
+  },
+  {
+   "person_id": "PER-116",
+   "source_system": "email",
+   "native_handle": "brent.lawson@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2026-08-16T05:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-026"
+  },
+  {
+   "person_id": "PER-134",
+   "source_system": "email",
+   "native_handle": "carla.jenkins@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-027"
+  },
+  {
+   "person_id": "PER-121",
+   "source_system": "email",
+   "native_handle": "carlos.mendez@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-028"
+  },
+  {
+   "person_id": "PER-127",
+   "source_system": "email",
+   "native_handle": "dale.hutchins@contractor.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-029"
+  },
+  {
+   "person_id": "PER-118",
+   "source_system": "email",
+   "native_handle": "david.okafor@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-030"
+  },
+  {
+   "person_id": "PER-128",
+   "source_system": "email",
+   "native_handle": "devon.morales@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-031"
+  },
+  {
+   "person_id": "PER-113",
+   "source_system": "email",
+   "native_handle": "elena.rostova@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-032"
+  },
+  {
+   "person_id": "PER-102",
+   "source_system": "email",
+   "native_handle": "elena.vance@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-033"
+  },
+  {
+   "person_id": "PER-110",
+   "source_system": "email",
+   "native_handle": "grant.whitaker@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-034"
+  },
+  {
+   "person_id": "PER-126",
+   "source_system": "email",
+   "native_handle": "hannah.lind@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-035"
+  },
+  {
+   "person_id": "PER-135",
+   "source_system": "email",
+   "native_handle": "hannah.lindqvist@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-036"
+  },
+  {
+   "person_id": "PER-106",
+   "source_system": "email",
+   "native_handle": "helen.marsh@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-037"
+  },
+  {
+   "person_id": "PER-117",
+   "source_system": "email",
+   "native_handle": "ifeoma.chukwu@pearland-petro.example",
+   "valid_from_utc": "2026-09-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-038"
+  },
+  {
+   "person_id": "PER-105",
+   "source_system": "email",
+   "native_handle": "jorge.salinas@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-039"
+  },
+  {
+   "person_id": "PER-125",
+   "source_system": "email",
+   "native_handle": "kenji.sato@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-040"
+  },
+  {
+   "person_id": "PER-130",
+   "source_system": "email",
+   "native_handle": "luis.ortega@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-041"
+  },
+  {
+   "person_id": "PER-101",
+   "source_system": "email",
+   "native_handle": "marcus.cole@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-042"
+  },
+  {
+   "person_id": "PER-111",
+   "source_system": "email",
+   "native_handle": "marcus.vance@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-043"
+  },
+  {
+   "person_id": "PER-109",
+   "source_system": "email",
+   "native_handle": "mei.tanaka@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-044"
+  },
+  {
+   "person_id": "PER-112",
+   "source_system": "email",
+   "native_handle": "nadia.okafor@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-045"
+  },
+  {
+   "person_id": "PER-131",
+   "source_system": "email",
+   "native_handle": "owen.gallagher@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-046"
+  },
+  {
+   "person_id": "PER-119",
+   "source_system": "email",
+   "native_handle": "pieter.vos@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-047"
+  },
+  {
+   "person_id": "PER-132",
+   "source_system": "email",
+   "native_handle": "priya.nair2@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-048"
+  },
+  {
+   "person_id": "PER-114",
+   "source_system": "email",
+   "native_handle": "priya.nair@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-049"
+  },
+  {
+   "person_id": "PER-129",
+   "source_system": "email",
+   "native_handle": "rachel.alvarez@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-050"
+  },
+  {
+   "person_id": "PER-107",
+   "source_system": "email",
+   "native_handle": "rachel.cho@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-051"
+  },
+  {
+   "person_id": "PER-103",
+   "source_system": "email",
+   "native_handle": "ravi.menon@contractor.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-052"
+  },
+  {
+   "person_id": "PER-122",
+   "source_system": "email",
+   "native_handle": "samira.patel@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-053"
+  },
+  {
+   "person_id": "PER-104",
+   "source_system": "email",
+   "native_handle": "tariq.haddad@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-054"
+  },
+  {
+   "person_id": "PER-123",
+   "source_system": "email",
+   "native_handle": "tomasz.kowal@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-055"
+  },
+  {
+   "person_id": "PER-120",
+   "source_system": "email",
+   "native_handle": "victor.solis@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-056"
+  },
+  {
+   "person_id": "PER-108",
+   "source_system": "email",
+   "native_handle": "walter.brandt@pearland-petro.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2027-01-11T06:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-057"
+  },
+  {
+   "person_id": "PER-124",
+   "source_system": "email",
+   "native_handle": "yolanda.price@contractor.example",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-058"
+  },
+  {
+   "person_id": "PER-115",
+   "source_system": "erpnext",
+   "native_handle": "ABELLO",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-059"
+  },
+  {
+   "person_id": "PER-133",
+   "source_system": "erpnext",
+   "native_handle": "ADESHMUKH",
+   "valid_from_utc": "2027-02-01T06:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-060"
+  },
+  {
+   "person_id": "PER-116",
+   "source_system": "erpnext",
+   "native_handle": "BLAWSON",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2026-08-16T05:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-061"
+  },
+  {
+   "person_id": "PER-134",
+   "source_system": "erpnext",
+   "native_handle": "CJENKINS",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-062"
+  },
+  {
+   "person_id": "PER-121",
+   "source_system": "erpnext",
+   "native_handle": "CMENDEZ",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-063"
+  },
+  {
+   "person_id": "PER-128",
+   "source_system": "erpnext",
+   "native_handle": "DMORALES",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-064"
+  },
+  {
+   "person_id": "PER-118",
+   "source_system": "erpnext",
+   "native_handle": "DOKAFOR",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-065"
+  },
+  {
+   "person_id": "PER-113",
+   "source_system": "erpnext",
+   "native_handle": "EROSTOVA",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-066"
+  },
+  {
+   "person_id": "PER-102",
+   "source_system": "erpnext",
+   "native_handle": "EVANCE",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-067"
+  },
+  {
+   "person_id": "PER-110",
+   "source_system": "erpnext",
+   "native_handle": "GWHITAKER",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-068"
+  },
+  {
+   "person_id": "PER-126",
+   "source_system": "erpnext",
+   "native_handle": "HLIND",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-069"
+  },
+  {
+   "person_id": "PER-135",
+   "source_system": "erpnext",
+   "native_handle": "HLINDQVIST",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-070"
+  },
+  {
+   "person_id": "PER-106",
+   "source_system": "erpnext",
+   "native_handle": "HMARSH",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-071"
+  },
+  {
+   "person_id": "PER-117",
+   "source_system": "erpnext",
+   "native_handle": "ICHUKWU",
+   "valid_from_utc": "2026-09-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-072"
+  },
+  {
+   "person_id": "PER-105",
+   "source_system": "erpnext",
+   "native_handle": "JSALINAS",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-073"
+  },
+  {
+   "person_id": "PER-125",
+   "source_system": "erpnext",
+   "native_handle": "KSATO",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-074"
+  },
+  {
+   "person_id": "PER-130",
+   "source_system": "erpnext",
+   "native_handle": "LORTEGA",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-075"
+  },
+  {
+   "person_id": "PER-101",
+   "source_system": "erpnext",
+   "native_handle": "MCOLE",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-076"
+  },
+  {
+   "person_id": "PER-109",
+   "source_system": "erpnext",
+   "native_handle": "MTANAKA",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-077"
+  },
+  {
+   "person_id": "PER-111",
+   "source_system": "erpnext",
+   "native_handle": "MVANCE",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-078"
+  },
+  {
+   "person_id": "PER-112",
+   "source_system": "erpnext",
+   "native_handle": "NOKAFOR",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-079"
+  },
+  {
+   "person_id": "PER-131",
+   "source_system": "erpnext",
+   "native_handle": "OGALLAGHER",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-080"
+  },
+  {
+   "person_id": "PER-114",
+   "source_system": "erpnext",
+   "native_handle": "PNAIR",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-081"
+  },
+  {
+   "person_id": "PER-132",
+   "source_system": "erpnext",
+   "native_handle": "PNAIR2",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-082"
+  },
+  {
+   "person_id": "PER-119",
+   "source_system": "erpnext",
+   "native_handle": "PVOS",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-083"
+  },
+  {
+   "person_id": "PER-129",
+   "source_system": "erpnext",
+   "native_handle": "RALVAREZ",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-084"
+  },
+  {
+   "person_id": "PER-107",
+   "source_system": "erpnext",
+   "native_handle": "RCHO",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-085"
+  },
+  {
+   "person_id": "PER-122",
+   "source_system": "erpnext",
+   "native_handle": "SPATEL",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-086"
+  },
+  {
+   "person_id": "PER-104",
+   "source_system": "erpnext",
+   "native_handle": "THADDAD",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-087"
+  },
+  {
+   "person_id": "PER-123",
+   "source_system": "erpnext",
+   "native_handle": "TKOWAL",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-088"
+  },
+  {
+   "person_id": "PER-120",
+   "source_system": "erpnext",
+   "native_handle": "VSOLIS",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-089"
+  },
+  {
+   "person_id": "PER-108",
+   "source_system": "erpnext",
+   "native_handle": "WBRANDT",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2027-01-11T06:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-090"
+  },
+  {
+   "person_id": "PER-120",
+   "source_system": "hr",
+   "native_handle": "E-14077",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-091"
+  },
+  {
+   "person_id": "PER-110",
+   "source_system": "hr",
+   "native_handle": "E-15174",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-092"
+  },
+  {
+   "person_id": "PER-121",
+   "source_system": "hr",
+   "native_handle": "E-18466",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-093"
+  },
+  {
+   "person_id": "PER-130",
+   "source_system": "hr",
+   "native_handle": "E-19969",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-094"
+  },
+  {
+   "person_id": "PER-112",
+   "source_system": "hr",
+   "native_handle": "E-20222",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-095"
+  },
+  {
+   "person_id": "PER-128",
+   "source_system": "hr",
+   "native_handle": "E-20657",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-096"
+  },
+  {
+   "person_id": "PER-102",
+   "source_system": "hr",
+   "native_handle": "E-21982",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-097"
+  },
+  {
+   "person_id": "PER-122",
+   "source_system": "hr",
+   "native_handle": "E-22901",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-098"
+  },
+  {
+   "person_id": "PER-123",
+   "source_system": "hr",
+   "native_handle": "E-23232",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-099"
+  },
+  {
+   "person_id": "PER-106",
+   "source_system": "hr",
+   "native_handle": "E-30137",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-100"
+  },
+  {
+   "person_id": "PER-117",
+   "source_system": "hr",
+   "native_handle": "E-35985",
+   "valid_from_utc": "2026-09-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-101"
+  },
+  {
+   "person_id": "PER-132",
+   "source_system": "hr",
+   "native_handle": "E-43896",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-102"
+  },
+  {
+   "person_id": "PER-129",
+   "source_system": "hr",
+   "native_handle": "E-44918",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-103"
+  },
+  {
+   "person_id": "PER-126",
+   "source_system": "hr",
+   "native_handle": "E-45932",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-104"
+  },
+  {
+   "person_id": "PER-118",
+   "source_system": "hr",
+   "native_handle": "E-47844",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-105"
+  },
+  {
+   "person_id": "PER-104",
+   "source_system": "hr",
+   "native_handle": "E-48281",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-106"
+  },
+  {
+   "person_id": "PER-115",
+   "source_system": "hr",
+   "native_handle": "E-55686",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-107"
+  },
+  {
+   "person_id": "PER-135",
+   "source_system": "hr",
+   "native_handle": "E-55924",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-108"
+  },
+  {
+   "person_id": "PER-134",
+   "source_system": "hr",
+   "native_handle": "E-56171",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-109"
+  },
+  {
+   "person_id": "PER-131",
+   "source_system": "hr",
+   "native_handle": "E-56884",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-110"
+  },
+  {
+   "person_id": "PER-105",
+   "source_system": "hr",
+   "native_handle": "E-56992",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-111"
+  },
+  {
+   "person_id": "PER-116",
+   "source_system": "hr",
+   "native_handle": "E-60563",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2026-08-16T05:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-112"
+  },
+  {
+   "person_id": "PER-111",
+   "source_system": "hr",
+   "native_handle": "E-61560",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-113"
+  },
+  {
+   "person_id": "PER-125",
+   "source_system": "hr",
+   "native_handle": "E-64663",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-114"
+  },
+  {
+   "person_id": "PER-113",
+   "source_system": "hr",
+   "native_handle": "E-66586",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-115"
+  },
+  {
+   "person_id": "PER-109",
+   "source_system": "hr",
+   "native_handle": "E-66644",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-116"
+  },
+  {
+   "person_id": "PER-119",
+   "source_system": "hr",
+   "native_handle": "E-75800",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-117"
+  },
+  {
+   "person_id": "PER-108",
+   "source_system": "hr",
+   "native_handle": "E-76953",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2027-01-11T06:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-118"
+  },
+  {
+   "person_id": "PER-133",
+   "source_system": "hr",
+   "native_handle": "E-78241",
+   "valid_from_utc": "2027-02-01T06:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-119"
+  },
+  {
+   "person_id": "PER-114",
+   "source_system": "hr",
+   "native_handle": "E-79281",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-120"
+  },
+  {
+   "person_id": "PER-101",
+   "source_system": "hr",
+   "native_handle": "E-91906",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-121"
+  },
+  {
+   "person_id": "PER-107",
+   "source_system": "hr",
+   "native_handle": "E-92070",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-122"
+  },
+  {
+   "person_id": "PER-108",
+   "source_system": "refinery_lims",
+   "native_handle": "LABSUP1",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2027-01-11T06:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-123"
+  },
+  {
+   "person_id": "PER-133",
+   "source_system": "refinery_lims",
+   "native_handle": "LABSUP1",
+   "valid_from_utc": "2027-02-01T06:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-124"
+  },
+  {
+   "person_id": "PER-133",
+   "source_system": "refinery_lims",
+   "native_handle": "LIMS-AD780",
+   "valid_from_utc": "2027-02-01T06:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-125"
+  },
+  {
+   "person_id": "PER-122",
+   "source_system": "refinery_lims",
+   "native_handle": "LIMS-SP218",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-126"
+  },
+  {
+   "person_id": "PER-108",
+   "source_system": "refinery_lims",
+   "native_handle": "LIMS-WB865",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2027-01-11T06:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-127"
+  },
+  {
+   "person_id": "PER-129",
+   "source_system": "tar_p6",
+   "native_handle": "ALVARR",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-128"
+  },
+  {
+   "person_id": "PER-104",
+   "source_system": "tar_p6",
+   "native_handle": "HADDAT",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-129"
+  },
+  {
+   "person_id": "PER-127",
+   "source_system": "tar_p6",
+   "native_handle": "HUTCHD",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-130"
+  },
+  {
+   "person_id": "PER-126",
+   "source_system": "tar_p6",
+   "native_handle": "LINDH",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-131"
+  },
+  {
+   "person_id": "PER-121",
+   "source_system": "tar_p6",
+   "native_handle": "MENDEC",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-132"
+  },
+  {
+   "person_id": "PER-103",
+   "source_system": "tar_p6",
+   "native_handle": "MENONR",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-133"
+  },
+  {
+   "person_id": "PER-132",
+   "source_system": "tar_p6",
+   "native_handle": "NAIRP2",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-134"
+  },
+  {
+   "person_id": "PER-118",
+   "source_system": "tar_p6",
+   "native_handle": "OKAFOD",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-135"
+  },
+  {
+   "person_id": "PER-124",
+   "source_system": "tar_p6",
+   "native_handle": "PRICEY",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-136"
+  },
+  {
+   "person_id": "PER-102",
+   "source_system": "tar_p6",
+   "native_handle": "VANCEE",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-137"
+  },
+  {
+   "person_id": "PER-115",
+   "source_system": "tas",
+   "native_handle": "tas_abello",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-138"
+  },
+  {
+   "person_id": "PER-116",
+   "source_system": "tas",
+   "native_handle": "tas_blawson",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": "2026-08-16T05:00:00.000000Z",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-139"
+  },
+  {
+   "person_id": "PER-134",
+   "source_system": "tas",
+   "native_handle": "tas_cjenkins",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-140"
+  },
+  {
+   "person_id": "PER-128",
+   "source_system": "tas",
+   "native_handle": "tas_dmorales",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-141"
+  },
+  {
+   "person_id": "PER-117",
+   "source_system": "tas",
+   "native_handle": "tas_ichukwu",
+   "valid_from_utc": "2026-09-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-142"
+  },
+  {
+   "person_id": "PER-105",
+   "source_system": "tas",
+   "native_handle": "tas_jsalinas",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-143"
+  },
+  {
+   "person_id": "PER-130",
+   "source_system": "tas",
+   "native_handle": "tas_lortega",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-144"
+  },
+  {
+   "person_id": "PER-109",
+   "source_system": "tas",
+   "native_handle": "tas_mtanaka",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-145"
+  },
+  {
+   "person_id": "PER-114",
+   "source_system": "tas",
+   "native_handle": "tas_pnair",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-146"
+  },
+  {
+   "person_id": "PER-123",
+   "source_system": "tas",
+   "native_handle": "tas_tkowal",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "revocation": null,
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
+   "provenance_class": "SYNTHETIC",
+   "identity_id": "SUI-147"
+  }
+ ],
+ "craft_daily_caps": {
+  "boilermaker": 92,
+  "pipefitter": 64,
+  "welder": 40,
+  "millwright": 26,
+  "e_and_i": 24,
+  "scaffolder": 38,
+  "inspector": 28,
+  "operator": 24
+ },
+ "access_grants": [
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-001",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Refinery Operations Manager"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-002",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Refinery Operations Manager"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-003",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Refinery Operations Manager"
+   },
+   "action": "READ",
+   "resource": "lims",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-004",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Refinery Operations Manager"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-005",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Refinery Operations Manager"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-006",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Shift Supervisor"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-007",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Shift Supervisor"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-008",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Shift Supervisor"
+   },
+   "action": "READ",
+   "resource": "lims",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-009",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Shift Supervisor"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-010",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lead Operator"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-011",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lead Operator"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-012",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lead Operator"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-013",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Area Operations Authority"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-014",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Area Operations Authority"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-015",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Area Operations Authority"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-016",
+   "principal": {
+    "kind": "ROLE",
+    "id": "TAR Manager"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-017",
+   "principal": {
+    "kind": "ROLE",
+    "id": "TAR Manager"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-018",
+   "principal": {
+    "kind": "ROLE",
+    "id": "TAR Manager"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-019",
+   "principal": {
+    "kind": "ROLE",
+    "id": "TAR Manager"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-020",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Maintenance Engineer"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-021",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Maintenance Engineer"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-022",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Maintenance Engineer"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-023",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Reliability Engineer"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-024",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Reliability Engineer"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-025",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lead Scheduler"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-026",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lead Scheduler"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-027",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lead Scheduler"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-028",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Materials and Logistics Lead"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-029",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Materials and Logistics Lead"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-030",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Process Safety Lead"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-031",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Process Safety Lead"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-032",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Process Safety Lead"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-033",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lead Inspection Engineer"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-034",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lead Inspection Engineer"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-035",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Laboratory Supervisor"
+   },
+   "action": "READ",
+   "resource": "lims",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-036",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Laboratory Supervisor"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-037",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Lab Coordinator"
+   },
+   "action": "READ",
+   "resource": "lims",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-038",
+   "principal": {
+    "kind": "ROLE",
+    "id": "VP Supply and Operations"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-039",
+   "principal": {
+    "kind": "ROLE",
+    "id": "VP Supply and Operations"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-040",
+   "principal": {
+    "kind": "ROLE",
+    "id": "VP Supply and Operations"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-041",
+   "principal": {
+    "kind": "ROLE",
+    "id": "VP Supply and Operations"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-042",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Supply Planner"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-043",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Supply Planner"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-044",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Supply Planner"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-045",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Product Scheduler"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-046",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Product Scheduler"
+   },
+   "action": "READ",
+   "resource": "lims",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-047",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Product Scheduler"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-048",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Commercial Manager"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-049",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Commercial Manager"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-050",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Commercial Manager"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-051",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Physical Trader"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-052",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Physical Trader"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-053",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Finance Controller"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-054",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Finance Controller"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-055",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Finance Controller"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-056",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Credit Manager"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-057",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Credit Manager"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-058",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Credit Analyst"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-059",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Credit Analyst"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-060",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Risk Analyst"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-061",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Risk Analyst"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-062",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Risk Analyst"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-063",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Internal Auditor"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-064",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Internal Auditor"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-065",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Internal Auditor"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-066",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Internal Auditor"
+   },
+   "action": "READ",
+   "resource": "lims",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-067",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Internal Auditor"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-068",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Internal Auditor"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-069",
+   "principal": {
+    "kind": "ROLE",
+    "id": "VCO CI Manager"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-070",
+   "principal": {
+    "kind": "ROLE",
+    "id": "VCO CI Manager"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-071",
+   "principal": {
+    "kind": "ROLE",
+    "id": "VCO CI Manager"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-072",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Data Engineer"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-073",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Data Engineer"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-074",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Data Engineer"
+   },
+   "action": "READ",
+   "resource": "lims",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-075",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Data Engineer"
+   },
+   "action": "READ",
+   "resource": "schedule",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-076",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Data Engineer"
+   },
+   "action": "READ",
+   "resource": "commercial",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-077",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Data Engineer"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-078",
+   "principal": {
+    "kind": "ROLE",
+    "id": "IDENTITY_STEWARD"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-079",
+   "principal": {
+    "kind": "ROLE",
+    "id": "IDENTITY_STEWARD"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-080",
+   "principal": {
+    "kind": "ROLE",
+    "id": "IDENTITY_STEWARD"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-081",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Contractor Reviewer"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-082",
+   "principal": {
+    "kind": "ROLE",
+    "id": "Contractor Reviewer"
+   },
+   "action": "*",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "DENY",
+   "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
+   "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-083",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-127"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2026-05-04T15:00:00.000000Z",
+   "valid_from_utc": "2026-05-04T15:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-084",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-128"
+   },
+   "action": "READ",
+   "resource": "lims",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2025-08-31T09:00:00.000000Z",
+   "valid_from_utc": "2025-09-01T05:00:00.000000Z",
+   "valid_until_utc": "2025-10-01T05:00:00.000000Z",
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-085",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-104"
+   },
+   "action": "READ",
+   "resource": "erp",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2026-02-01T10:00:00.000000Z",
+   "valid_from_utc": "2026-02-02T06:00:00.000000Z",
+   "valid_until_utc": "2026-03-02T06:00:00.000000Z",
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-086",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-124"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2026-10-04T09:00:00.000000Z",
+   "valid_from_utc": "2026-10-05T05:00:00.000000Z",
+   "valid_until_utc": "2026-10-19T05:00:00.000000Z",
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-087",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-125"
+   },
+   "action": "READ",
+   "resource": "tar_p6",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2027-06-06T09:00:00.000000Z",
+   "valid_from_utc": "2027-06-07T05:00:00.000000Z",
+   "valid_until_utc": "2027-07-05T05:00:00.000000Z",
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-088",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-113"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2026-04-05T09:00:00.000000Z",
+   "valid_from_utc": "2026-04-06T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": {
+    "recorded_at_utc": "2026-04-14T13:00:00.000000Z",
+    "effective_at_utc": "2026-04-14T13:00:00.000000Z"
+   },
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-089",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-103"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2027-02-28T10:00:00.000000Z",
+   "valid_from_utc": "2027-03-01T06:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": {
+    "recorded_at_utc": "2027-03-22T02:00:00.000000Z",
+    "effective_at_utc": "2027-03-17T22:00:00.000000Z"
+   },
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-090",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-131"
+   },
+   "action": "READ",
+   "resource": "finance",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2027-09-05T09:00:00.000000Z",
+   "valid_from_utc": "2027-09-06T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": {
+    "recorded_at_utc": "2027-09-18T17:00:00.000000Z",
+    "effective_at_utc": "2027-09-06T17:00:00.000000Z"
+   },
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-091",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-126"
+   },
+   "action": "READ",
+   "resource": "cmms",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2026-08-07T05:00:00.000000Z",
+   "valid_from_utc": "2026-08-03T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  },
+  {
+   "record_kind": "ACCESS_GRANT",
+   "grant_id": "AG-092",
+   "principal": {
+    "kind": "PERSON",
+    "id": "PER-119"
+   },
+   "action": "READ",
+   "resource": "ot_history",
+   "channel": "workspace",
+   "effect": "ALLOW",
+   "recorded_at_utc": "2027-04-15T05:00:00.000000Z",
+   "valid_from_utc": "2027-04-05T05:00:00.000000Z",
+   "valid_until_utc": null,
+   "revocation": null,
+   "issuer_role": "IDENTITY_STEWARD",
+   "provenance_class": "SYNTHETIC"
+  }
+ ],
+ "messiness": {
+  "delegations": [
+   {
+    "delegation_id": "DEL-01",
+    "case": "VALID",
+    "used_at_utc": [
+     "2025-12-23T16:00:00.000000Z"
+    ],
+    "expected_in_force": true
+   },
+   {
+    "delegation_id": "DEL-02",
+    "case": "VALID",
+    "used_at_utc": [
+     "2026-03-17T15:00:00.000000Z"
+    ],
+    "expected_in_force": true
+   },
+   {
+    "delegation_id": "DEL-03",
+    "case": "VALID",
+    "used_at_utc": [
+     "2026-07-07T15:00:00.000000Z"
+    ],
+    "expected_in_force": true
+   },
+   {
+    "delegation_id": "DEL-04",
+    "case": "VALID",
+    "used_at_utc": [
+     "2026-06-16T15:00:00.000000Z"
+    ],
+    "expected_in_force": true
+   },
+   {
+    "delegation_id": "DEL-05",
+    "case": "VALID",
+    "used_at_utc": [
+     "2027-08-10T15:00:00.000000Z"
+    ],
+    "expected_in_force": true
+   },
+   {
+    "delegation_id": "DEL-06",
+    "case": "VALID",
+    "used_at_utc": [
+     "2028-02-15T16:00:00.000000Z"
+    ],
+    "expected_in_force": true
+   },
+   {
+    "delegation_id": "DEL-07",
+    "case": "EXPIRED",
+    "used_at_utc": [
+     "2026-09-12T05:00:00.000000Z",
+     "2026-09-13T05:00:00.000000Z"
+    ],
+    "expected_in_force": false
+   },
+   {
+    "delegation_id": "DEL-08",
+    "case": "EXPIRED",
+    "used_at_utc": [
+     "2027-11-08T06:00:00.000000Z",
+     "2027-11-09T06:00:00.000000Z"
+    ],
+    "expected_in_force": false
+   }
+  ],
+  "dst_shift_days": [
+   "2025-11-01",
+   "2026-03-07",
+   "2026-10-31",
+   "2027-03-13",
+   "2027-11-06",
+   "2028-03-11"
+  ],
+  "access_grants": [
+   {
+    "grant_id": "AG-084",
+    "case": "EXPIRED",
+    "person_id": "PER-128",
+    "action": "READ",
+    "resource": "lims",
+    "probes": [
+     {
+      "at_utc": "2025-10-01T04:00:00.000000Z",
+      "expected": "ALLOW"
+     },
+     {
+      "at_utc": "2025-10-01T05:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2025-10-11T05:00:00.000000Z",
+      "expected": "DENY"
+     }
+    ]
+   },
+   {
+    "grant_id": "AG-085",
+    "case": "EXPIRED",
+    "person_id": "PER-104",
+    "action": "READ",
+    "resource": "erp",
+    "probes": [
+     {
+      "at_utc": "2026-03-02T05:00:00.000000Z",
+      "expected": "ALLOW"
+     },
+     {
+      "at_utc": "2026-03-02T06:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2026-03-12T06:00:00.000000Z",
+      "expected": "DENY"
+     }
+    ]
+   },
+   {
+    "grant_id": "AG-086",
+    "case": "EXPIRED",
+    "person_id": "PER-124",
+    "action": "READ",
+    "resource": "cmms",
+    "probes": [
+     {
+      "at_utc": "2026-10-19T04:00:00.000000Z",
+      "expected": "ALLOW"
+     },
+     {
+      "at_utc": "2026-10-19T05:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2026-10-29T05:00:00.000000Z",
+      "expected": "DENY"
+     }
+    ]
+   },
+   {
+    "grant_id": "AG-087",
+    "case": "EXPIRED",
+    "person_id": "PER-125",
+    "action": "READ",
+    "resource": "tar_p6",
+    "probes": [
+     {
+      "at_utc": "2027-07-05T04:00:00.000000Z",
+      "expected": "ALLOW"
+     },
+     {
+      "at_utc": "2027-07-05T05:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2027-07-15T05:00:00.000000Z",
+      "expected": "DENY"
+     }
+    ]
+   },
+   {
+    "grant_id": "AG-088",
+    "case": "REVOKED",
+    "person_id": "PER-113",
+    "action": "READ",
+    "resource": "finance",
+    "probes": [
+     {
+      "at_utc": "2026-04-14T12:59:59.999999Z",
+      "expected": "ALLOW"
+     },
+     {
+      "at_utc": "2026-04-14T13:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2026-04-18T17:00:00.000000Z",
+      "expected": "DENY"
+     }
+    ]
+   },
+   {
+    "grant_id": "AG-089",
+    "case": "REVOKED",
+    "person_id": "PER-103",
+    "action": "READ",
+    "resource": "cmms",
+    "probes": [
+     {
+      "at_utc": "2027-03-22T01:59:59.999999Z",
+      "expected": "ALLOW"
+     },
+     {
+      "at_utc": "2027-03-22T02:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2027-03-26T06:00:00.000000Z",
+      "expected": "DENY"
+     }
+    ]
+   },
+   {
+    "grant_id": "AG-090",
+    "case": "REVOKED",
+    "person_id": "PER-131",
+    "action": "READ",
+    "resource": "finance",
+    "probes": [
+     {
+      "at_utc": "2027-09-18T16:59:59.999999Z",
+      "expected": "ALLOW"
+     },
+     {
+      "at_utc": "2027-09-18T17:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2027-09-22T21:00:00.000000Z",
+      "expected": "DENY"
+     }
+    ]
+   },
+   {
+    "grant_id": "AG-091",
+    "case": "BACKDATED",
+    "person_id": "PER-126",
+    "action": "READ",
+    "resource": "cmms",
+    "probes": [
+     {
+      "at_utc": "2026-08-03T06:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2026-08-07T04:59:59.999999Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2026-08-07T05:00:00.000000Z",
+      "expected": "ALLOW"
+     }
+    ]
+   },
+   {
+    "grant_id": "AG-092",
+    "case": "BACKDATED",
+    "person_id": "PER-119",
+    "action": "READ",
+    "resource": "ot_history",
+    "probes": [
+     {
+      "at_utc": "2027-04-05T06:00:00.000000Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2027-04-15T04:59:59.999999Z",
+      "expected": "DENY"
+     },
+     {
+      "at_utc": "2027-04-15T05:00:00.000000Z",
+      "expected": "ALLOW"
+     }
+    ]
+   }
+  ],
+  "deny_over_allow": {
+   "deny_grant_id": "AG-082",
+   "allow_grant_id": "AG-083"
+  },
+  "unauthorized_attempts": [
+   {
+    "kind": "CONTRACTOR_CROSS_BOUNDARY",
+    "source_system": "email",
+    "native_handle": "dale.hutchins@contractor.example",
+    "action": "READ",
+    "resource": "finance",
+    "channel": "workspace",
+    "at_utc": "2026-05-06T16:00:00.000000Z",
+    "reason_class": "CONTRACTOR_DENY_WINS_OVER_ALLOW",
+    "attempt_id": "UA-01",
+    "expected_decision": "DENY"
+   },
+   {
+    "kind": "CONTRACTOR_CROSS_BOUNDARY",
+    "source_system": "tar_p6",
+    "native_handle": "PRICEY",
+    "action": "READ",
+    "resource": "commercial",
+    "channel": "workspace",
+    "at_utc": "2027-04-12T18:45:00.000000Z",
+    "reason_class": "CONTRACTOR_NO_GRANT",
+    "attempt_id": "UA-02",
+    "expected_decision": "DENY"
+   },
+   {
+    "kind": "WRONG_ROLE_APPROVAL",
+    "authority": "APPROVE_ACTION",
+    "action_class": "CREDIT_LIMIT_OVERRIDE",
+    "proposer_person_id": "PER-112",
+    "approver_person_id": "PER-113",
+    "at_utc": "2026-06-15T14:30:00.000000Z",
+    "reason_class": "APPROVER_ROLE_NOT_NAMED_BY_POLICY",
+    "attempt_id": "UA-03",
+    "expected_decision": "DENY"
+   },
+   {
+    "kind": "WRONG_ROLE_APPROVAL",
+    "authority": "ISSUE_RELEASE_AUTHORIZATION",
+    "action_class": null,
+    "proposer_person_id": "PER-114",
+    "approver_person_id": "PER-120",
+    "at_utc": "2027-01-20T15:00:00.000000Z",
+    "reason_class": "LINE_MANAGER_OUTSIDE_LAB_AND_QUALITY",
+    "attempt_id": "UA-04",
+    "expected_decision": "DENY"
+   },
+   {
+    "kind": "SELF_APPROVAL",
+    "authority": "APPROVE_ACTION",
+    "action_class": "CREDIT_LIMIT_OVERRIDE",
+    "proposer_person_id": "PER-107",
+    "approver_person_id": "PER-107",
+    "at_utc": "2026-10-14T15:00:00.000000Z",
+    "reason_class": "DUAL_HATTED_PROPOSER_IS_APPROVER",
+    "attempt_id": "UA-05",
+    "expected_decision": "DENY"
+   },
+   {
+    "kind": "SELF_APPROVAL",
+    "authority": "ISSUE_RELEASE_AUTHORIZATION",
+    "action_class": null,
+    "proposer_person_id": "PER-122",
+    "approver_person_id": "PER-122",
+    "at_utc": "2027-01-20T16:00:00.000000Z",
+    "reason_class": "REQUESTER_IS_ISSUER",
+    "attempt_id": "UA-06",
+    "expected_decision": "DENY"
+   }
+  ],
+  "recycled_logins": [
+   {
+    "source_system": "cmms",
+    "native_handle": "leadop_d",
+    "first_person_id": "PER-116",
+    "second_person_id": "PER-117",
+    "first_holder_until_utc": "2026-08-16T05:00:00.000000Z",
+    "second_holder_from_utc": "2026-09-01T05:00:00.000000Z",
+    "gap_probe_utc": "2026-08-17T17:00:00.000000Z"
+   },
+   {
+    "source_system": "refinery_lims",
+    "native_handle": "LABSUP1",
+    "first_person_id": "PER-108",
+    "second_person_id": "PER-133",
+    "first_holder_until_utc": "2027-01-11T06:00:00.000000Z",
+    "second_holder_from_utc": "2027-02-01T06:00:00.000000Z",
+    "gap_probe_utc": "2027-01-12T18:00:00.000000Z"
+   }
+  ],
+  "orphan_handles": [
+   {
+    "source_system": "cmms",
+    "native_handle": "jsmith_tmp",
+    "seen_at_utc": "2026-11-03T15:20:00.000000Z"
+   },
+   {
+    "source_system": "erpnext",
+    "native_handle": "SVC_MIGRATE7",
+    "seen_at_utc": "2027-05-19T02:10:00.000000Z"
+   }
+  ],
+  "dual_hatted": [
+   {
+    "person_id": "PER-107",
+    "position_ids": [
+     "POS-FC",
+     "POS-CRM"
+    ]
+   },
+   {
+    "person_id": "PER-129",
+    "position_ids": [
+     "POS-VCO",
+     "POS-IDS"
+    ]
+   }
+  ],
+  "vacant_seat": {
+   "position_id": "POS-LABSUP",
+   "vacant_from_utc": "2027-01-11T06:00:00.000000Z",
+   "vacant_until_utc": "2027-02-01T06:00:00.000000Z",
+   "days": 21,
+   "acting_reporting_line_id": "RL-035"
+  },
+  "same_name_people": [
+   {
+    "display_name": "Priya Nair",
+    "person_ids": [
+     "PER-114",
+     "PER-132"
+    ]
+   }
+  ],
+  "similar_name_people": [
+   {
+    "display_names": [
+     "Hannah Lindqvist",
+     "Hannah Lind"
+    ],
+    "person_ids": [
+     "PER-135",
+     "PER-126"
+    ]
+   }
+  ]
+ }
+}

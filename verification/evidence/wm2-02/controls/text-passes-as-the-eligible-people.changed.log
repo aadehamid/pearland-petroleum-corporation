@@ -1,0 +1,22 @@
+control: text-passes-as-the-eligible-people
+claim: One text is not a list of eligible people
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_eligible_people_are_given_as_a_list
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_eligible_people_are_given_as_a_list (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_eligible_people_are_given_as_a_list) ... FAIL
+
+======================================================================
+FAIL: test_the_eligible_people_are_given_as_a_list (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_eligible_people_are_given_as_a_list)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1479, in test_the_eligible_people_are_given_as_a_list
+    self.assertEqual(au.relied_evidence(history), frozenset(),
+AssertionError: Items in the first set but not the second:
+'EV-7.r3' : 'P' passes as the list of eligible people
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)
