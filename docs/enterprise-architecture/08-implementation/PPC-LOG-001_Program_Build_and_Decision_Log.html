@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (850fbb270277)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (e7373dfdc451)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -1070,7 +1070,7 @@ a:hover { text-decoration: underline; }
 <tr data-track="governance">
           <td class="mono">2026-12-24</td>
           <td><span class="badge muted-badge">Governance / One release cutoff for check dependencies</span></td>
-          <td class="mono"><code>fix/check-dependency-cutoff</code></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/pull/280">#280</a></td>
           <td>Added <code>scripts/check_env.sh</code>, which exports <code>UV_EXCLUDE_NEWER=&quot;2026-12-24T21:28:00Z&quot;</code>. <code>scripts/check.sh</code>, <code>scripts/check_quint.sh</code>, and <code>scripts/check_web_e2e.sh</code> source it as their first step after they move to the repository root, so each <code>--with</code> package that names no version resolves to the newest release published before that instant. This includes the <code>uv run</code> that <code>scripts/quint_checks.py</code> starts. Existing version pins are unchanged. Added <code>scripts/test_check_env.py</code> to the check script. One override remains: a uv configuration file that sets <code>exclude-newer-package</code> for a package replaces the cutoff for that package.</td>
           <td>With <code>UV_EXCLUDE_NEWER=2026-06-01T00:00:00Z</code>, <code>uv run --no-project --with asyncua</code> resolved <code>asyncua 1.1.8</code>. With no cutoff it resolved <code>3.0.1</code>. With the same cutoff and a configuration file that set <code>exclude-newer-package</code> for <code>asyncua</code>, uv <code>0.12.3</code> resolved <code>3.0.1</code>. The environment variable <code>UV_EXCLUDE_NEWER_PACKAGE</code> and a configuration file that set only <code>exclude-newer</code> did not change the result (<code>1.1.8</code>). <code>test_check_env</code> passed <code>4/4</code>. It failed on each of five deliberate breaks: <code>scripts/check_quint.sh</code> without the source line, <code>scripts/check.sh</code> sourcing it one command late, a cutoff that reads an override from the environment, a <code>uv run</code> in <code>scripts/hooks/pre-push</code>, and a fourth tracked check script.</td>
         </tr></tbody>
@@ -1085,7 +1085,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">850fbb270277</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">e7373dfdc451</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">052162bae8c8</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
