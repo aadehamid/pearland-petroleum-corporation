@@ -111,7 +111,7 @@ class TestJ34ModelConformance(unittest.TestCase):
             "po19_tank_cert_and_crude_switch": (0, "bfs_exhaustive_state_count"),
             "j29_delivery_isolation": (0, "branch_keys_disjoint"),
             "wm2_authority": (5, "deny_wins"),
-            "wm2_runtime": (7, "unknown_cost_blocks_the_close"),
+            "wm2_runtime": (10, "unknown_cost_blocks_the_close"),
         }
         for model, (exp_idx, exp_label) in expected_first_steps.items():
             with self.subTest(model=model):
@@ -299,7 +299,7 @@ class TestJ34ModelConformance(unittest.TestCase):
         clean = mw.verify_quint_gate_integrity()
         self.assertTrue(clean["ok"], msg=str(clean["errors"]))
         self.assertEqual(clean["model_count"], 11)
-        self.assertEqual(clean["mutant_count"], 43)
+        self.assertEqual(clean["mutant_count"], 45)
         self.assertTrue(clean["original_six_present"])
 
         valid = _build_valid_quint_report()

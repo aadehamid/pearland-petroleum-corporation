@@ -19,11 +19,15 @@ The rules, each of which fails closed:
 * A provisional entry is made final by a pair: a reversal that mirrors it and a final entry.
   Both post, or neither does.
 * An order that takes a customer over the credit limit is denied unless a Credit Manager
-  recorded an override that is in force and covers the new exposure. An entry that raises a
-  customer's receivable passes the same check, or it does not post.
+  recorded an override that is in force and covers the new exposure. Credit is checked when
+  the order is taken. An invoice for goods already delivered posts whatever the balance is,
+  because the customer owes it, and the next order meets the higher receivable.
 * A product, a customer and the key of an account have one spelling: capital letters, digits,
   and ``.``, ``_`` or ``-`` inside. So a second spelling never opens a second account.
-* Only a movement writes an inventory account. A journal entry posted directly does not.
+* Only a movement writes an inventory account. A journal entry posted directly does not, and
+  it does not take the identifier or the key that the entry of a movement has.
+* A refused call changes nothing. Every entry a movement or a cost gives is worked out and
+  checked before the first one posts.
 
 The state is plain data. :meth:`Subledger.snapshot_bytes` gives it as canonical JSON under
 the schema ``ppc-subledger/1``, and a Branch is forked from those bytes.
@@ -42,6 +46,8 @@ from integration.v2.runtime_records import PROVENANCE_CLASSES, canonical as _can
 SCHEMA = "ppc-subledger/1"
 CURRENCY = "USD"
 UNKNOWN_COST = "UNKNOWN_COST"
+MOVEMENT_ENTRY = "JE-"  # and the identifier of the movement
+MOVEMENT_KEY = "movement:"
 CREDIT_MANAGER_ROLE = "Credit Manager"
 
 FINAL = "FINAL"
@@ -480,6 +486,15 @@ class Subledger:
                         and line["account"].partition(":")[0] == INVENTORY:
                     raise SubledgerError("Only a movement writes an inventory account")
 
+    def _no_movement_name(self, entry: Mapping[str, Any]) -> None:
+        """Refuse a direct entry under the identifier or the key of a movement's own entry."""
+        if isinstance(entry, Mapping):
+            entry_id, key = entry.get("entry_id"), entry.get("idempotency_key")
+            if (type(key) is str and key.startswith(MOVEMENT_KEY)) or (
+                    type(entry_id) is str and entry_id.startswith(MOVEMENT_ENTRY)
+                    and entry_id[len(MOVEMENT_ENTRY):] in self._movement_ids):
+                raise SubledgerError("The identifier or the key belongs to the entry of a movement")
+
     def _append(self, entry: Mapping[str, Any]) -> dict[str, Any]:
         stored = copy.deepcopy(dict(entry))
         self.entries.append(stored)
@@ -496,6 +511,7 @@ class Subledger:
         if isinstance(entry, Mapping) and entry.get("kind") == REVERSAL:
             raise SubledgerError("A reversal posts only through finalize, together with its final entry")
         self._no_inventory_line(entry)
+        self._no_movement_name(entry)
         already = self._check(entry)
         return copy.deepcopy(already) if already is not None else self._append(entry)
 
@@ -509,6 +525,8 @@ class Subledger:
         if original is None or original["kind"] != PROVISIONAL:
             raise SubledgerError("Only a posted provisional entry is finalized")
         self._no_inventory_line(final)
+        for entry in (reversal, final):
+            self._no_movement_name(entry)
         first, second = self._check(reversal), self._check(final)
         if reversal["kind"] != REVERSAL or reversal["reverses"] != provisional_entry_id or final["kind"] != FINAL:
             raise SubledgerError("Expected a REVERSAL of the provisional entry and a FINAL entry")
@@ -538,7 +556,7 @@ class Subledger:
 
     def _movement_entry(self, movement: Mapping[str, Any], lines: list[dict[str, Any]]) -> dict[str, Any]:
         return {
-            "entry_id": f"JE-{movement['movement_id']}", "idempotency_key": f"movement:{movement['movement_id']}",
+            "entry_id": MOVEMENT_ENTRY + movement["movement_id"], "idempotency_key": MOVEMENT_KEY + movement["movement_id"],
             "branch_id": self.branch_id, "period": movement["period"], "effective_at_utc": movement["effective_at_utc"],
             "kind": FINAL, "currency": CURRENCY, "lines": [line for line in lines if line["debit_cents"] or line["credit_cents"]],
             "reverses": None, "source_ref": movement["source_ref"], "provenance_class": movement["provenance_class"],
@@ -561,21 +579,32 @@ class Subledger:
                          _line(ROUNDING_VARIANCE, debit=max(variance, 0), credit=max(-variance, 0)),
                          _line(inventory, credit=amounts["inventory_credit_cents"])]
 
-    def _value(self, product: str) -> list[dict[str, Any]]:
-        """Value every movement of the product that can be valued now, in order, and post its entry."""
-        posted = []
-        pool, moves = self.pools[product], self.movements[product]
-        while self._cursor[product] < len(moves):
-            movement = moves[self._cursor[product]]
+    def _plan(self, product: str, waiting: Iterable[Mapping[str, Any]]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """Value the waiting movements in order, up to the first unknown cost, and check each entry. Nothing changes.
+
+        The answer has, for each movement that can be valued now, its entry and the pool after it.
+        """
+        pool = self.pools.get(product, {"quantity": Fraction(0), "exact_cents": Fraction(0), "gl_cents": 0})
+        planned = []
+        for movement in waiting:
             if movement["kind"] == "RECEIPT" and movement["unit_cost_cents"] is None:
                 break
             amounts, lines = self._valuation(movement, pool)
             entry = self._movement_entry(movement, lines)
+            if entry["lines"] and self._check(entry) is not None:
+                raise SubledgerError("A movement was valued twice")
+            pool = {"quantity": amounts["quantity"], "exact_cents": amounts["exact_cents"], "gl_cents": amounts["gl_cents"]}
+            planned.append((entry, pool))
+        return planned
+
+    def _carry_out(self, product: str, planned: Iterable[tuple[dict[str, Any], dict[str, Any]]]) -> list[dict[str, Any]]:
+        """Post the planned entries, move the pool and lift the holds of the movements that now have a value."""
+        posted = []
+        for entry, pool in planned:
+            movement = self.movements[product][self._cursor[product]]
             if entry["lines"]:
-                if self._check(entry) is not None:
-                    raise SubledgerError("A movement was valued twice")
                 posted.append(self._append(entry))
-            pool.update(quantity=amounts["quantity"], exact_cents=amounts["exact_cents"], gl_cents=amounts["gl_cents"])
+            self.pools[product] = pool
             movement["valued"] = True
             self._cursor[product] += 1
             if movement["hold_id"] is not None:
@@ -602,6 +631,8 @@ class Subledger:
             raise SubledgerError(f"The period {period} takes no movement")
         if movement_id in self._movement_ids:
             raise SubledgerError("The movement identifier is taken")
+        if MOVEMENT_ENTRY + movement_id in self._by_id:
+            raise SubledgerError("The identifier of the movement's entry is taken")
         log = self.movements.get(product, [])
         if log and at < clocks.utc_z_to_micros(log[-1]["effective_at_utc"]):
             raise SubledgerError("A movement does not come before the last movement of its product")
@@ -613,12 +644,14 @@ class Subledger:
             "contra_account": contra_account, "source_ref": source_ref, "provenance_class": provenance_class,
             "valued": False, "hold_id": None,
         }
+        planned = self._plan(product, [*log[self._cursor.get(product, 0):], movement])
+        # Nothing below this line refuses.
         self.pools.setdefault(product, {"quantity": Fraction(0), "exact_cents": Fraction(0), "gl_cents": 0})
         self.movements.setdefault(product, []).append(movement)
         self._movement_ids.add(movement_id)
         self._on_hand[product] = self._on_hand.get(product, Fraction(0)) + (quantity if kind == "RECEIPT" else -quantity)
         self._cursor.setdefault(product, 0)
-        posted = self._value(product)
+        posted = self._carry_out(product, planned)
         if not movement["valued"]:
             movement["hold_id"] = f"HOLD-{movement_id}"
             self.holds[movement["hold_id"]] = {
@@ -652,11 +685,14 @@ class Subledger:
         if hold is None or hold["kind"] != "RECEIPT":
             raise SubledgerError("Only the hold of a receipt takes a cost")
         cost = _exact(unit_cost_cents, "unit_cost_cents", positive=False)
-        movement = next(m for m in self.movements[hold["product"]] if m["movement_id"] == hold["movement_id"])
+        product = hold["product"]
+        waiting = self.movements[product][self._cursor[product]:]
+        movement = next(m for m in waiting if m["movement_id"] == hold["movement_id"])
         if movement["unit_cost_cents"] is not None:
             raise SubledgerError("The receipt has its cost and waits for the cost of an earlier one")
+        planned = self._plan(product, [{**m, "unit_cost_cents": cost} if m is movement else m for m in waiting])
         movement["unit_cost_cents"] = cost
-        return self._value(hold["product"])
+        return self._carry_out(product, planned)
 
     def unknown_cost_holds(self) -> list[dict[str, Any]]:
         return [copy.deepcopy(self.holds[key]) for key in sorted(self.holds)]
@@ -912,9 +948,11 @@ class Subledger:
                 raise SubledgerError("An inventory account of the snapshot does not equal its pool")
         if held != self.holds:
             raise SubledgerError("The holds of the snapshot do not match its movements")
-        inventory_entries = {f"JE-{movement_id}" for movement_id in seen}
+        inventory_entries = {MOVEMENT_ENTRY + movement_id for movement_id in seen}
         for entry in self.entries:
-            if entry["entry_id"] not in inventory_entries and any(
+            if entry["entry_id"] in inventory_entries:
+                continue  # compared with the valuation of its movement above
+            if entry["idempotency_key"].startswith(MOVEMENT_KEY) or any(
                     line["account"].partition(":")[0] == INVENTORY for line in entry["lines"]):
                 raise SubledgerError("The snapshot holds an inventory entry that no movement explains")
         if imbalance_cents(self.entries) != 0:

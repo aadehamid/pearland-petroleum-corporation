@@ -241,12 +241,43 @@ class AmountTests(unittest.TestCase):
             with self.assertRaises(sl.SubledgerError, msg=why):
                 ledger.receive(**{**good, **change})
             self.assertEqual(ledger.snapshot_bytes(), before, f"{why}: a refused movement left a trace")
+        self.assertEqual(len(refused), 17)
         ledger = fresh()
         with self.assertRaises(sl.SubledgerError, msg="an issue took more than the product has on hand"):
             ledger.issue(movement_id="M2", product="ULSD", quantity=11, effective_at_utc="2026-05-03T12:00:00.000000Z", **KW)
         with self.assertRaises(TypeError, msg="an issue named its own cost"):
             ledger.issue(movement_id="M2", product="ULSD", quantity=1, unit_cost_cents=0,
                          effective_at_utc="2026-05-03T12:00:00.000000Z", **KW)
+
+    def test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace(self):
+        def direct(name, key=None):
+            made = entry(name, [("1100-CASH", 500, 0), ("3000-EQUITY", 0, 500)])
+            return made if key is None else {**made, "idempotency_key": key}
+
+        def receive(ledger, name, cost):
+            return ledger.receive(movement_id=name, product="ULSD", quantity=10, unit_cost_cents=cost,
+                                  effective_at_utc="2026-05-07T12:00:00.000000Z", **KW)
+
+        ledger = sl.Subledger("main", "2026-05")
+        ledger.post(direct("JE-M1"))
+        before = ledger.snapshot_bytes()
+        for cost in (None, 5):
+            with self.assertRaisesRegex(sl.SubledgerError, "identifier of the movement's entry is taken",
+                                        msg="a movement was recorded whose entry can never post"):
+                receive(ledger, "M1", cost)
+            self.assertEqual(ledger.snapshot_bytes(), before, "a movement that was refused left a trace")
+        receive(ledger, "M2", None)
+        receive(ledger, "M3", 7)
+        before = ledger.snapshot_bytes()
+        for taken in (direct("JE-M2"), direct("JE-M3"), direct("JE-X", "movement:M2"), direct("JE-X", "movement:ANY")):
+            with self.assertRaisesRegex(sl.SubledgerError, "belongs to the entry of a movement", msg="a direct entry took the name of a movement"):
+                ledger.post(taken)
+        # A name that got in all the same stops the cost of the hold before anything is posted.
+        ledger._append(direct("JE-M3"))
+        held = ledger._payload()
+        with self.assertRaises(sl.SubledgerError, msg="an entry was posted over the identifier of another one"):
+            ledger.resolve_cost("HOLD-M2", 5)
+        self.assertEqual(ledger._payload(), held, "a cost that was refused posted a part of what it gives")
 
     @given(st.lists(st.tuples(st.booleans(), st.integers(1, 500), st.integers(1, 97), st.integers(0, 9_000), st.integers(1, 97)),
                     min_size=1, max_size=24))
@@ -341,11 +372,12 @@ class CloseTests(unittest.TestCase):
                          "a period closed before the period before it")
         with self.assertRaises(sl.SubledgerError, msg="a closed period took an entry"):
             ledger.post(entry("JE-2", [("1100-CASH", 500, 0), ("3000-EQUITY", 0, 500)]))
-        with self.assertRaises(sl.SubledgerError, msg="a closed period took a movement"):
-            ledger.receive(movement_id="M1", product="ULSD", quantity=1, unit_cost_cents=5,
-                           effective_at_utc="2026-05-20T12:00:00.000000Z", **KW)
-        self.assertNotIn("M1", [movement["movement_id"] for movement in ledger.movements.get("ULSD", [])],
-                         "a movement that a closed period refused was recorded")
+        # A receipt of unknown cost posts no entry, so the rule for entries does not stop it.
+        for name, cost in (("known", 5), ("unknown", None)):
+            with self.assertRaises(sl.SubledgerError, msg=f"a closed period took a receipt of {name} cost"):
+                ledger.receive(movement_id="M1", product="ULSD", quantity=1, unit_cost_cents=cost,
+                               effective_at_utc="2026-05-20T12:00:00.000000Z", **KW)
+            self.assertEqual((ledger.movements, ledger.holds), ({}, {}), "a receipt that a closed period refused was recorded")
         self.assertEqual(ledger.close_period("2026-06")["status"], "CLOSED")
         self.assertEqual(ledger.closed_periods, ["2026-05", "2026-06"])
         with self.assertRaises(ValueError):

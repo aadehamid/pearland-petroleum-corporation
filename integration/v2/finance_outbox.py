@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 from integration.v2.runtime_records import canonical as _canonical, named as _named, sealed as _sealed, sha256_hex as _sha256
 
@@ -191,39 +191,51 @@ class FinanceOutbox:
 
     def enqueue(self, idempotency_key: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Add one payload for delivery and return its row. The same key and payload give the same row."""
-        if not _named(idempotency_key) or type(payload) is not dict:
-            raise OutboxError("An outbox row has a key and a record as its payload")
-        try:
-            text = _canonical(payload).decode("utf-8")
-        except (TypeError, ValueError) as exc:
-            raise OutboxError("The payload is not JSON data") from exc
-        if json.loads(text) != payload:
-            raise OutboxError("The payload does not survive its JSON form")
-        digest = _sha256(text.encode("utf-8"))
+        return self.enqueue_all([(idempotency_key, payload)])[0]
+
+    def enqueue_all(self, items: Iterable[tuple[str, Mapping[str, Any]]]) -> list[dict[str, Any]]:
+        """Add payloads in order, in one transaction, and return their rows. All of them are added, or none."""
+        ready = []
+        for idempotency_key, payload in items:
+            if not _named(idempotency_key) or type(payload) is not dict:
+                raise OutboxError("An outbox row has a key and a record as its payload")
+            try:
+                text = _canonical(payload).decode("utf-8")
+            except (TypeError, ValueError) as exc:
+                raise OutboxError("The payload is not JSON data") from exc
+            if json.loads(text) != payload:
+                raise OutboxError("The payload does not survive its JSON form")
+            ready.append((idempotency_key, text, _sha256(text.encode("utf-8"))))
+        if not ready:
+            return []
+        rows = []
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            known = self.conn.execute(
-                f"SELECT {', '.join(_ROW_KEYS)} FROM {TABLE} WHERE branch_id = ? AND idempotency_key = ?",
-                (self.branch_id, idempotency_key)).fetchone()
-            if known is not None:
-                row = dict(zip(_ROW_KEYS, known))
-                if row["payload_sha256"] != digest:
-                    raise OutboxError("The idempotency key was used for another payload")
-            else:
-                head = self.head()
-                sequence = head["sequence"] + 1
-                row = {
-                    "sequence": sequence, "idempotency_key": idempotency_key, "payload_json": text, "payload_sha256": digest,
-                    "previous_row_sha256": head["row_sha256"],
-                    "row_sha256": row_sha256(self.branch_id, sequence, idempotency_key, digest, head["row_sha256"]),
-                    "status": PENDING, "attempts": 0, "last_error": None, "finance_posting_id": None,
-                }
-                self._insert(row)
+            head = self.head()
+            for idempotency_key, text, digest in ready:
+                known = self.conn.execute(
+                    f"SELECT {', '.join(_ROW_KEYS)} FROM {TABLE} WHERE branch_id = ? AND idempotency_key = ?",
+                    (self.branch_id, idempotency_key)).fetchone()
+                if known is not None:
+                    row = dict(zip(_ROW_KEYS, known))
+                    if row["payload_sha256"] != digest:
+                        raise OutboxError("The idempotency key was used for another payload")
+                else:
+                    sequence = head["sequence"] + 1
+                    row = {
+                        "sequence": sequence, "idempotency_key": idempotency_key, "payload_json": text, "payload_sha256": digest,
+                        "previous_row_sha256": head["row_sha256"],
+                        "row_sha256": row_sha256(self.branch_id, sequence, idempotency_key, digest, head["row_sha256"]),
+                        "status": PENDING, "attempts": 0, "last_error": None, "finance_posting_id": None,
+                    }
+                    self._insert(row)
+                    head = {"sequence": sequence, "row_sha256": row["row_sha256"]}
+                rows.append(row)
             self.conn.execute("COMMIT")
         except BaseException:
             self.conn.execute("ROLLBACK")
             raise
-        return row
+        return rows
 
     def _insert(self, row: Mapping[str, Any]) -> None:
         self.conn.execute(
@@ -278,7 +290,8 @@ class FinanceOutbox:
         return _sha256(_canonical(rows))
 
     @staticmethod
-    def _read(data: bytes) -> dict[str, Any]:
+    def read_snapshot(data: bytes) -> dict[str, Any]:
+        """Return the Branch and the rows of a snapshot, or raise when the bytes are not one."""
         try:
             if not isinstance(data, (bytes, bytearray)):
                 raise OutboxError("a snapshot is bytes")
@@ -308,7 +321,7 @@ class FinanceOutbox:
 
     def restore_in_place(self, data: bytes) -> None:
         """Put the rows of this Branch back to a snapshot of this Branch, in one transaction."""
-        record = self._read(data)
+        record = self.read_snapshot(data)
         if record["branch_id"] != self.branch_id:
             raise OutboxError("The snapshot belongs to another Branch")
         self._replace(record["rows"])
@@ -319,7 +332,7 @@ class FinanceOutbox:
         The rows keep their keys, payloads and statuses. Their chain is written again for
         this Branch, because a row is tied to its Branch.
         """
-        record = self._read(parent_snapshot)
+        record = self.read_snapshot(parent_snapshot)
         if record["branch_id"] == self.branch_id or self.head()["sequence"] != 0:
             raise OutboxError("A fork takes the rows of another Branch into an empty outbox")
         previous, rows = GENESIS, []

@@ -87,7 +87,7 @@ class CloseGateProofs(unittest.TestCase):
 
     def test_each_wrong_gate_has_a_counterexample_that_the_shipped_gate_refuses(self):
         wrong = {
-            "an unknown cost counts as a cost of zero": (z3.And(self.previous, z3.Not(self.already), self.imbalance == 0), self.holds > 0),
+            "the gate forgets the unknown costs": (z3.And(self.previous, z3.Not(self.already), self.imbalance == 0), self.holds > 0),
             "one cent of imbalance is let through": (z3.And(self.holds == 0, self.previous, z3.Not(self.already),
                                                            self.imbalance >= -1, self.imbalance <= 1), self.imbalance != 0),
             "the period before may be open": (z3.And(self.holds == 0, z3.Not(self.already), self.imbalance == 0), z3.Not(self.previous)),

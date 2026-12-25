@@ -8,16 +8,23 @@ module wm2_runtime {
   //   POST goes to Finance from Plant Physics ("plant"). It adds one journal entry and one outbox row.
   //   HOLD goes to Plant Physics from Lab and Quality ("lab"). It sets one quality hold.
   // A handler may fail late, and a faulty handler may also write state of the other domain.
+  // Finance also writes its own journal: the cost that ends an UNKNOWN_COST hold posts one entry
+  // with its outbox row, without a command.
   pure val maxCommands = 3
+  pure val maxOwnEntries = 1
+  pure val maxRows = maxCommands + maxOwnEntries
 
   var holds: int             // quality holds, state of Plant Physics
   var journal: int           // journal entries, state of Finance
   var rows: int              // outbox rows, state of Finance
   var status: int -> str     // outbox row to PENDING, POSTED or DEAD
-  var receipts: str -> int   // idempotency key to the content it was applied with
-  var quarantined: Set[str]
-  // The latest command, with the state it met.
+  var receipts: str -> { kind: str, content: int }  // idempotency key to the command it was applied with
+  // How often key k1 was applied, and its first command. It is for the rules only and no action
+  // decides by it. The keys are interchangeable, so a rule that holds for k1 holds for each key.
+  var firstOfK1: { applied: int, kind: str, content: int }
+  // The latest command, with the state it met, or NONE after Finance wrote its own entry.
   var last: { outcome: str, kind: str, source: str, holdsBefore: int, journalBefore: int, rowsBefore: int }
+  var ownEntries: int        // journal entries that Finance posted without a command
   var unknownCosts: int      // open UNKNOWN_COST holds of the period
   var imbalance: int         // cents by which the journal is out of balance
   var close: { done: bool, unknownCosts: int, imbalance: int }
@@ -36,8 +43,9 @@ module wm2_runtime {
     rows' = 0,
     status' = Map(),
     receipts' = Map(),
-    quarantined' = Set(),
+    firstOfK1' = { applied: 0, kind: "", content: 0 },
     last' = { outcome: "NONE", kind: "", source: "", holdsBefore: 0, journalBefore: 0, rowsBefore: 0 },
+    ownEntries' = 0,
     unknownCosts' = 0,
     imbalance' = 0,
     close' = { done: false, unknownCosts: 0, imbalance: 0 },
@@ -54,7 +62,8 @@ module wm2_runtime {
     journal' = journal,
     rows' = rows,
     receipts' = receipts,
-    quarantined' = quarantined,
+    firstOfK1' = firstOfK1,
+    ownEntries' = ownEntries,
     last' = last,
   }
 
@@ -76,14 +85,15 @@ module wm2_runtime {
     child' = child,
   }
 
-  // One command. It is refused, quarantined, rolled back or applied as a whole.
+  // One command. It is refused, quarantined, rolled back or applied as a whole. Its source is
+  // checked before its key, so a domain that may not send it learns nothing about the key.
   action dispatch(kind: str, key: str, content: int, source: str, fails: bool, strays: bool): bool = {
     val known = receipts.keys().contains(key)
-    val sameContent = known and receipts.get(key) == content
+    val sameContent = known and receipts.get(key) == { kind: kind, content: content }
     val allowed = if (kind == "POST") source == "plant" else source == "lab"
     val outcome =
-      if (known) (if (sameContent) "DUPLICATE" else "QUARANTINED")
-      else if (not(allowed)) "REJECTED"
+      if (not(allowed)) "REJECTED"
+      else if (known) (if (sameContent) "DUPLICATE" else "QUARANTINED")
       else if (fails or strays) "ROLLED_BACK"
       else "APPLIED"
     val applied = outcome == "APPLIED"
@@ -91,8 +101,11 @@ module wm2_runtime {
       not(halted),
       receipts.keys().size() < maxCommands,
       last' = { outcome: outcome, kind: kind, source: source, holdsBefore: holds, journalBefore: journal, rowsBefore: rows },
-      quarantined' = if (outcome == "QUARANTINED") quarantined.union(Set(key)) else quarantined,
-      receipts' = if (applied) receipts.put(key, content) else receipts,
+      receipts' = if (applied) receipts.put(key, { kind: kind, content: content }) else receipts,
+      firstOfK1' = if (not(applied) or key != "k1") firstOfK1
+        else if (firstOfK1.applied == 0) { applied: 1, kind: kind, content: content }
+        else firstOfK1.with("applied", firstOfK1.applied + 1),
+      ownEntries' = ownEntries,
       journal' = if (applied and kind == "POST") journal + 1 else journal,
       rows' = if (applied and kind == "POST") rows + 1 else rows,
       status' = if (applied and kind == "POST") status.put(rows + 1, "PENDING") else status,
@@ -133,14 +146,22 @@ module wm2_runtime {
     keep_recovery,
   }
 
+  // The cost of a receipt arrives. Finance posts its entry and the outbox row in one step.
   action resolve_cost = all {
     not(halted),
     unknownCosts > 0,
+    ownEntries < maxOwnEntries,
     unknownCosts' = unknownCosts - 1,
+    ownEntries' = ownEntries + 1,
+    journal' = journal + 1,
+    rows' = rows + 1,
+    status' = status.put(rows + 1, "PENDING"),
+    holds' = holds,
+    receipts' = receipts,
+    firstOfK1' = firstOfK1,
+    last' = { outcome: "NONE", kind: "", source: "", holdsBefore: 0, journalBefore: 0, rowsBefore: 0 },
     imbalance' = imbalance,
     close' = close,
-    status' = status,
-    keep_commands,
     keep_tier,
     keep_recovery,
   }
@@ -241,7 +262,7 @@ module wm2_runtime {
     nondet fails = Set(true, false).oneOf()
     nondet strays = Set(true, false).oneOf()
     dispatch(kind, key, content, source, fails, strays),
-    nondet row = 1.to(maxCommands).oneOf()
+    nondet row = 1.to(maxRows).oneOf()
     nondet answer = Set("OK", "TRANSIENT", "FATAL").oneOf()
     deliver(row, answer),
     receive_at_unknown_cost,
@@ -253,7 +274,7 @@ module wm2_runtime {
     nondet glCents = Set(-1, 0, 1).oneOf()
     change_tier(massJump, glCents),
     take_checkpoint,
-    nondet found = 0.to(maxCommands).oneOf()
+    nondet found = 0.to(maxRows).oneOf()
     crash_and_restore(found),
     fork,
   }
@@ -271,16 +292,22 @@ module wm2_runtime {
     Set("REJECTED", "ROLLED_BACK", "QUARANTINED", "DUPLICATE").contains(last.outcome) implies (
       holds == last.holdsBefore and journal == last.journalBefore and rows == last.rowsBefore
     )
-  val applied_once = journal + holds == receipts.keys().size()
+  val applied_once = journal - ownEntries + holds == receipts.keys().size()
   val entry_with_its_outbox_row = journal == rows
-  val first_content_is_kept = quarantined.subseteq(receipts.keys())
+  // Key k1 was applied once at most, and its receipt still holds the command it was applied with.
+  val first_content_is_kept = (
+    if (receipts.keys().contains("k1"))
+      (firstOfK1.applied == 1 and receipts.get("k1") == { kind: firstOfK1.kind, content: firstOfK1.content })
+    else firstOfK1.applied == 0
+  )
   val no_row_is_dropped = (
-    1.to(maxCommands).forall(row => status.keys().contains(row) == (row <= rows))
-    and rows <= maxCommands
+    1.to(maxRows).forall(row => status.keys().contains(row) == (row <= rows))
+    and rows <= maxRows
     and status.keys().forall(row => Set("PENDING", "POSTED", "DEAD").contains(status.get(row)))
   )
+  // No row is sent, posted or dead-lettered while an earlier one waits.
   val outbox_in_order = status.keys().forall(early => status.keys().forall(late =>
-    (early < late and status.get(late) == "POSTED") implies status.get(early) != "PENDING"
+    (early < late and status.get(late) != "PENDING") implies status.get(early) != "PENDING"
   ))
   val close_gate = close.done implies (close.unknownCosts == 0 and close.imbalance == 0)
   val handoff_tolerance = handoffs.forall(h => h.massJump <= 1 and h.glCents == 0)

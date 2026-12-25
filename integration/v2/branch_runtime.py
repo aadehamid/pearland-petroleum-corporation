@@ -10,6 +10,11 @@ The kernel files are frozen, so everything here stands beside the kernel:
   change of tier, and it moves the kernel and the queue to that instant together.
 * Every random draw goes through ``draw_uniform``, which is the draw of the kernel.
 * Each companion has one writing domain. Another domain reaches it only through a command.
+* A journal entry and its outbox row exist together. A command writes both. Finance writes its
+  own ledger through ``finance``, which gives every entry its row. A checkpoint is sealed only
+  when the entries and the rows are the same, one for one.
+* A check that does not hold stops the Branch. ``halted`` then has the reason and the record,
+  and the Branch takes no step, no command and no checkpoint after it.
 * ``checkpoint`` seals the kernel and every companion under one SHA-256 manifest,
   ``ppc-branch-checkpoint/1``. ``restore`` and ``fork`` build every part from those bytes or
   build nothing.
@@ -21,6 +26,8 @@ import copy
 import json
 import math
 import os
+import re
+from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
@@ -53,6 +60,10 @@ class SingleWriterViolation(PermissionError):
     """A domain asked to write state that another domain owns."""
 
 
+class BranchHalted(RuntimeError):
+    """The Branch stopped at a check that did not hold. It is restored from a checkpoint or left as it is."""
+
+
 class CheckpointError(ValueError):
     """The bytes are not a checkpoint this module wrote, or its parts do not belong together."""
 
@@ -74,6 +85,10 @@ def _unsealed(data: Any, schema: str, keys: set[str]) -> dict[str, Any]:
 
 def kernel_micros(kernel: Any) -> int:
     return clocks.utc_z_to_micros(clocks.format_utc_z(kernel.state.current_time_utc))
+
+
+def interval_micros(interval: Any) -> int:
+    return clocks.utc_z_to_micros(clocks.format_utc_z(datetime.fromisoformat(interval.clock_utc)))
 
 
 # -- companions -----------------------------------------------------------------------------
@@ -218,22 +233,27 @@ class StateCompanion:
 
 
 class TierLog:
-    """The tier that steps now, the count of steps per tier and the record of every change of tier."""
+    """The tier that steps now, the steps per tier, every change of tier and every restatement of the Branch."""
+
+    RESTATEMENT = frozenset({"superseded_release", "release", "original_id", "correction_id", "event_type", "effective_from_utc",
+                             "reason", "superseded_checkpoint", "earlier_checkpoint"})
 
     def __init__(self, branch_id: str, tier: str):
         self.branch_id, self.tier = branch_id, tier
         self.steps: dict[str, int] = {tiers.TIER_R: 0, tiers.TIER_C: 0}
         self.records: list[dict[str, Any]] = []
-        self.restatement: Optional[dict[str, Any]] = None
+        self.restatements: list[dict[str, Any]] = []
 
     def snapshot_bytes(self) -> bytes:
         return _sealed({"schema": TIER_LOG_SCHEMA, "branch_id": self.branch_id, "tier": self.tier, "steps": self.steps,
-                        "records": self.records, "restatement": self.restatement})
+                        "records": self.records, "restatements": self.restatements})
 
     def restore_in_place(self, data: bytes, branch_id: Optional[str] = None) -> None:
-        record = _unsealed(data, TIER_LOG_SCHEMA, {"schema", "branch_id", "tier", "steps", "records", "restatement"})
+        record = _unsealed(data, TIER_LOG_SCHEMA, {"schema", "branch_id", "tier", "steps", "records", "restatements"})
         if record["tier"] not in (tiers.TIER_R, tiers.TIER_C) or type(record["records"]) is not list \
-                or type(record["restatement"]) not in (dict, type(None)) \
+                or type(record["restatements"]) is not list \
+                or any(type(note) is not dict or set(note) != self.RESTATEMENT or not all(_named(value) for value in note.values())
+                       for note in record["restatements"]) \
                 or type(record["steps"]) is not dict or set(record["steps"]) != {tiers.TIER_R, tiers.TIER_C} \
                 or any(type(count) is not int or count < 0 for count in record["steps"].values()) \
                 or any(type(item) is not dict or item.get("status") != tiers.PASS for item in record["records"]):
@@ -241,7 +261,7 @@ class TierLog:
         if branch_id is None and record["branch_id"] != self.branch_id:
             raise CheckpointError("The snapshot belongs to another Branch")
         self.tier, self.steps, self.records = record["tier"], record["steps"], record["records"]
-        self.restatement = record["restatement"]
+        self.restatements = record["restatements"]
 
 
 # -- the commands this ticket applies ---------------------------------------------------------
@@ -403,7 +423,8 @@ class BranchRuntime:
         self.branch_id = branch
         self.kernel, self.queue, self.subledger, self.outbox = kernel, queue, subledger, outbox
         self.paired, self.interval = paired, interval
-        self.workforce_slice = workforce_slice
+        self.workforce_slice = copy.deepcopy(dict(workforce_slice))  # a fork and its parent never share it
+        self.halted: Optional[dict[str, Any]] = None
         self.quality, self.lab = QualityHolds(branch), RecordCompanion(branch, "lab")
         self.commercial, self.tar = RecordCompanion(branch, "commercial"), RecordCompanion(branch, "tar")
         self.scenario_windows = [list(window) for window in scenario_windows]
@@ -417,6 +438,8 @@ class BranchRuntime:
             raise ValueError("The paired-transfer state wraps the kernel of this Branch")
         if queue.now != kernel_micros(kernel):
             raise ValueError("The resource queue and the kernel stand at the same instant")
+        if interval is not None and interval_micros(interval) != kernel_micros(kernel):
+            raise ValueError("The interval-control state and the kernel stand at the same instant")
         tier = tiers.tier_at(queue.now, self._windows)
         kernel.step_seconds = tiers.STEP_MICROS[tier] // tiers.SECOND
         self.tier_log = TierLog(branch, tier)
@@ -444,7 +467,11 @@ class BranchRuntime:
         return {name: (OWNERS[name], part) for name, part in self.parts().items()}
 
     def own(self, domain: str, name: str) -> Any:
-        """Return a part to the domain that writes it. Any other domain is refused and sends a command."""
+        """Return a part to the domain that writes it. Any other domain is refused and sends a command.
+
+        Finance posts through ``finance``. An entry it posts straight into the part has no outbox
+        row, and the next checkpoint is refused.
+        """
         if name not in OWNERS or not sa.is_domain(domain) or OWNERS[name] != domain or name not in self.parts():
             raise SingleWriterViolation(f"{domain} does not write {name}. It sends a command to the domain that does.")
         return {"kernel": self.kernel, "paired_transfer": self.paired, "interval_control": self.interval}.get(name) or self.parts()[name]
@@ -453,8 +480,47 @@ class BranchRuntime:
         """The copy of a customer's credit that Commercial and CRM may read. It cannot write through it."""
         return self.subledger.credit_status(customer_id)
 
+    def _halt(self, reason: str, record: Optional[Mapping[str, Any]] = None) -> None:
+        if self.halted is None:
+            self.halted = {"at_utc": self.now_utc(), "reason": reason, "record": copy.deepcopy(record)}
+
+    def _require_running(self) -> None:
+        if self.halted is not None:
+            raise BranchHalted(f"Branch {self.branch_id} stopped at {self.halted['at_utc']}: {self.halted['reason']}")
+
     def dispatch(self, envelope: Any) -> dict[str, Any]:
-        return self.bus.dispatch(envelope)
+        self._require_running()
+        try:
+            return self.bus.dispatch(envelope)
+        except BaseException as exc:  # the bus reports a refusal as a record, so this Branch is in an unknown state
+            self._halt(f"{type(exc).__name__}: {exc}")
+            raise
+
+    def finance(self, work: Callable[[sl.Subledger], Any]) -> Any:
+        """Let Finance write its own ledger, and give every entry it posts its outbox row.
+
+        ``work`` gets the subledger. Each call it makes there posts as a whole or changes
+        nothing. When ``work`` fails, the entries it posted before the failure stay, with their
+        rows. When the rows cannot be written, the Branch stops.
+        """
+        self._require_running()
+        before = len(self.subledger.entries)
+        try:
+            return work(self.subledger)
+        finally:
+            try:
+                self.outbox.enqueue_all([(entry["idempotency_key"], entry) for entry in self.subledger.entries[before:]])
+            except BaseException as exc:
+                self._halt(f"journal entries have no outbox row: {type(exc).__name__}: {exc}")
+                raise
+
+    @staticmethod
+    def _outbox_problems(entries: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]) -> list[str]:
+        """Return every way the journal and the outbox rows differ. A fork keeps the rows of its parent, so the Branch name is left out."""
+        if [entry["idempotency_key"] for entry in entries] != [row["idempotency_key"] for row in rows]:
+            return ["the journal and the outbox do not hold the same entries in the same order"]
+        return [f"the outbox row of {entry['entry_id']} holds another entry" for entry, row in zip(entries, rows)
+                if {**json.loads(row["payload_json"]), "branch_id": None} != {**entry, "branch_id": None}]
 
     def draw_uniform(self, stream_key: str) -> float:
         """Draw one number from the named stream of the kernel. No other source of chance is used."""
@@ -465,8 +531,10 @@ class BranchRuntime:
     def _release_in_force(self, command: Mapping[str, Any], parts: Mapping[str, Any]) -> bool:
         """True when the referenced record is a sound Release Authorization in force for the lot and disposition asked.
 
-        The record must pass its schema, and its issuer must have held the issuer role it
-        names when the release was recorded, by the workforce slice.
+        The record must pass its schema. By the workforce slice, its issuer must have been on the
+        approval route for a release when it was recorded, for the seat whose role it names: the
+        holder when present, or the delegate of a holder who was out of office. The route lists
+        a person once, so somebody who decides for both lab seats names the role of the first.
         """
         from integration.v2 import workforce
 
@@ -476,7 +544,11 @@ class BranchRuntime:
             return False
         if workforce.record_problems("release_authorization", release) or release["release_authorization_id"] != reference["id"]:
             return False
-        if release["issuer_role"] not in workforce.roles_at(self.workforce_slice, release["issuer_person_id"], release["recorded_at_utc"]):
+        seats, issuer = workforce.seat_roles(self.workforce_slice), authority.person_key(release["issuer_person_id"])
+        route = workforce.approval_route(self.workforce_slice, "ISSUE_RELEASE_AUTHORIZATION", None, release["recorded_at_utc"],
+                                         release["requested_by_person_id"])
+        if issuer is None or not any(authority.person_key(step["person_id"]) == issuer and seats[step["position_id"]] == release["issuer_role"]
+                                     for step in route):
             return False
         return authority.lot_release_in_force(
             [release], lot_id=payload["lot_id"], disposition=payload["disposition"],
@@ -516,17 +588,49 @@ class BranchRuntime:
         self.tier_log.tier = tier
 
     def _handoff(self, tier: str) -> dict[str, Any]:
+        """Change the tier. When a check does not hold, the Branch keeps the tier it had and stops."""
         before, pending, imbalance = self._totals(), self._pending_sha256(), sl.imbalance_cents(self.subledger.entries)
-        leaving, tanks = self.tier_log.tier, self._tank_masses()
-        self._enter_tier(tier)
-        record = tiers.handoff_record(
-            at_utc=self.now_utc(), from_tier=leaving, to_tier=tier, before=before, after=self._totals(),
-            gl_imbalance_before_cents=imbalance, gl_imbalance_after_cents=sl.imbalance_cents(self.subledger.entries),
-            pending_before_sha256=pending, pending_after_sha256=self._pending_sha256(),
-            mass_parts_before=tanks, mass_parts_after=self._tank_masses())
-        tiers.require_pass(record)
+        leaving, step_seconds, tanks = self.tier_log.tier, self.kernel.step_seconds, self._tank_masses()
+        record = None
+        try:
+            self._enter_tier(tier)
+            record = tiers.handoff_record(
+                at_utc=self.now_utc(), from_tier=leaving, to_tier=tier, before=before, after=self._totals(),
+                gl_imbalance_before_cents=imbalance, gl_imbalance_after_cents=sl.imbalance_cents(self.subledger.entries),
+                pending_before_sha256=pending, pending_after_sha256=self._pending_sha256(),
+                mass_parts_before=tanks, mass_parts_after=self._tank_masses())
+            tiers.require_pass(record)
+        except BaseException as exc:
+            self.tier_log.tier, self.kernel.step_seconds = leaving, step_seconds
+            self._halt(f"{type(exc).__name__}: {exc}", record)
+            raise
         self.tier_log.records.append(record)
         return record
+
+    def _restatement_problems(self) -> list[str]:
+        """Return every way a queued input breaks a restatement of this Branch.
+
+        The kernel applies inputs of one instant and one priority in the order of their
+        identifiers, and a correction takes the place of its original. The kernel keeps that
+        place only for its own restatements, so here an input whose identifier lies between
+        the two is refused. A superseded identifier is never used again.
+        """
+        from generators.world_checkpoint import EVENT_ORDER_PRIORITY
+
+        found, state = [], self.kernel.state
+        for note in self.tier_log.restatements:
+            original, correction = note["original_id"], note["correction_id"]
+            if original in state.applied_events or original in state.rejected_events:
+                found.append(f"{original} was superseded and was applied")
+            low, high = sorted((original, correction))
+            place = (note["effective_from_utc"], EVENT_ORDER_PRIORITY[note["event_type"]])
+            for event in self.kernel._scheduled:
+                if event.event_id == original:
+                    found.append(f"{original} was superseded and is queued again")
+                elif low < event.event_id < high and (clocks.format_utc_z(event.effective_at_utc), event.priority) == place:
+                    found.append(f"{event.event_id} at the same instant lies between {original} and its correction {correction}, "
+                                 "so the correction would change the order")
+        return found
 
     def _step_kernel(self, boundary: int) -> None:
         """Take one kernel step to ``boundary`` and check every tank against its flows."""
@@ -543,9 +647,19 @@ class BranchRuntime:
                     f"Tank {name} closed the step to {clocks.micros_to_utc_z(boundary)} at a mass its flows do not give")
 
     def advance_to(self, target_utc: str, next_control_interval_utc: Optional[str] = None) -> dict[str, int]:
-        """Move the Branch to ``target_utc`` and return how many steps each tier took."""
+        """Move the Branch to ``target_utc`` and return how many steps each tier took. A failed step stops the Branch."""
+        self._require_running()
         target = clocks.utc_z_to_micros(target_utc)
         control = None if next_control_interval_utc is None else clocks.utc_z_to_micros(next_control_interval_utc)
+        if target < kernel_micros(self.kernel):
+            raise ValueError("The master clock does not go back in time")
+        try:
+            return self._advance(target, control)
+        except BaseException as exc:
+            self._halt(f"{type(exc).__name__}: {exc}")
+            raise
+
+    def _advance(self, target: int, control: Optional[int]) -> dict[str, int]:
         taken = {tiers.TIER_R: 0, tiers.TIER_C: 0}
         while True:
             now = kernel_micros(self.kernel)
@@ -554,15 +668,15 @@ class BranchRuntime:
             tier = tiers.tier_at(now, self._windows)
             if tier != self.tier_log.tier:
                 self._handoff(tier)
-            if now >= target:
-                if now > target:
-                    raise ValueError("The master clock does not go back in time")
+            if now == target:
                 return taken
-            pending = self.kernel._scheduled  # read only; the kernel has no public view of its queue
-            world_event = kernel_event = None
-            if pending:
-                kernel_event = clocks.utc_z_to_micros(clocks.format_utc_z(pending[0].effective_at_utc))
-                world_event = kernel_event if kernel_event > now else None
+            problems = self._restatement_problems()
+            if problems:
+                raise ValueError("; ".join(problems))
+            # Read only; the kernel has no public view of its queue. It is in time order, and the
+            # inputs due now are applied before the step, so the boundary is the first one after now.
+            world_event = next((moment for moment in (clocks.utc_z_to_micros(clocks.format_utc_z(event.effective_at_utc))
+                                                      for event in self.kernel._scheduled) if moment > now), None)
             queue_event = self.queue.next_event_at()
             boundary = tiers.next_boundary(now, target, (
                 world_event, tiers.next_grid(now, tiers.STEP_MICROS[tier]),
@@ -578,8 +692,10 @@ class BranchRuntime:
         """Integrate one Tier D window of the FCC from now and record its closure residuals.
 
         The window must lie inside an active scenario. Its totals are logged against the FCC
-        control volume. They are not written into the tanks of the kernel.
+        control volume. They are not written into the tanks of the kernel. A residual past its
+        tolerance stops the Branch.
         """
+        self._require_running()
         now, until = kernel_micros(self.kernel), clocks.utc_z_to_micros(until_utc)
         if tiers.tier_at(now, self._windows) != tiers.TIER_C or tiers.next_tier_change(now, self._windows) < until or until <= now:
             raise ValueError("A Tier D window lies inside one active scenario, after now")
@@ -590,14 +706,28 @@ class BranchRuntime:
         trajectory = simulate(u_schedule, dt_seconds=dt_seconds)
         record = tiers.d_window_record(from_utc=self.now_utc(), until_utc=until_utc, residuals={
             name: trajectory.get(name) for name in tiers.D_WINDOW_RESIDUALS})
-        tiers.require_pass(record)
+        try:
+            tiers.require_pass(record)
+        except tiers.TierHandoffViolation as exc:
+            self._halt(f"{type(exc).__name__}: {exc}", record)
+            raise
         self.tier_log.records.append(record)
         return record
 
     # -- checkpoint, restore, fork --------------------------------------------------------
 
     def checkpoint(self) -> BranchCheckpoint:
-        """Seal the kernel and every companion at this instant under one manifest."""
+        """Seal the kernel and every companion at this instant under one manifest.
+
+        A Branch that stopped is not sealed. Neither is one whose journal and outbox differ, or
+        whose interval-control state stands at another instant than the kernel.
+        """
+        self._require_running()
+        problems = self._outbox_problems(self.subledger.entries, self.outbox.rows())
+        if self.interval is not None and interval_micros(self.interval) != kernel_micros(self.kernel):
+            problems.append("the interval-control state and the kernel do not stand at the same instant")
+        if problems:
+            raise CheckpointError("; ".join(problems))
         components = {name: part.snapshot_bytes() for name, part in self.parts().items()}
         components["command_bus"] = self.bus.snapshot_bytes()
         components["tier_log"] = self.tier_log.snapshot_bytes()
@@ -634,6 +764,17 @@ class BranchRuntime:
         branch = kernel.state.branch_id
         queue = resource_queue.ResourceQueue.from_snapshot_bytes(parts["resource_queue"], branch_id)
         ledger = sl.Subledger.from_snapshot_bytes(parts["subledger"], branch_id)
+        try:
+            sealed_box = finance_outbox.FinanceOutbox.read_snapshot(parts["finance_outbox"])
+        except finance_outbox.OutboxError as exc:
+            raise CheckpointError(str(exc)) from exc
+        last = sealed_box["rows"][-1] if sealed_box["rows"] else {"sequence": 0, "row_sha256": finance_outbox.GENESIS}
+        if sealed_box["branch_id"] != manifest["branch_id"] \
+                or manifest["outbox_head"] != {"sequence": last["sequence"], "row_sha256": last["row_sha256"]}:
+            raise CheckpointError("The outbox rows of the checkpoint do not end at the head its manifest records")
+        problems = cls._outbox_problems(ledger.entries, sealed_box["rows"])
+        if problems:
+            raise CheckpointError("; ".join(problems))
         runtime = cls(kernel=kernel, queue=queue, subledger=ledger, outbox=outbox, workforce_slice=workforce_slice,
                       scenario_windows=manifest["scenario_windows"], paired=paired, interval=interval, **extra)
         for name, part in (("quality_holds", runtime.quality), ("lab", runtime.lab), ("commercial", runtime.commercial),
@@ -686,14 +827,15 @@ class BranchRuntime:
         Only a queued world event of the kernel is corrected this way: the correction has the
         same kind and the same effective time, and a new identifier. A wrong posting or a wrong
         order is corrected by a later record on its own Branch, never by a restatement. The
-        new Branch stands at the earlier instant. The caller runs it forward, and every
-        command after that instant is sent again. The note of the restatement is sealed in
-        the tier log of the new Branch.
+        identifier of the correction is new and sorts into the place of the original among the
+        inputs of that instant. The new Branch stands at the earlier instant. The caller runs it
+        forward, and every command after that instant is sent again. The notes of all
+        restatements of the Branch are sealed in its tier log, in order.
         """
         from generators import world_checkpoint as cut
 
         if not (_named(reason) and _named(original_id) and type(superseded_manifest_sha256) is str
-                and len(superseded_manifest_sha256) == 64):
+                and re.fullmatch("[0-9a-f]{64}", superseded_manifest_sha256)):
             raise ValueError("A restatement names its reason, the original input and the checkpoint it supersedes")
         if type(correction) is not cut.WorldEvent or correction.event_type not in cut.EVENT_ORDER_PRIORITY:
             raise ValueError("Only a physical input of the kernel is restated")
@@ -704,14 +846,22 @@ class BranchRuntime:
             if original is None or original.effective_at_utc != correction.effective_at_utc \
                     or original.event_type != correction.event_type or correction.event_id == original_id:
                 raise ValueError("A restatement replaces a queued input by one of the same kind and time under a new identifier")
+            state, notes = runtime.kernel.state, runtime.tier_log.restatements
+            if any(event.event_id == correction.event_id for event in pending) or correction.event_id in state.applied_events \
+                    or correction.event_id in state.rejected_events or any(correction.event_id == note["original_id"] for note in notes):
+                raise ValueError("The identifier of the correction was used before")
             pending.remove(original)
-            runtime.tier_log.restatement = {
+            notes.append({
                 "superseded_release": earlier.manifest["branch_id"], "release": new_branch_id, "original_id": original_id,
-                "correction_id": correction.event_id, "effective_from_utc": clocks.format_utc_z(correction.effective_at_utc),
+                "correction_id": correction.event_id, "event_type": correction.event_type,
+                "effective_from_utc": clocks.format_utc_z(correction.effective_at_utc),
                 "reason": reason, "superseded_checkpoint": superseded_manifest_sha256,
                 "earlier_checkpoint": earlier.manifest["manifest_sha256"],
-            }
+            })
             runtime.kernel.schedule_event(correction)
+            problems = runtime._restatement_problems()
+            if problems:
+                raise ValueError("; ".join(problems))
             runtime.kernel.state.validate()
         except BaseException:
             runtime.outbox.discard_rows()

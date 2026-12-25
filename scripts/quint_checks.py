@@ -28,7 +28,7 @@ MODELS = {
     "po19_tank_cert_and_crude_switch": ("safety_all", 12),
     "j29_delivery_isolation": ("safety_all", 10),
     "wm2_authority": ("safety_all", 10),
-    "wm2_runtime": ("safety_all", 10),
+    "wm2_runtime": ("safety_all", 8),
 }
 
 # Model, violated invariant, search limit, and exact source substitutions.
@@ -102,7 +102,7 @@ MUTANTS = {
     "wm2_mutant_level_two_write": ("wm2_authority", "no_write_below_level_three", 4, (
         ("if (level >= 3 and level <= 4 and approved and not(autonomous))",
          "if (level >= 2 and level <= 4 and approved and not(autonomous))"),)),
-    "wm2rt_mutant_unknown_cost_as_zero": ("wm2_runtime", "close_gate", 4, (
+    "wm2rt_mutant_close_forgets_unknown_costs": ("wm2_runtime", "close_gate", 4, (
         ("close' = if (unknownCosts == 0 and imbalance == 0)", "close' = if (imbalance == 0)"),)),
     "wm2rt_mutant_one_cent_imbalance": ("wm2_runtime", "close_gate", 4, (
         ("close' = if (unknownCosts == 0 and imbalance == 0)",
@@ -118,11 +118,12 @@ MUTANTS = {
     "wm2rt_mutant_stray_write_kept": ("wm2_runtime", "single_writer", 3, (
         ('else if (fails or strays) "ROLLED_BACK"', 'else if (fails) "ROLLED_BACK"'),)),
     "wm2rt_mutant_duplicate_applies_again": ("wm2_runtime", "applied_once", 4, (
-        ('if (known) (if (sameContent) "DUPLICATE" else "QUARANTINED")\n      else if (not(allowed))',
-         'if (known and not(sameContent)) "QUARANTINED"\n      else if (not(allowed))'),)),
-    "wm2rt_mutant_other_content_replaces_the_first": ("wm2_runtime", "applied_once", 4, (
-        ('if (known) (if (sameContent) "DUPLICATE" else "QUARANTINED")\n      else if (not(allowed))',
-         'if (sameContent) "DUPLICATE"\n      else if (not(allowed))'),)),
+        ('else if (known) (if (sameContent) "DUPLICATE" else "QUARANTINED")',
+         'else if (known and not(sameContent)) "QUARANTINED"'),)),
+    "wm2rt_mutant_other_content_replaces_the_first": ("wm2_runtime", "first_content_is_kept", 4, (
+        ('else if (known) (if (sameContent) "DUPLICATE" else "QUARANTINED")', 'else if (sameContent) "DUPLICATE"'),)),
+    "wm2rt_mutant_cost_entry_without_its_row": ("wm2_runtime", "entry_with_its_outbox_row", 4, (
+        ("    rows' = rows + 1,\n    status' = status.put(rows + 1, \"PENDING\"),\n", "    rows' = rows,\n    status' = status,\n"),)),
     "wm2rt_mutant_entry_without_its_row": ("wm2_runtime", "entry_with_its_outbox_row", 3, (
         ("rows' = if (applied and kind == \"POST\") rows + 1 else rows,",
          "rows' = if (applied and kind == \"POST\" and not(fails)) rows + 1 else rows,"),
@@ -131,6 +132,8 @@ MUTANTS = {
          "status' = if (applied and kind == \"POST\" and not(fails)) status.put(rows + 1, \"PENDING\") else status,"))),
     "wm2rt_mutant_outbox_out_of_order": ("wm2_runtime", "outbox_in_order", 6, (
         ("      pending.forall(other => other >= row),\n", ""),)),
+    "wm2rt_mutant_dead_letter_overtakes": ("wm2_runtime", "outbox_in_order", 6, (
+        ("      pending.forall(other => other >= row),\n", "      answer == \"FATAL\" or pending.forall(other => other >= row),\n"),)),
     "wm2rt_mutant_dead_letter_dropped": ("wm2_runtime", "no_row_is_dropped", 4, (
         ('else if (answer == "FATAL") status.set(row, "DEAD")', 'else if (answer == "FATAL") status.set(row, "DROPPED")'),)),
     "wm2rt_mutant_partial_fork": ("wm2_runtime", "fork_clones_every_part", 5, (

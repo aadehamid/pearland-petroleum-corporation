@@ -60,8 +60,8 @@ class TestSolverEvidence(unittest.TestCase):
         self.assertEqual(actual, set(quint.MODELS))
         self.assertEqual({k.split("_")[0] if k[:2] == "po" else k: v[1] for k, v in quint.MODELS.items()},
                          dict(po01=8, po03=10, po08=8, po09=10, po10=8, po14=10, po15=10, po19=12,
-                              j29_delivery_isolation=10, wm2_authority=10, wm2_runtime=10))
-        self.assertEqual(len(quint.MUTANTS), 43)
+                              j29_delivery_isolation=10, wm2_authority=10, wm2_runtime=8))
+        self.assertEqual(len(quint.MUTANTS), 45)
         for name, (model, invariant, limit, edits) in quint.MUTANTS.items():
             source = (report.ROOT / quint.SOURCES / f"{model}.qnt").read_text(encoding="utf-8")
             self.assertIn(invariant, source)

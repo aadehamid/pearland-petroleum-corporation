@@ -16,7 +16,11 @@ them is free. The rules:
   ``TIMED_OUT`` or ``MISSED_WINDOW``, or it is still waiting or in service. Every change of
   state writes an event.
 * A request starts in the half-open interval from its earliest start to the end of its
-  window. A request that has a patience leaves when it has waited that long.
+  window. A request that has a patience leaves when it has waited that long. Both end with
+  the first start: work that was interrupted always goes on.
+* A wait is time in the queue. The time a request was served before an interruption is no
+  wait. Each start charges the part of the wait past the free time that no earlier start of
+  the request charged.
 * Nothing here draws a random number or reads the host clock. The master clock asks
   ``next_event_at()`` and calls ``advance_to()``.
 
@@ -202,9 +206,9 @@ def resource(resource_id: str, kind: str, slots: Sequence[str], *, shortest: int
 
 
 def baseline_resources(craft_daily_caps: Mapping[str, int]) -> list[dict[str, Any]]:
-    """Return the resources of the v2 baseline (issue 223). Each value is a scenario assumption.
+    """Return the resources of the v2 baseline (issue 223, ADR-0103). Each value is a scenario assumption.
 
-    Racks have four bays at TERM-01 and two at TERM-02 and TERM-03, a 45 minute slot and two
+    Racks have four bays at TERM-01, two at TERM-02 and six at TERM-03, a 45 minute slot and two
     free hours of waiting. The lab has two standard lanes and one rush lane, and it escalates
     a standard sample after six hours and a rush sample after two. Maintenance has four crew
     slots of twelve hours, a two hour permit lead and the daily craft caps of the workforce
@@ -215,7 +219,7 @@ def baseline_resources(craft_daily_caps: Mapping[str, int]) -> list[dict[str, An
     """
     everyone = {name: 4 * HOUR for name in PRIORITY}
     racks = [resource(f"RACK-{terminal}", "RACK", ["STANDARD"] * bays, shortest=45 * MINUTE, longest=45 * MINUTE,
-                      free_wait=2 * HOUR) for terminal, bays in (("TERM-01", 4), ("TERM-02", 2), ("TERM-03", 2))]
+                      free_wait=2 * HOUR) for terminal, bays in (("TERM-01", 4), ("TERM-02", 2), ("TERM-03", 6))]
     return racks + [
         resource("LAB-REF-A", "LAB", ["STANDARD", "STANDARD", "RUSH"], shortest=1 * HOUR, longest=6 * HOUR,
                  escalate_after={**{name: 2 * HOUR for name in PRIORITY}, "STANDARD": 6 * HOUR}),
@@ -305,6 +309,22 @@ class ResourceQueue:
             return None
         return world_calendar.business_day_bounds_micros(world_calendar.business_day_of(clocks.micros_to_utc_z(at)))[1]
 
+    @staticmethod
+    def _waited(item: Mapping[str, Any], at: int) -> int:
+        """Return the time the request has spent in the queue up to ``at``, without the time it was served."""
+        since = item["waiting_since_micros"]
+        return item["waited_micros"] + (0 if since is None else at - since)
+
+    def _stops_waiting(self, item: dict[str, Any], at: int) -> int:
+        waited = self._waited(item, at)
+        item.update(waited_micros=waited, waiting_since_micros=None)
+        return waited
+
+    @staticmethod
+    def _open_window(item: Mapping[str, Any]) -> Optional[int]:
+        """Return the end of the window the request must still start in. Interrupted work has started already."""
+        return None if item["preemptions"] else item["window_until_micros"]
+
     def waiting(self, resource_id: str) -> list[str]:
         """Return the waiting requests of a resource in the order they will be served."""
         return [key[3] for key in sorted(self._key(item) for item in self._open.values()
@@ -328,13 +348,13 @@ class ResourceQueue:
                 times.append(item["ends_at_micros"])
             elif item["status"] == WAITING:
                 spec = self.resources[item["resource_id"]]
-                if item["patience_micros"] is not None:
+                if item["patience_micros"] is not None and not item["preemptions"]:
                     times.append(item["enqueued_at_micros"] + item["patience_micros"])
-                if item["window_until_micros"] is not None:
-                    times.append(item["window_until_micros"])
+                if self._open_window(item) is not None:
+                    times.append(self._open_window(item))
                 after = spec["escalate_after_micros"].get(item["priority_class"])
                 if after is not None and not item["escalated"]:
-                    times.append(item["enqueued_at_micros"] + after)
+                    times.append(item["waiting_since_micros"] + after - item["waited_micros"])
                 if self._earliest(item) > self.now:
                     times.append(self._earliest(item))
                 capped = self._capped_until(item, self.now)
@@ -370,12 +390,14 @@ class ResourceQueue:
             "window_until_micros": None if record["window_until_utc"] is None else clocks.utc_z_to_micros(record["window_until_utc"]),
             "remaining_micros": record["service_micros"], "serving_slot": None, "started_at_micros": None,
             "ends_at_micros": None, "escalated": False, "missed_windows": 0, "preemptions": 0, "counted_day": None,
+            "waiting_since_micros": at, "waited_micros": 0,
         }
         self.requests[item["request_id"]] = item
         self._open[item["request_id"]] = item
         ahead = len(self.waiting(item["resource_id"])) - 1
         if item["balk_at_waiting"] is not None and ahead >= item["balk_at_waiting"]:
             item["status"] = BALKED
+            self._stops_waiting(item, at)
             self._event(BALKED, item, at, waiting_ahead=ahead, balk_at_waiting=item["balk_at_waiting"])
             return BALKED
         self._event(ENQUEUED, item, at, priority_class=item["priority_class"], slot=item["slot"], waiting_ahead=ahead)
@@ -406,16 +428,18 @@ class ResourceQueue:
             item.update(status=COMPLETED, remaining_micros=0, serving_slot=None, started_at_micros=None, ends_at_micros=None)
             self._event(COMPLETED, item, ended, serving_slot=slot)
         for item in sorted((item for item in self._open.values() if item["status"] == WAITING), key=self._key):
-            waited = at - item["enqueued_at_micros"]
-            if left_waiting(at, item["enqueued_at_micros"], item["patience_micros"]):
+            waited = self._waited(item, at)
+            if not item["preemptions"] and left_waiting(at, item["enqueued_at_micros"], item["patience_micros"]):
                 item["status"] = TIMED_OUT
+                self._stops_waiting(item, at)
                 self._event(TIMED_OUT, item, at, waited_micros=waited)
                 continue
-            if item["window_until_micros"] is not None and at >= item["window_until_micros"]:
+            if self._open_window(item) is not None and at >= self._open_window(item):
                 item["missed_windows"] += 1
                 self._event(MISSED_WINDOW, item, at, waited_micros=waited, window_until_utc=item["window_until_utc"])
                 if not item["requeue_on_missed_window"]:
                     item["status"] = MISSED_WINDOW
+                    self._stops_waiting(item, at)
                     continue
                 item["window_until_micros"] = None
                 self._event(REQUEUED, item, at, reason="MISSED_WINDOW")
@@ -435,7 +459,7 @@ class ResourceQueue:
             item = self.requests[key[3]]
             if item["status"] != WAITING or key != self._key(item):
                 continue
-            if not may_start(at, self._earliest(item), item["window_until_micros"]) or self._capped_until(item, at) is not None:
+            if not may_start(at, self._earliest(item), self._open_window(item)) or self._capped_until(item, at) is not None:
                 held.append(key)
                 continue
             free = [index for index in self._free_slots(resource_id) if slot_serves(slots[index], item["priority_class"])]
@@ -452,17 +476,18 @@ class ResourceQueue:
                 free = [victim["serving_slot"]]
                 victim["remaining_micros"] = victim["ends_at_micros"] - at
                 victim["preemptions"] += 1
-                victim.update(status=WAITING, serving_slot=None, started_at_micros=None, ends_at_micros=None)
+                victim.update(status=WAITING, serving_slot=None, started_at_micros=None, ends_at_micros=None, waiting_since_micros=at)
                 self._event(PREEMPTED, victim, at, by_request_id=item["request_id"], remaining_micros=victim["remaining_micros"])
                 self._event(REQUEUED, victim, at, reason="PREEMPTED")
                 held.append(self._key(victim))
-            waited = at - item["enqueued_at_micros"]
+            free_wait, earlier = self.resources[resource_id]["free_wait_micros"], item["waited_micros"]
+            waited = self._stops_waiting(item, at)
             if self.resources[resource_id]["daily_caps"] and item["counted_day"] is None:
                 item["counted_day"] = self._day_key(item, at)
                 self.day_starts[item["counted_day"]] = self.day_starts.get(item["counted_day"], 0) + 1
             item.update(status=IN_SERVICE, serving_slot=free[0], started_at_micros=at, ends_at_micros=at + item["remaining_micros"])
             self._event(STARTED, item, at, serving_slot=free[0], waited_micros=waited,
-                        chargeable_wait_micros=chargeable_wait_micros(waited, self.resources[resource_id]["free_wait_micros"]),
+                        chargeable_wait_micros=chargeable_wait_micros(waited, free_wait) - chargeable_wait_micros(earlier, free_wait),
                         ends_at_utc=clocks.micros_to_utc_z(item["ends_at_micros"]))
         for key in held:
             heapq.heappush(heap, key)
@@ -473,10 +498,12 @@ class ResourceQueue:
         """Return every way the events and the requests disagree. No request leaves without a record."""
         found = []
         by_request: dict[str, list[str]] = {}
+        moments: dict[str, list[int]] = {}
         for index, event in enumerate(self.events, 1):
             if event["sequence"] != index or event["event"] not in EVENTS:
                 found.append(f"event {index}: out of sequence or of an unknown kind")
             by_request.setdefault(event["request_id"], []).append(event["event"])
+            moments.setdefault(event["request_id"], []).append(clocks.utc_z_to_micros(event["at_utc"]))
         if set(by_request) != set(self.requests):
             found.append("requests: the events and the requests do not name the same requests")
         if any(item["status"] not in TERMINAL and self._open.get(name) is not item for name, item in self.requests.items()):
@@ -501,6 +528,16 @@ class ResourceQueue:
                 found.append(f"{request_id}: a request that left has its leaving as its last event, once")
             elif status not in TERMINAL and leaving:
                 found.append(f"{request_id}: a request that is still here has an event that says it left")
+            if STARTED in names and any(name in (TIMED_OUT, MISSED_WINDOW) for name in names[names.index(STARTED):]):
+                found.append(f"{request_id}: a request that had started left as if it never had")
+            since, waited = None, 0
+            for name, moment in zip(names, moments.get(request_id, [])):
+                if name in (ENQUEUED, PREEMPTED):
+                    since = moment
+                elif since is not None and (name in (STARTED, TIMED_OUT) or (name == MISSED_WINDOW and status == MISSED_WINDOW)):
+                    since, waited = None, waited + moment - since
+            if (since, waited) != (item["waiting_since_micros"], item["waited_micros"]):
+                found.append(f"{request_id}: its wait is not the time its events say it spent in the queue")
             starts, interrupted = names.count(STARTED), names.count(PREEMPTED)
             wanted = interrupted + (1 if status in (IN_SERVICE, COMPLETED) else 0)
             if starts != wanted or interrupted != item["preemptions"]:
@@ -569,14 +606,15 @@ class ResourceQueue:
 
     def _take_restored(self, item: Any) -> None:
         extra = {"enqueued_at_micros", "slot", "status", "not_before_micros", "window_until_micros", "remaining_micros",
-                 "serving_slot", "started_at_micros", "ends_at_micros", "escalated", "missed_windows", "preemptions", "counted_day"}
+                 "serving_slot", "started_at_micros", "ends_at_micros", "escalated", "missed_windows", "preemptions", "counted_day",
+                 "waiting_since_micros", "waited_micros"}
         if type(item) is not dict or set(item) != _REQUEST_KEYS | extra:
             raise ValueError("a request does not have exactly its fields")
         record = {key: item[key] for key in _REQUEST_KEYS}
         problems = request_problems(record, self.resources.get(item["resource_id"]) if _named(item["resource_id"]) else None)
         if problems or item["request_id"] in self.requests:
             raise ValueError("; ".join(problems) or "a request is listed twice")
-        whole = ("enqueued_at_micros", "slot", "remaining_micros", "missed_windows", "preemptions")
+        whole = ("enqueued_at_micros", "slot", "remaining_micros", "missed_windows", "preemptions", "waited_micros")
         if any(not _whole(item[name]) or item[name] < 0 for name in whole) or type(item["escalated"]) is not bool \
                 or item["status"] not in STATUSES or item["enqueued_at_micros"] > self.now \
                 or (item["counted_day"] is not None and item["counted_day"] not in self.day_starts):
@@ -595,6 +633,9 @@ class ResourceQueue:
             raise ValueError(f"{item['request_id']}: its service does not span the time of the snapshot")
         if not 0 <= item["remaining_micros"] <= item["service_micros"] or (item["status"] == COMPLETED) != (item["remaining_micros"] == 0):
             raise ValueError(f"{item['request_id']}: the time it still needs does not match its status")
+        since = item["waiting_since_micros"]
+        if (item["status"] == WAITING) != _whole(since) or (since is not None and (not _whole(since) or since > self.now)):
+            raise ValueError(f"{item['request_id']}: only a waiting request has the instant its wait began")
         self.requests[item["request_id"]] = item
         if item["status"] not in TERMINAL:
             self._open[item["request_id"]] = item

@@ -78,7 +78,7 @@ ALL_REGISTERED_MUTANTS: dict[str, str] = {
     "wm2_mutant_release_by_requester": "wm2_authority",
     "wm2_mutant_self_approval": "wm2_authority",
     "wm2_mutant_level_two_write": "wm2_authority",
-    "wm2rt_mutant_unknown_cost_as_zero": "wm2_runtime",
+    "wm2rt_mutant_close_forgets_unknown_costs": "wm2_runtime",
     "wm2rt_mutant_one_cent_imbalance": "wm2_runtime",
     "wm2rt_mutant_tier_jump": "wm2_runtime",
     "wm2rt_mutant_ledger_moves_at_handoff": "wm2_runtime",
@@ -88,7 +88,9 @@ ALL_REGISTERED_MUTANTS: dict[str, str] = {
     "wm2rt_mutant_duplicate_applies_again": "wm2_runtime",
     "wm2rt_mutant_other_content_replaces_the_first": "wm2_runtime",
     "wm2rt_mutant_entry_without_its_row": "wm2_runtime",
+    "wm2rt_mutant_cost_entry_without_its_row": "wm2_runtime",
     "wm2rt_mutant_outbox_out_of_order": "wm2_runtime",
+    "wm2rt_mutant_dead_letter_overtakes": "wm2_runtime",
     "wm2rt_mutant_dead_letter_dropped": "wm2_runtime",
     "wm2rt_mutant_partial_fork": "wm2_runtime",
     "wm2rt_mutant_gap_reported_as_restored_later": "wm2_runtime",
@@ -372,7 +374,7 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
         invariant="safety_all",
         min_depth=10,
         mutants=(
-            "wm2rt_mutant_unknown_cost_as_zero",
+            "wm2rt_mutant_close_forgets_unknown_costs",
             "wm2rt_mutant_one_cent_imbalance",
             "wm2rt_mutant_tier_jump",
             "wm2rt_mutant_ledger_moves_at_handoff",
@@ -382,7 +384,9 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "wm2rt_mutant_duplicate_applies_again",
             "wm2rt_mutant_other_content_replaces_the_first",
             "wm2rt_mutant_entry_without_its_row",
+            "wm2rt_mutant_cost_entry_without_its_row",
             "wm2rt_mutant_outbox_out_of_order",
+            "wm2rt_mutant_dead_letter_overtakes",
             "wm2rt_mutant_dead_letter_dropped",
             "wm2rt_mutant_partial_fork",
             "wm2rt_mutant_gap_reported_as_restored_later",
@@ -393,8 +397,12 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "integration.v2.finance_outbox.FinanceOutbox.deliver",
             "integration.v2.finance_outbox.recovered",
             "integration.v2.subledger.close_decision",
-            "integration.v2.fidelity_tiers.handoff_record",
+            "integration.v2.branch_runtime.BranchRuntime.finance",
+            "integration.v2.branch_runtime.BranchRuntime.advance_to",
+            "integration.v2.branch_runtime.BranchRuntime.checkpoint",
+            "integration.v2.branch_runtime.BranchRuntime.restore",
             "integration.v2.branch_runtime.BranchRuntime.fork",
+            "integration.v2.fidelity_tiers.handoff_record",
         ),
         uncovered_or_abstracted_labels=(
             "two_command_kinds_in_qnt_vs_nine_command_types_in_python",
@@ -402,6 +410,8 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "mass_jump_in_units_of_the_tolerance_in_qnt_vs_relative_floats_in_python",
             "element_sulfur_and_energy_totals_checked_in_unit_tests_and_crosshair_not_qnt",
             "one_period_in_qnt_vs_period_order_checked_in_crosshair_and_z3",
+            "imbalance_is_set_by_a_fault_in_qnt_and_given_to_close_decision_in_the_replay_because_the_subledger_refuses_an_unbalanced_entry",
+            "one_own_entry_of_finance_in_qnt_vs_any_number_in_python",
             "restore_ends_the_run_in_qnt_vs_replay_after_restore_in_python",
             "resource_queue_checked_in_unit_tests_hypothesis_and_crosshair_not_qnt",
             "gated_commands_checked_in_wm2_authority_and_unit_tests_not_in_this_model",
@@ -2812,9 +2822,20 @@ def replay_wm2_runtime() -> ModelReplayResult:
             queue=rq.ResourceQueue("main", rq.baseline_resources(people["craft_daily_caps"]), t0),
             subledger=sl.Subledger("main", "2026-05"), outbox=outbox, workforce_slice=people, scenario_windows=[])
 
-        def seen(record: Mapping[str, Any]) -> dict[str, Any]:
-            return {"outcome": record["status"], "entries": len(runtime.subledger.entries), "rows": len(runtime.outbox.rows()),
-                    "holds": len(runtime.quality.lots)}
+        def small(name: str, kind: type = br.BranchRuntime, **options: Any) -> Any:
+            """Another Branch on its own database, for a step that needs a fault or that stops the Branch."""
+            begin = WorldState("world-v2.0.0", "main", 42, clocks.parse_utc_z(t0))
+            begin.tanks["TK-301"] = TankState("TK-301", 0, 5000, 0.85, 400000.0, inflow_kg_s=2.5, outflow_kg_s=1.0)
+            box = fo.FinanceOutbox(str(Path(folder) / f"{name}.sqlite"), "main")
+            opened.append(box)
+            return kind(kernel=RefineryWorldKernel(begin, step_seconds=3600),
+                        queue=rq.ResourceQueue("main", rq.baseline_resources(people["craft_daily_caps"]), t0),
+                        subledger=sl.Subledger("main", "2026-05"), outbox=box, workforce_slice=people, **options)
+
+        def seen(record: Mapping[str, Any], branch: Any = None) -> dict[str, Any]:
+            branch = runtime if branch is None else branch
+            return {"outcome": record["status"], "entries": len(branch.subledger.entries), "rows": len(branch.outbox.rows()),
+                    "holds": len(branch.quality.lots)}
 
         def statuses() -> list[str]:
             return [row["status"] for row in runtime.outbox.rows()]
@@ -2830,9 +2851,26 @@ def replay_wm2_runtime() -> ModelReplayResult:
         rows.append(("non_writer_source_is_rejected", {"key": "k2", "source": "lab"},
                      {"outcome": "REJECTED", "entries": 1, "rows": 1, "holds": 0},
                      seen(runtime.dispatch(movement("k2", "M2", source=sa.LAB_QUALITY)))))
+        rows.append(("the_source_is_checked_before_the_key", {"key": "k1", "source": "lab"},
+                     {"outcome": "REJECTED", "entries": 1, "rows": 1, "holds": 0},
+                     seen(runtime.dispatch(movement("k1", "M1", source=sa.LAB_QUALITY)))))
         rows.append(("failed_handler_changes_nothing", {"key": "k2", "fails": True},
                      {"outcome": "ROLLED_BACK", "entries": 1, "rows": 1, "holds": 0},
                      seen(runtime.dispatch(movement("k2", "M2", kind="TRANSFER")))))
+
+        def posts_and_fails(command: Mapping[str, Any], parts: Mapping[str, Any]) -> dict[str, Any]:
+            br._record_inventory_movement(command, parts)
+            raise RuntimeError("the handler failed after its entry and its row were written")
+
+        def posts_and_strays(command: Mapping[str, Any], parts: Mapping[str, Any]) -> dict[str, Any]:
+            parts["quality_holds"].lots["LOT-9"] = {"status": "QUALITY_HOLD"}
+            return br._record_inventory_movement(command, parts)
+
+        for label, fault, inputs in (("late_failure_takes_back_the_entry_and_the_row", posts_and_fails, {"key": "k1", "fails": True}),
+                                     ("write_into_another_domain_takes_back_everything", posts_and_strays, {"key": "k1", "strays": True})):
+            faulty = small(label, extra_handlers={"RECORD_INVENTORY_MOVEMENT": fault})
+            rows.append((label, inputs, {"outcome": "ROLLED_BACK", "entries": 0, "rows": 0, "holds": 0},
+                         seen(faulty.dispatch(movement("k1", "M1")), faulty)))
         hold = sa.command("SET_QUALITY_HOLD", idempotency_key="k3", effective_at_utc=t0, source_domain=sa.LAB_QUALITY,
                           payload={"lot_id": "LOT-1", "reason": "ASSAY_PENDING"})
         rows.append(("hold_is_state_of_plant_physics", {"key": "k3", "source": "lab"},
@@ -2860,8 +2898,10 @@ def replay_wm2_runtime() -> ModelReplayResult:
         backup = str(Path(folder) / "backup.sqlite")
         shutil.copyfile(db, backup)
         unknown = seen(runtime.dispatch(movement("k6", "M6", cost=None)))
-        # The close is asked of a copy, so that the Branch goes on with its period open.
-        blocked = sl.Subledger.from_snapshot_bytes(runtime.subledger.snapshot_bytes()).close_period("2026-05")
+        # Another Branch asks for the close, so that this one goes on with its period open whatever the answer is.
+        waiting = small("waiting")
+        waiting.dispatch(movement("k6", "M6", cost=None))
+        blocked = waiting.finance(lambda ledger: ledger.close_period("2026-05"))
         rows.append(("unknown_cost_blocks_the_close", {"unknown_costs": 1, "imbalance_cents": 0},
                      {"outcome": "APPLIED", "rows": 3, "close": "BLOCKED", "reasons": ["UNKNOWN_COST"]},
                      {"outcome": unknown["outcome"], "rows": unknown["rows"], "close": blocked["status"],
@@ -2870,6 +2910,17 @@ def replay_wm2_runtime() -> ModelReplayResult:
                      {"statuses": ["BLOCKED", "BLOCKED", "CLOSED"]},
                      {"statuses": [sl.close_decision("2026-05", holds=[], closed_periods=[], imbalance=cents, first_period="2026-05")["status"]
                                    for cents in (1, -1, 0)]}))
+
+        posted = runtime.finance(lambda ledger: ledger.resolve_cost("HOLD-M6", 40))
+        rows.append(("cost_that_arrives_posts_its_entry_and_its_row", {"unknown_costs": 1},
+                     {"posted": ["JE-M6"], "entries": 4, "rows": 4, "last_row": "PENDING", "unknown_costs": 0},
+                     {"posted": [entry["entry_id"] for entry in posted], "entries": len(runtime.subledger.entries),
+                      "rows": len(runtime.outbox.rows()), "last_row": statuses()[-1],
+                      "unknown_costs": len(runtime.subledger.unknown_cost_holds())}))
+        closing = small("closing")
+        closing.dispatch(movement("k1", "M1"))
+        rows.append(("period_without_an_unknown_cost_closes", {"unknown_costs": 0, "imbalance_cents": 0}, {"close": "CLOSED"},
+                     {"close": closing.finance(lambda ledger: ledger.close_period("2026-05"))["status"]}))
 
         def handoff(after_kg: float, gl_cents: int) -> str:
             totals = {ft.MASS: 1_000_000.0, ft.CARBON: None, ft.HYDROGEN: None, ft.SULFUR: None, ft.ENERGY: None}
@@ -2882,16 +2933,41 @@ def replay_wm2_runtime() -> ModelReplayResult:
                      {"no_jump": handoff(1_000_000.0, 0), "at_tolerance": handoff(1_000_001.0, 0),
                       "past_tolerance": handoff(1_000_002.0, 0), "ledger_moved": handoff(1_000_000.0, 1)}))
 
-        # ULSD waits for the cost of M6, so the next valued receipt is of another product.
-        runtime.dispatch(movement("k7", "M7", product="GASOLINE"))
+        class Jumps(br.BranchRuntime):
+            jump_kg = 0.0
+
+            def _enter_tier(self, tier: str) -> None:
+                super()._enter_tier(tier)
+                self.kernel.state.tanks["TK-301"].mass_kg += self.jump_kg
+
+        def change_tier(jump_kg: float) -> dict[str, Any]:
+            branch = small(f"jump-{jump_kg}", Jumps, scenario_windows=[["2026-05-06T17:00:00.000000Z", "2026-05-06T18:00:00.000000Z"]])
+            branch.jump_kg = jump_kg
+            try:
+                branch.advance_to("2026-05-06T17:01:00.000000Z")
+            except ft.TierHandoffViolation:
+                pass
+            try:
+                branch.checkpoint()
+                goes_on = True
+            except br.BranchHalted:
+                goes_on = False
+            return {"tier": branch.tier_log.tier, "handoffs": len(branch.tier_log.records), "goes_on": goes_on}
+
+        # The tank holds about 405,400 kg at the change, so one tolerance is about 0.4 kg.
+        rows.append(("branch_stops_at_a_handoff_that_does_not_hold", {"mass_jump": [0.5, 2]},
+                     {"inside": {"tier": "C", "handoffs": 1, "goes_on": True}, "outside": {"tier": "R", "handoffs": 0, "goes_on": False}},
+                     {"inside": change_tier(0.2), "outside": change_tier(0.8)}))
+
         checkpoint = runtime.checkpoint()
 
         def restore(path: str) -> str:
             try:
-                opened.append(fo.recovered(path, "main", checkpoint.manifest["outbox_head"]))
+                again = br.BranchRuntime.restore(checkpoint, outbox_db_path=path, workforce_slice=people)
             except fo.RecoveryGap as gap:
                 return gap.code
-            return "RESTORED"
+            opened.append(again.outbox)
+            return "RESTORED" if again.checkpoint().to_bytes() == checkpoint.to_bytes() else "ANOTHER_BRANCH"
 
         rows.append(("restore_needs_the_recorded_tail", {"recorded": 4, "found": [3, 4]},
                      {"recorded": 4, "older_database": "RECOVERY_GAP", "same_database": "RESTORED"},
@@ -3126,8 +3202,8 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                 )
     if not ORIGINAL_SIX_MUTANTS.issubset(quint_checks.MUTANTS):
         errors.append("Missing one or more of the 6 original registered mutants")
-    if len(quint_checks.MUTANTS) != 43:
-        errors.append(f"Expected 43 registered mutants, got {len(quint_checks.MUTANTS)}")
+    if len(quint_checks.MUTANTS) != 45:
+        errors.append(f"Expected 45 registered mutants, got {len(quint_checks.MUTANTS)}")
 
     live_checks: dict[str, str] = {}
     if report is not None:

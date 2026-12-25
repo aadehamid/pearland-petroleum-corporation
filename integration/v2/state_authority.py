@@ -221,7 +221,8 @@ class CommandBus:
     ``companions`` maps a name to the pair of the domain that owns the state and the object
     that holds it. ``handlers`` maps a command type to the function that applies it, and
     ``authorizers`` maps a kind of gate to the function that says whether the referenced
-    record is in force for the command. Both get the command and the companions.
+    record is in force for the command. Both get their own copy of the command and the
+    companions. An authorizer that changes a companion is undone and its command is refused.
     """
 
     def __init__(self, branch_id: str, companions: Mapping[str, tuple[str, Companion]],
@@ -266,15 +267,19 @@ class CommandBus:
     def _snapshots(self) -> dict[str, bytes]:
         return {name: companion.snapshot_bytes() for name, companion in self._companions.items()}
 
+    def _changed(self, before: Mapping[str, bytes]) -> list[str]:
+        """Return the companions whose bytes differ from an earlier snapshot."""
+        after = self._snapshots()
+        return sorted(name for name in before if after[name] != before[name])
+
     def _restore(self, before: Mapping[str, bytes]) -> None:
         """Put every companion back in place, then check each one byte for byte."""
         try:
             for name, companion in self._companions.items():
                 companion.restore_in_place(before[name])
-            after = self._snapshots()
+            changed = self._changed(before)
         except Exception as exc:  # the Branch cannot go on with half of its state restored
             raise RollbackFailure(f"A companion could not be restored: {type(exc).__name__}") from exc
-        changed = sorted(name for name in before if after[name] != before[name])
         if changed:
             raise RollbackFailure(f"After the rollback these companions differ from their bytes before the command: {changed}")
 
@@ -296,20 +301,23 @@ class CommandBus:
         handler = self._handlers.get(command_type)
         if handler is None:
             return self._record(REJECTED, envelope, [f"command_type: this Branch has no handler for {command_type}"])
-        request = copy.deepcopy(envelope)
+        before = self._snapshots()
         if gate is not None:
             unchecked: list[str] = []
             authorizer = self._authorizers.get(gate)
             try:
-                allowed = authorizer(request, self._companions) if authorizer is not None else False
+                allowed = authorizer(copy.deepcopy(envelope), self._companions) if authorizer is not None else False
             except Exception as exc:
                 allowed = False
                 unchecked = [f"authorization_ref: the {gate} could not be checked ({type(exc).__name__})"]
+            changed = self._changed(before)
+            if changed:  # an authorizer answers a question. It writes nothing.
+                self._restore(before)
+                return self._record(REJECTED, envelope, [f"authorization_ref: the check of the {gate} changed state: {', '.join(changed)}"])
             if allowed is not True:
                 return self._record(REJECTED, envelope, unchecked or [f"authorization_ref: no {gate} in force covers the command"])
-        before = self._snapshots()
         try:
-            effects = handler(request, self._companions)
+            effects = handler(copy.deepcopy(envelope), self._companions)
             unreadable = _json_problems(effects, "effects")
             if unreadable:
                 raise ValueError("; ".join(unreadable))
@@ -318,8 +326,7 @@ class CommandBus:
         except Exception as exc:
             self._restore(before)
             return self._record(ROLLED_BACK, envelope, [f"handler: {type(exc).__name__}: {exc}"])
-        after = self._snapshots()
-        strangers = sorted(name for name in before if after[name] != before[name] and self._owners[name] != target)
+        strangers = [name for name in self._changed(before) if self._owners[name] != target]
         if strangers:
             self._restore(before)
             return self._record(ROLLED_BACK, envelope, [

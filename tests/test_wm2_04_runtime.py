@@ -19,6 +19,7 @@ from pathlib import Path
 from hypothesis import given, settings, strategies as st
 
 from generators import realism_skin
+from generators.time_grid_integrator import IntervalControlState
 from generators.world_kernel import RefineryWorldKernel, TankState, WorldEvent, WorldState
 from integration.outbox_inbox_service import AtomicStagingInboxService
 from integration.v2 import authority, branch_runtime as br, clocks, fidelity_tiers as ft, finance_outbox as fo
@@ -263,6 +264,35 @@ class StateAuthorityTests(unittest.TestCase):
         self.assertEqual(bus.dispatch(gated)["status"], sa.APPLIED)
         self.assertEqual(self.plant.value, 1)
 
+    def test_an_authorizer_that_writes_is_undone_and_its_command_is_refused(self):
+        gated = sa.command("CLEAR_QUALITY_HOLD", idempotency_key="k9", effective_at_utc=T0, source_domain=sa.LAB_QUALITY,
+                           payload={"lot_id": "LOT-1", "disposition": "DISPATCH"},
+                           authorization_ref={"kind": sa.RELEASE_AUTHORIZATION, "id": "REL-1"})
+        seen = []
+
+        def writes(answer):
+            def authorizer(command, parts):
+                parts["finance"].value = 7
+                command["payload"]["lot_id"] = "LOT-2"
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            return authorizer
+
+        for answer in (True, False, KeyError("no such release")):
+            bus = self.bus({"CLEAR_QUALITY_HOLD": lambda command, parts: seen.append(command)}, {sa.RELEASE_AUTHORIZATION: writes(answer)})
+            record = bus.dispatch(gated)
+            self.assertEqual((record["status"], self.finance.value), (sa.REJECTED, 0), f"an authorizer that answered {answer!r} left its change behind")
+            self.assertIn("the check of the RELEASE_AUTHORIZATION changed state: finance", record["reasons"][0])
+        self.assertEqual(seen, [], "a command ran after its authorizer wrote")
+
+        def renames(command, parts):
+            command["payload"]["lot_id"] = "LOT-2"
+            return True
+
+        bus = self.bus({"CLEAR_QUALITY_HOLD": lambda command, parts: seen.append(command["payload"]["lot_id"])}, {sa.RELEASE_AUTHORIZATION: renames})
+        self.assertEqual((bus.dispatch(gated)["status"], seen), (sa.APPLIED, ["LOT-1"]), "an authorizer changed the command the handler got")
+
     def test_the_command_log_is_restored_only_from_its_own_canonical_bytes(self):
         bus = self.bus({"RESERVE_CREDIT": lambda command, parts: None})
         bus.dispatch(self.command())
@@ -300,7 +330,7 @@ class ResourceQueueTests(unittest.TestCase):
     def test_the_baseline_resources_are_the_ones_the_owner_fixed(self):
         table = {spec["resource_id"]: spec for spec in rq.baseline_resources(SLICE["craft_daily_caps"])}
         self.assertEqual({name: len(spec["slots"]) for name, spec in table.items()}, {
-            "RACK-TERM-01": 4, "RACK-TERM-02": 2, "RACK-TERM-03": 2, "LAB-REF-A": 3, "MAINT-REF-A": 4,
+            "RACK-TERM-01": 4, "RACK-TERM-02": 2, "RACK-TERM-03": 6, "LAB-REF-A": 3, "MAINT-REF-A": 4,
             "APPROVAL-OPERATIONAL": 1, "APPROVAL-COMMERCIAL": 1, "BERTH-01": 1, "PIPELINE-SCHEDULER": 1, "RAIL-RACK-01": 1})
         self.assertEqual(table["RACK-TERM-01"]["service_bounds_micros"], [45 * rq.MINUTE, 45 * rq.MINUTE])
         self.assertEqual(table["RACK-TERM-01"]["free_wait_micros"], 2 * rq.HOUR)
@@ -364,12 +394,13 @@ class ResourceQueueTests(unittest.TestCase):
         self.assertEqual(other.requests["R1"]["serving_slot"], 0, "a free standard lane takes a rush sample")
 
     def test_only_safety_trip_breakdown_and_quality_hold_interrupt_work(self):
+        self.assertFalse(rq.interrupts("RUSH", "STANDARD"), "rush work interrupted standard work")
         for arriving in rq.PRIORITY:
             for working in rq.PRIORITY:
                 self.assertEqual(rq.interrupts(arriving, working),
                                  arriving in ("SAFETY", "TRIP", "BREAKDOWN", "QUALITY_HOLD") and working in ("RUSH", "STANDARD"),
                                  f"{arriving} arrives while {working} is worked on")
-        self.assertFalse(rq.interrupts("QUALITY_HOLD", "standard") or rq.interrupts("RUSH", "STANDARD"))
+        self.assertFalse(rq.interrupts("QUALITY_HOLD", "standard"))
         q = queue()
         for name in ("S1", "S2"):
             q.enqueue(self.sample(name), T0)
@@ -401,6 +432,60 @@ class ResourceQueueTests(unittest.TestCase):
         self.assertEqual(served, {name: item["service_micros"] for name, item in q.requests.items()},
                          "interrupted work is served for exactly the time it asked for")
         self.assertEqual(q.accounting_problems(), [])
+
+    def one_slot(self, **spec):
+        return rq.ResourceQueue("main", [rq.resource("BERTH", "BERTH", ["STANDARD"], shortest=1, longest=100 * rq.HOUR, **spec)], T0)
+
+    def ship(self, name, hours, priority="STANDARD", **more):
+        return rq.request(name, "BERTH", service_micros=hours * rq.HOUR, source_ref="NOR-" + name, priority_class=priority, **more)
+
+    def test_interrupted_work_goes_on_past_its_patience_and_its_window(self):
+        for label, limit in (("patience", {"patience_micros": 30 * rq.MINUTE}), ("window", {"window_until_utc": at(0, 30)}),
+                             ("window with a second chance", {"window_until_utc": at(0, 30), "requeue_on_missed_window": True})):
+            q = self.one_slot()
+            self.assertEqual(q.enqueue(self.ship("S1", 4, **limit), T0), rq.IN_SERVICE)
+            q.enqueue(self.ship("H1", 1, "QUALITY_HOLD"), at(1))
+            self.assertEqual((q.status("S1"), q.next_event_at()), (rq.WAITING, at(2)), label)
+            twin = rq.ResourceQueue.from_snapshot_bytes(q.snapshot_bytes())
+            for each in (q, twin):
+                each.advance_to(at(9))
+                self.assertEqual(names(each.events_of("S1")), [
+                    ("ENQUEUED", "S1", "16:00"), ("STARTED", "S1", "16:00"), ("PREEMPTED", "S1", "17:00"), ("REQUEUED", "S1", "17:00"),
+                    ("STARTED", "S1", "18:00"), ("COMPLETED", "S1", "21:00")], f"work that had started left by its {label}")
+                self.assertEqual(each.accounting_problems(), [])
+
+    def test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice(self):
+        q = self.one_slot(free_wait=6 * rq.HOUR, escalate_after={"STANDARD": 5 * rq.HOUR})
+        q.enqueue(self.ship("V1", 20), T0)
+        q.enqueue(self.ship("H1", 1, "QUALITY_HOLD"), at(8))
+        q.advance_to(at(9))
+        started = [event["detail"] for event in q.events_of("V1") if event["event"] == rq.STARTED]
+        self.assertEqual([(row["waited_micros"], row["chargeable_wait_micros"]) for row in started], [(0, 0), (rq.HOUR, 0)],
+                         "eight hours at the berth were charged as a wait")
+        self.assertNotIn(rq.ESCALATED, [event["event"] for event in q.events_of("V1")], "a request escalated by the time it was served")
+        q.enqueue(self.ship("H2", 8, "SAFETY"), at(10))  # a wait of nine hours in all, three of them past the free time
+        q.enqueue(self.ship("H3", 1, "TRIP"), at(19))    # one more hour, all of it past the free time
+        q.advance_to(at(60))
+        started = [event["detail"] for event in q.events_of("V1") if event["event"] == rq.STARTED]
+        self.assertEqual([(row["waited_micros"] // rq.HOUR, row["chargeable_wait_micros"] // rq.HOUR) for row in started],
+                         [(0, 0), (1, 0), (9, 3), (10, 1)], "a wait that an earlier start charged was charged again")
+        self.assertEqual(sum(row["chargeable_wait_micros"] for row in started), rq.chargeable_wait_micros(10 * rq.HOUR, 6 * rq.HOUR))
+        self.assertEqual([name for name in names(q.events_of("V1")) if name[0] == rq.ESCALATED], [("ESCALATED", "V1", "06:00")],
+                         "the wait passes five hours at 06:00, four hours into the second wait")
+        self.assertEqual((q.status("V1"), q.accounting_problems()), (rq.COMPLETED, []))
+        q.requests["V1"]["waited_micros"] += 1
+        self.assertEqual(q.accounting_problems(), ["V1: its wait is not the time its events say it spent in the queue"],
+                         "a wait that its events do not give was not reported")
+
+    def test_the_record_says_when_work_that_had_started_left_as_if_it_never_had(self):
+        q = self.one_slot()
+        q.enqueue(self.ship("S1", 4), T0)
+        q.enqueue(self.ship("H1", 1, "QUALITY_HOLD"), at(1))
+        item = q.requests["S1"]
+        q._event(rq.TIMED_OUT, item, q.now)
+        item.update(status=rq.TIMED_OUT, waiting_since_micros=None)
+        self.assertIn("S1: a request that had started left as if it never had", q.accounting_problems(),
+                      "work that had started timed out and the record did not say so")
 
     def test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event(self):
         q = queue()
@@ -532,6 +617,9 @@ class ResourceQueueTests(unittest.TestCase):
             "a standard sample in the rush lane": lambda r: r["requests"][by_id["S1"]].update(serving_slot=2),
             "an arrival counter set back": lambda r: r.update(arrivals=r["arrivals"] - 1),
             "a request ahead of its arrival": lambda r: r["requests"][by_id["S3"]].update(enqueued_at_micros=10**18),
+            "a wait that was made shorter": lambda r: r["requests"][by_id["S3"]].update(waiting_since_micros=r["requests"][by_id["S3"]]["waiting_since_micros"] + 1),
+            "a waiting request without the start of its wait": lambda r: r["requests"][by_id["S3"]].update(waiting_since_micros=None),
+            "a wait nobody had": lambda r: r["requests"][by_id["S1"]].update(waited_micros=5),
             "an unknown field": lambda r: r.update(extra=1),
         }
         for label, change in edits.items():
@@ -563,6 +651,10 @@ class ResourceQueueTests(unittest.TestCase):
         self.assertEqual(q.accounting_problems(), [])
         self.assertEqual(len(q.requests), len(arrivals))
         self.assertTrue(all(q.status(name) in rq.TERMINAL for name in q.requests), "after 400 hours every request has left with a record")
+        for name in q.requests:
+            happened = [event["event"] for event in q.events_of(name)]
+            if rq.STARTED in happened:
+                self.assertEqual(happened[-1], rq.COMPLETED, "work that had started was not finished")
         self.assertIsNone(q.next_event_at())
 
 
@@ -675,6 +767,18 @@ class FinanceOutboxTests(WithDatabase):
             with self.assertRaises(fo.OutboxError, msg=wrong):
                 box.require_tail(wrong)
 
+    def test_several_rows_are_added_together_or_not_at_all(self):
+        box, one_by_one = self.outbox(), self.outbox("main", str(Path(self.folder) / "single.sqlite"))
+        items = [(f"k{index}", {"entry_id": f"JE-{index}"}) for index in (1, 2, 3)]
+        rows = box.enqueue_all(items)
+        self.assertEqual(rows, [one_by_one.enqueue(key, payload) for key, payload in items])
+        self.assertEqual(box.rows(), rows)
+        self.assertEqual(box.enqueue_all([]), [])
+        with self.assertRaisesRegex(fo.OutboxError, "another payload"):
+            box.enqueue_all([("k4", {"entry_id": "JE-4"}), ("k1", {"entry_id": "JE-9"})])
+        self.assertEqual(box.rows(), rows, "a row was kept from a group that was refused")
+        self.assertEqual([row["sequence"] for row in box.enqueue_all([items[2], ("k4", {"entry_id": "JE-4"})])], [3, 4])
+
     def test_an_edited_or_missing_row_breaks_the_chain(self):
         box = self.outbox()
         for index in (1, 2, 3):
@@ -688,6 +792,9 @@ class FinanceOutboxTests(WithDatabase):
             other.enqueue(f"k{index}", {"entry_id": f"JE-{index}"})
         other.conn.execute("DELETE FROM finance_outbox_v2 WHERE branch_id = 'second' AND sequence = 2")
         with self.assertRaisesRegex(fo.OutboxError, "row 2: the sequence is not 2"):
+            other.require_tail(other.head())
+        other.conn.execute("UPDATE finance_outbox_v2 SET sequence = 2 WHERE branch_id = 'second' AND sequence = 3")
+        with self.assertRaisesRegex(fo.OutboxError, "row 2: the chain is broken", msg="a row was deleted, the next one took its number and nobody noticed"):
             other.require_tail(other.head())
         self.assertEqual(fo.row_sha256("main", 1, "k1", "a" * 64, fo.GENESIS) == fo.row_sha256("other", 1, "k1", "a" * 64, fo.GENESIS), False)
 
@@ -936,6 +1043,22 @@ class BranchRuntimeTests(WithDatabase):
         with self.assertRaisesRegex(ft.TierHandoffViolation, "Tank TK-301 closed the step .* at a mass its flows do not give",
                                     msg="a tank that lost mass inside a step went unnoticed"):
             runtime.advance_to(at(7))
+        with self.assertRaisesRegex(br.BranchHalted, "Tank TK-301", msg="the Branch went on after a step that did not close"):
+            runtime.advance_to(at(8))
+
+    def test_an_input_due_now_does_not_hide_a_later_one(self):
+        def flow(name, when, rate):
+            return WorldEvent(name, clocks.parse_utc_z(when), "TANK_FLOW_SCHEDULE", {"tank_id": "TK-301", "inflow_kg_s": rate})
+
+        runtime = self.runtime(windows=())
+        for event in (flow("now", T0, 3.0), flow("also-now", T0, 4.0), flow("later", at(0, 20), 1.0)):
+            runtime.kernel.schedule_event(event)
+        try:
+            taken = runtime.advance_to(at(1))
+        except ft.TierHandoffViolation as exc:
+            self.fail(f"a sound run was stopped, because an input due now hid the next one: {exc}")
+        self.assertEqual(taken, {"R": 2, "C": 0}, "the clock stops at 16:20 and at 17:00")
+        self.assertAlmostEqual(runtime.kernel.state.tanks["TK-301"].mass_kg, 400000.0 + 1200 * (3.0 - 1.0) + 2400 * (1.0 - 1.0), places=6)
 
     def test_a_jump_at_a_change_of_tier_stops_the_run(self):
         class Jumps(br.BranchRuntime):
@@ -962,6 +1085,14 @@ class BranchRuntimeTests(WithDatabase):
         self.assertEqual(moved["violations"], ["mass_kg:A", "mass_kg:B"], "the total is the same and each tank moved")
         self.assertEqual(handoff(mass_parts_before={"A": 1.0}, mass_parts_after={"A": 1.0, "B": 0.5})["violations"], ["mass_kg:B"])
         self.assertEqual(large.tier_log.records, [], "a handoff that did not hold is not recorded as taken")
+        self.assertEqual((large.tier_log.tier, large.kernel.step_seconds), ("R", 3600), "the Branch changed its tier at a handoff that did not hold")
+        self.assertEqual((large.halted["at_utc"], large.halted["record"]["status"], large.halted["record"]["violations"]),
+                         (at(2), "VIOLATION", ["mass_kg:TK-301"]), "the record of the handoff that did not hold is kept")
+        for label, action in {"a step": lambda: large.advance_to(at(2, 1)), "a command": lambda: large.dispatch(receipt()),
+                              "a checkpoint": large.checkpoint, "a posting": lambda: large.finance(lambda ledger: None),
+                              "a Tier D window": lambda: large.run_d_window(at(2, 1), [[1.0, 0.5]])}.items():
+            with self.assertRaisesRegex(br.BranchHalted, "stopped at 2026-05-06T18:00:00.000000Z", msg=f"a Branch that stopped took {label}"):
+                action()
 
     def test_a_tier_d_window_is_logged_with_its_residuals_and_a_residual_past_tolerance_stops_the_run(self):
         runtime = self.runtime()
@@ -977,10 +1108,16 @@ class BranchRuntimeTests(WithDatabase):
         for wrong_until, wrong_schedule in ((at(3, 30), [[1.0, 0.5]] * 90), (at(2, 30), schedule[:-1]), (at(2), [])):
             with self.assertRaises(ValueError):
                 runtime.run_d_window(wrong_until, wrong_schedule, simulate=lambda u, dt_seconds: sound)
-        for name in ft.D_WINDOW_RESIDUALS:
-            with self.assertRaisesRegex(ft.TierHandoffViolation, name):
-                runtime.run_d_window(at(2, 30), schedule, simulate=lambda u, dt_seconds, name=name: {**sound, name: 2e-4})
         self.assertEqual(len([r for r in runtime.tier_log.records if r.get("tier") == "D"]), 1)
+        checkpoint = runtime.checkpoint()
+        for name in ft.D_WINDOW_RESIDUALS:
+            again = br.BranchRuntime.restore(checkpoint, outbox_db_path=self.db, workforce_slice=SLICE)
+            self._open.append(again.outbox)
+            with self.assertRaisesRegex(ft.TierHandoffViolation, name):
+                again.run_d_window(at(2, 30), schedule, simulate=lambda u, dt_seconds, name=name: {**sound, name: 2e-4})
+            self.assertEqual((again.halted["record"]["violations"], len(again.tier_log.records)), ([name], len(runtime.tier_log.records)))
+            with self.assertRaises(br.BranchHalted, msg="the Branch went on after a Tier D window that did not hold"):
+                again.advance_to(at(2, 30))
 
     def test_every_draw_comes_from_the_kernel_and_a_fork_draws_the_same_numbers(self):
         runtime = self.runtime()
@@ -1059,6 +1196,97 @@ class BranchRuntimeTests(WithDatabase):
             wrong = receipt("k-bad", "M9")
             wrong["payload"].update(payload)
             self.assertEqual(runtime.dispatch(wrong)["status"], sa.ROLLED_BACK, payload)
+
+    def test_finance_posts_its_own_entries_with_their_outbox_rows(self):
+        runtime = self.runtime()
+        same = lambda: self.assertEqual([entry["idempotency_key"] for entry in runtime.subledger.entries],
+                                        [row["idempotency_key"] for row in runtime.outbox.rows()], "an entry has no outbox row")
+        runtime.dispatch(receipt("k-m1", "M1", cost=None))
+        runtime.dispatch(receipt("k-m2", "M2"))
+        self.assertEqual(runtime.outbox.rows(), [], "both receipts wait for the cost of the first")
+        posted = runtime.finance(lambda ledger: ledger.resolve_cost("HOLD-M1", 40))
+        self.assertEqual([entry["entry_id"] for entry in posted], ["JE-M1", "JE-M2"])
+        same()
+
+        def entry(name, cents, kind="FINAL", reverses=None):
+            debit, credit = (max(cents, 0), max(-cents, 0))
+            return {"entry_id": name, "idempotency_key": "key:" + name, "branch_id": "main", "period": "2026-05", "effective_at_utc": T0,
+                    "kind": kind, "currency": "USD", "reverses": reverses, "source_ref": "INV-1", "provenance_class": "SYNTHETIC",
+                    "lines": [{"account": "1200-ACCOUNTS-RECEIVABLE:CUST-07", "debit_cents": debit, "credit_cents": credit},
+                              {"account": "4000-REVENUE", "debit_cents": credit, "credit_cents": debit}]}
+
+        runtime.finance(lambda ledger: ledger.post(entry("P", 100, "PROVISIONAL")))
+        runtime.finance(lambda ledger: ledger.finalize("P", entry("R", -100, "REVERSAL", "P"), entry("F", 120)))
+        same()
+
+        def half(ledger):
+            ledger.post(entry("G", 5))
+            ledger.post(entry("G", 6))
+
+        with self.assertRaisesRegex(sl.SubledgerError, "used for another entry"):
+            runtime.finance(half)
+        same()
+        self.assertEqual(runtime.subledger.entries[-1]["entry_id"], "G")
+        sound = runtime.checkpoint()
+        restored = br.BranchRuntime.fork(sound, "what-if", outbox_db_path=self.db, workforce_slice=SLICE)
+        self._open.append(restored.outbox)
+        self.assertEqual(restored.checkpoint().manifest["outbox_head"]["sequence"], 6)
+        entries, rows = runtime.subledger.entries, runtime.outbox.rows()
+        self.assertEqual(br.BranchRuntime._outbox_problems(entries, rows), [])
+        other = [{**rows[0], "payload_json": rows[1]["payload_json"]}, *rows[1:]]
+        self.assertEqual(br.BranchRuntime._outbox_problems(entries, other), ["the outbox row of JE-M1 holds another entry"],
+                         "a row that holds another entry was not reported")
+
+        runtime.own(sa.FINANCE_GL, "subledger").post(entry("H", 7))
+        with self.assertRaisesRegex(br.CheckpointError, "do not hold the same entries", msg="an entry without an outbox row was sealed"):
+            runtime.checkpoint()
+        restored.outbox.enqueue("key:X", {"entry_id": "X"})
+        with self.assertRaisesRegex(br.CheckpointError, "do not hold the same entries", msg="an outbox row without an entry was sealed"):
+            restored.checkpoint()
+
+    def test_a_posting_whose_row_cannot_be_written_stops_the_branch(self):
+        runtime = self.runtime()
+
+        def disk_full(items):
+            raise sqlite3.OperationalError("database or disk is full")
+
+        runtime.dispatch(receipt("k-m1", "M1", cost=None))
+        runtime.outbox.enqueue_all = disk_full
+        with self.assertRaises(sqlite3.OperationalError):
+            runtime.finance(lambda ledger: ledger.resolve_cost("HOLD-M1", 40))
+        del runtime.outbox.enqueue_all
+        with self.assertRaisesRegex(br.BranchHalted, "no outbox row", msg="the Branch went on with an entry that has no outbox row"):
+            runtime.dispatch(receipt("k-m2", "M2"))
+
+    def test_a_rollback_that_fails_stops_the_branch(self):
+        runtime = self.runtime()
+        runtime.outbox.enqueue = lambda key, payload: (_ for _ in ()).throw(sqlite3.OperationalError("disk"))
+        runtime.subledger.restore_in_place = lambda data: None
+        with self.assertRaises(sa.RollbackFailure):
+            runtime.dispatch(receipt())
+        with self.assertRaisesRegex(br.BranchHalted, "RollbackFailure", msg="the Branch went on with half of its state restored"):
+            runtime.advance_to(at(1))
+
+    def test_a_delegate_issues_a_release_while_the_holder_is_out_of_office(self):
+        people = copy.deepcopy(dict(SLICE))
+        seat = next(row for row in people["assignments"] if row["person_id"] == ISSUER and row["valid_from_utc"] <= at(-2))
+        policy = next(row["policy_id"] for row in people["authority_policies"]
+                      if row["authority"] == "ISSUE_RELEASE_AUTHORIZATION" and row["role_name"] == ISSUER_ROLE)
+        people["delegations"].append({**copy.deepcopy(people["delegations"][0]), "delegation_id": "DEL-90", "delegator_assignment_id": seat["assignment_id"],
+                                      "delegate_person_id": OUTSIDER, "policy_ids": [policy], "recorded_at_utc": at(-30),
+                                      "valid_from_utc": at(-20), "valid_until_utc": at(20)})
+        with_absence = br.BranchRuntime(kernel=kernel(), queue=queue(), subledger=sl.Subledger("main", "2026-05"), outbox=self.outbox(),
+                                        workforce_slice=people)
+        for runtime, by_holder, by_delegate in ((with_absence, sa.REJECTED, sa.APPLIED), (self.present(), sa.APPLIED, sa.REJECTED)):
+            for lot, person, expected in (("LOT-1", ISSUER, by_holder), ("LOT-2", OUTSIDER, by_delegate)):
+                self.hold(runtime, lot)
+                runtime.lab.put("RA-1", release(lot=lot, issuer_person_id=person))
+                self.assertEqual(runtime.dispatch(self.clear("k-" + lot, lot=lot))["status"], expected,
+                                 "the holder decides when present, and the delegate decides when the holder is out of office")
+
+    def present(self):
+        self.db = str(Path(self.folder) / "present.sqlite")
+        return self.runtime()
 
     def test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force(self):
         runtime = self.runtime()
@@ -1167,8 +1395,42 @@ class BranchRuntimeTests(WithDatabase):
                 checkpoint.components), outbox_db_path=self.db, workforce_slice=SLICE)
         with self.assertRaisesRegex(br.CheckpointError, "workforce slice", msg="a Branch was restored with another workforce slice"):
             br.BranchRuntime.restore(checkpoint, outbox_db_path=self.db, workforce_slice={**SLICE, "craft_daily_caps": {}})
+        def reseal(components, **manifest):
+            body = {k: v for k, v in checkpoint.manifest.items() if k not in ("schema", "components", "manifest_sha256")}
+            return br.BranchCheckpoint.seal({**body, **manifest}, components)
+
+        child = br.BranchRuntime.fork(checkpoint, "what-if", outbox_db_path=str(Path(self.folder) / "forked.sqlite"), workforce_slice=SLICE)
+        self._open.append(child.outbox)
+        forked = child.checkpoint().components["finance_outbox"]  # the same entries, in the chain of another Branch
+        sealed_rows = json.loads(checkpoint.components["finance_outbox"])
+        del sealed_rows["state_digest"]
+        for label, part in {"bytes that are no outbox": b"{}", "the outbox of another run": foreign["finance_outbox"],
+                            "the outbox of its fork": forked, "the outbox of another Branch": br._sealed({**sealed_rows, "branch_id": "other", "rows": []})}.items():
+            with self.assertRaises(br.CheckpointError, msg=f"a Branch was restored from {label}"):
+                br.BranchRuntime.restore(reseal({**checkpoint.components, "finance_outbox": part}), outbox_db_path=self.db, workforce_slice=SLICE)
+        with self.assertRaisesRegex(br.CheckpointError, "same entries", msg="a Branch was restored without the entries of its outbox rows"):
+            br.BranchRuntime.restore(resealed, outbox_db_path=self.db, workforce_slice=SLICE)
         self.assertEqual(resealed.problems(), [], "a new seal over other parts is a sound document, and is another checkpoint")
         self.assertNotEqual(resealed.manifest["manifest_sha256"], checkpoint.manifest["manifest_sha256"])
+
+    def test_the_interval_control_state_stands_at_the_instant_of_the_kernel(self):
+        def interval(when):
+            return IntervalControlState(clock_utc=clocks.parse_utc_z(when).isoformat(), tank_masses_kg={"TK-301": 1.0}, tank_bounds_kg={"TK-301": (0.0, 2.0)})
+
+        with self.assertRaisesRegex(ValueError, "same instant", msg="an interval-control state of another instant was taken"):
+            self.runtime(interval=interval(at(1)))
+        runtime = self.runtime(interval=interval(T0))
+        checkpoint = runtime.checkpoint()
+        restored = br.BranchRuntime.restore(checkpoint, outbox_db_path=self.db, workforce_slice=SLICE)
+        self._open.append(restored.outbox)
+        self.assertEqual(restored.interval.to_checkpoint_bytes(), runtime.interval.to_checkpoint_bytes())
+        body = {k: v for k, v in checkpoint.manifest.items() if k not in ("schema", "components", "manifest_sha256")}
+        late = br.BranchCheckpoint.seal(body, {**checkpoint.components, "interval_control": interval(at(1)).to_checkpoint_bytes()})
+        with self.assertRaisesRegex(ValueError, "same instant"):
+            br.BranchRuntime.restore(late, outbox_db_path=self.db, workforce_slice=SLICE)
+        runtime.advance_to(at(1))
+        with self.assertRaisesRegex(br.CheckpointError, "same instant", msg="parts of two instants were sealed together"):
+            runtime.checkpoint()
 
     def test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap(self):
         runtime, _ = self.checkpointed()
@@ -1207,9 +1469,13 @@ class BranchRuntimeTests(WithDatabase):
         child.dispatch(receipt("k-m2", "M2", at_utc=at(2, 30)))
         child.advance_to(at(6))
         child.own(sa.COMMERCIAL_CRM, "commercial").put("ORD-2", {"customer_id": "CUST-07"})
+        child.workforce_slice["craft_daily_caps"].clear()
+        self.assertTrue(runtime.workforce_slice["craft_daily_caps"] and SLICE["craft_daily_caps"], "a fork shares its workforce slice with its parent")
         self.assertEqual(runtime.checkpoint().to_bytes(), data, "nothing the fork does reaches its parent")
-        with self.assertRaisesRegex(br.CheckpointError, "distinct Branch"):
-            br.BranchRuntime.fork(checkpoint, "main", outbox_db_path=self.db, workforce_slice=SLICE)
+        for name, database in (("a database without the Branch", str(Path(self.folder) / "empty.sqlite")), ("the database of the Branch", self.db)):
+            with self.assertRaisesRegex(ValueError, "distinct Branch name", msg=f"the runtime did not refuse the name of the parent on {name}") as caught:
+                br.BranchRuntime.fork(checkpoint, "main", outbox_db_path=database, workforce_slice=SLICE)
+            self.assertIsInstance(caught.exception, br.CheckpointError)
         with self.assertRaisesRegex(br.CheckpointError, "already has outbox rows"):
             br.BranchRuntime.fork(checkpoint, "what-if", outbox_db_path=self.db, workforce_slice=SLICE)
 
@@ -1236,14 +1502,17 @@ class BranchRuntimeTests(WithDatabase):
         correction = WorldEvent("feed-1r", clocks.parse_utc_z(at(1)), "HCU_FEED_SETPOINT", {"requested_feed_bbl_per_day": 30000.0})
         arguments = dict(original_id="feed-1", correction=correction, reason="Meter factor corrected",
                          superseded_manifest_sha256=superseded, outbox_db_path=self.db, workforce_slice=SLICE)
-        restated = br.BranchRuntime.restate(earlier, "release-2", **arguments)
+        try:
+            restated = br.BranchRuntime.restate(earlier, "release-2", **arguments)
+        except ValueError as exc:
+            self.fail(f"a sound restatement was refused: {exc}")
         self._open.append(restated.outbox)
         self.assertEqual((restated.branch_id, restated.now_utc()), ("release-2", T0))
-        note = restated.tier_log.restatement
+        (note,) = restated.tier_log.restatements
         self.assertEqual((note["superseded_release"], note["release"], note["original_id"], note["correction_id"], note["superseded_checkpoint"],
                           note["earlier_checkpoint"], note["effective_from_utc"]),
                          ("main", "release-2", "feed-1", "feed-1r", superseded, earlier.manifest["manifest_sha256"], at(1)))
-        self.assertEqual(json.loads(restated.checkpoint().components["tier_log"])["restatement"], note)
+        self.assertEqual(json.loads(restated.checkpoint().components["tier_log"])["restatements"], [note])
         restated.advance_to(at(2))
         self.assertIn("feed-1r", restated.kernel.state.applied_events)
         self.assertNotIn("feed-1", restated.kernel.state.applied_events, "the original input was applied beside its correction")
@@ -1256,12 +1525,47 @@ class BranchRuntimeTests(WithDatabase):
             "no reason": dict(reason=""),
             "a journal entry instead of a physical input": dict(correction={"entry_id": "JE-1"}),
             "no superseded checkpoint": dict(superseded_manifest_sha256="abc"),
+            "a superseded checkpoint that is no SHA-256": dict(superseded_manifest_sha256="z" * 64),
         }
         for index, (label, change) in enumerate(wrong.items()):
             with self.assertRaises(ValueError, msg=label):
                 br.BranchRuntime.restate(earlier, f"release-x{index}", **{**arguments, **change})
         rows = sqlite3.connect(self.db).execute("SELECT DISTINCT branch_id FROM finance_outbox_v2").fetchall()
         self.assertEqual(rows, [], "a restatement that was refused leaves no rows of its Branch")
+
+    def test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier(self):
+        def feed(name, rate, when=at(1)):
+            return WorldEvent(name, clocks.parse_utc_z(when), "HCU_FEED_SETPOINT", {"requested_feed_bbl_per_day": rate})
+
+        runtime = self.runtime()
+        for event in (feed("feed-a", 32000.0), feed("feed-c", 31000.0)):
+            runtime.kernel.schedule_event(event)
+        earlier = runtime.checkpoint()
+
+        def restate(checkpoint, branch, original, correction):
+            made = br.BranchRuntime.restate(checkpoint, branch, original_id=original, correction=correction, reason="Meter factor corrected",
+                                            superseded_manifest_sha256="a" * 64, outbox_db_path=self.db, workforce_slice=SLICE)
+            self._open.append(made.outbox)
+            return made
+
+        with self.assertRaisesRegex(ValueError, "would change the order", msg="a correction moved past an input of the same instant"):
+            restate(earlier, "r-1", "feed-a", feed("feed-z", 30000.0))
+        with self.assertRaisesRegex(ValueError, "used before", msg="a correction took the identifier of a queued input, and that input was lost"):
+            restate(earlier, "r-2", "feed-a", feed("feed-c", 31000.0))
+        first = restate(earlier, "r-3", "feed-a", feed("feed-a2", 30000.0))
+        second = restate(first.checkpoint(), "r-4", "feed-a2", feed("feed-a3", 29000.0))
+        self.assertEqual([(note["original_id"], note["correction_id"], note["release"]) for note in second.tier_log.restatements],
+                         [("feed-a", "feed-a2", "r-3"), ("feed-a2", "feed-a3", "r-4")], "a second restatement keeps the note of the first")
+        with self.assertRaisesRegex(ValueError, "used before"):
+            restate(second.checkpoint(), "r-5", "feed-a3", feed("feed-a", 29000.0))
+        second.advance_to(at(2))
+        self.assertEqual([row["event_id"] for row in second.kernel.state.history], ["feed-a3", "feed-c"])
+        for label, event, words in (("a superseded input came back", feed("feed-a", 32000.0), "queued again"),
+                                    ("a new input took the place of the original", feed("feed-a1", 32000.0), "would change the order")):
+            branch = restate(earlier, "r-" + event.event_id, "feed-a", feed("feed-a2", 30000.0))
+            branch.kernel.schedule_event(event)
+            with self.assertRaisesRegex(ValueError, words, msg=label):
+                branch.advance_to(at(2))
 
 
 if __name__ == "__main__":

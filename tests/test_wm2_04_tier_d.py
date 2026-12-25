@@ -49,9 +49,11 @@ class TierDWindowTests(unittest.TestCase):
         sound = simulate_fcc_trajectory(schedule, dt_seconds=60.0)
         for name, quantity in ft.D_WINDOW_RESIDUALS.items():
             broken = {**sound, name: ft.RELATIVE_TOLERANCE[quantity] * 1.0001}
+            self.setUp()  # a Branch that stopped takes no further window
             with self.assertRaisesRegex(ft.TierHandoffViolation, name):
                 self.runtime.run_d_window(at(2, 30), schedule, simulate=lambda u, dt_seconds, broken=broken: broken)
-        self.assertEqual([r for r in self.runtime.tier_log.records if r.get("tier") == ft.TIER_D], [])
+            self.assertEqual([r for r in self.runtime.tier_log.records if r.get("tier") == ft.TIER_D], [])
+            self.assertEqual(self.runtime.halted["record"]["violations"], [name])
 
 
 if __name__ == "__main__":
