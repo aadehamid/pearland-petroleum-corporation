@@ -1,0 +1,13 @@
+control: revoked-grant-accepted
+claim: A revoked grant gives nothing after the revocation
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_revocation_is_not_retroactive
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_revocation_is_not_retroactive (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_revocation_is_not_retroactive) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

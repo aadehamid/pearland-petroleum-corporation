@@ -1,0 +1,610 @@
+{
+  "format": "verification-results/1",
+  "runs": {
+    "WM2-AUTH-01/negative-controls": {
+      "revision": "dcf48710e3580d90182cab0c7e28502ff06c82f2",
+      "fingerprint": "9427a74c67cee5b96468d9b7c0a964e95b3e222286028b8fc4fd961562a01180",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 50 of 50 single changes were detected and each detector passed after the change was undone. 44 made a named test fail by assertion and print the expected text, and 6 made CrossHair report a counterexample for the named property. The 100 logs in controls/ that this run wrote hold the changed and the restored run of each control. The run wrote them to a folder outside the repository, shown as <tmp> in the command, and they were copied in after all seven checks ended.",
+      "execution": {
+        "tool": "scripts/wm2_02_mutation_controls.py",
+        "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m scripts.wm2_02_mutation_controls --evidence <folder>",
+        "command": "uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-43_rkbvn/controls",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-AUTH-01--negative-controls.log",
+            "sha256": "c4197a7fb51dbec4da5025211df6e85a03cab54f1e94473d1e6350c5720c89ee"
+          },
+          {
+            "path": "controls/agent-approves.changed.log",
+            "sha256": "7fc9165ce441d766062b53f598526c0cf4e2f2d9dea878471ca0cce21f3e8df7"
+          },
+          {
+            "path": "controls/agent-approves.restored.log",
+            "sha256": "b24bca1b56bd026e36a3437e659dd35e0412f0f5a76225120561ce6835c34fb6"
+          },
+          {
+            "path": "controls/allow-wins-over-deny.changed.log",
+            "sha256": "7432d026bd4bfed3b34c0721fc47c90649cb0006425493596433c1cd27eec355"
+          },
+          {
+            "path": "controls/allow-wins-over-deny.restored.log",
+            "sha256": "13efdb21f0a8447af2e699394ae44eea5928df675a2024efe1d738cb709bd326"
+          },
+          {
+            "path": "controls/any-record-releases-a-lot.changed.log",
+            "sha256": "2f9e30639184b2a4f830112b7a0e88eca3c345b096eac3de538b0b3be55e3823"
+          },
+          {
+            "path": "controls/any-record-releases-a-lot.restored.log",
+            "sha256": "21c976777b820f0f3ca9ab14f0292ba4dcb73194dabc6dcb548d2d49592afe90"
+          },
+          {
+            "path": "controls/approval-without-reliance.changed.log",
+            "sha256": "bbae1daa5b3f4578c728f5586570d1a3a5fd23b6c37439c92d482a5611f8800d"
+          },
+          {
+            "path": "controls/approval-without-reliance.restored.log",
+            "sha256": "e4e45560b730c52a03a1b402a150d577713f6c51e14c676ba546c5c31719a307"
+          },
+          {
+            "path": "controls/attempt-kinds-drift.changed.log",
+            "sha256": "b0c436d2316c3278e6e1026f9dc2983c271b55dec2e85e31af9ad982a84d1555"
+          },
+          {
+            "path": "controls/attempt-kinds-drift.restored.log",
+            "sha256": "0803792d4f6a9c3bfd4c747ca4c707e1bcec22a551bb9807df3d605d1a81ef90"
+          },
+          {
+            "path": "controls/authority-records-interchangeable.changed.log",
+            "sha256": "e66778b4d9981a66b4f8450984e3ae90fdc0c178ce9a0eb538f8d013b7cfe9fe"
+          },
+          {
+            "path": "controls/authority-records-interchangeable.restored.log",
+            "sha256": "e4ab66cc936fc809ce6f08168aadb0f6f199c026f471989677f5b8cbf08341f9"
+          },
+          {
+            "path": "controls/backdated-grant-accepted.changed.log",
+            "sha256": "17ce4129f7974ab5fc43e9ff3b4ca7c8072c816b1cb74c0f24084baa957bae4a"
+          },
+          {
+            "path": "controls/backdated-grant-accepted.restored.log",
+            "sha256": "8dcf4303bb016b77fa35cb2b75afa27d65042bb2420f289258f307f3fe2c7452"
+          },
+          {
+            "path": "controls/blank-requester-gets-a-role-grant.changed.log",
+            "sha256": "03339f89291a2259bc880628636b6801b838f1b76e686e901dc1326ad81ed7d2"
+          },
+          {
+            "path": "controls/blank-requester-gets-a-role-grant.restored.log",
+            "sha256": "d26394701def2ca3956e9ba8aa00e383630e8980e7998a9695871247dfccfd64"
+          },
+          {
+            "path": "controls/business-day-fixed-utc-offset.changed.log",
+            "sha256": "b941c17e611f23595722f03dde066414d02b997400772fc25bfa3fec1d5008fe"
+          },
+          {
+            "path": "controls/business-day-fixed-utc-offset.restored.log",
+            "sha256": "2a02b76645e8188d433ee69d3d4b373ee5fa5a5bfebca848bac4271904939d5a"
+          },
+          {
+            "path": "controls/comma-joined-roles-accepted.changed.log",
+            "sha256": "61a9aa97c28387ddcaed5d767a245b8fef3140977ffad316b352edd6a3668766"
+          },
+          {
+            "path": "controls/comma-joined-roles-accepted.restored.log",
+            "sha256": "303af45cf9e8de9e061848df2dcab062778031a667d1d34664f7b8ede458b408"
+          },
+          {
+            "path": "controls/contractor-deny-removed.changed.log",
+            "sha256": "bc6937ad66e7aff0ca61be7066e87af1beeb44effaf93a0af0c42a6affb3e779"
+          },
+          {
+            "path": "controls/contractor-deny-removed.restored.log",
+            "sha256": "bebfae963e2fa0a9b5a90b3220be24ed0809d456f98dcd5df43b114afa07d7c1"
+          },
+          {
+            "path": "controls/crosshair-allow-wins-over-deny.changed.log",
+            "sha256": "7a91757abd4cc6e5359b18973a348967290a4fa9a62527686936420f13d57a09"
+          },
+          {
+            "path": "controls/crosshair-allow-wins-over-deny.restored.log",
+            "sha256": "2e58a5130a42f5a4a79aa10b459bbf4f5541b4621ee1e1e743308ef95522c9d0"
+          },
+          {
+            "path": "controls/crosshair-expired-grant-accepted.changed.log",
+            "sha256": "47261532f25ebaff16ab4f1eba3440c5275181e180915b226fe9048e1be9c84c"
+          },
+          {
+            "path": "controls/crosshair-expired-grant-accepted.restored.log",
+            "sha256": "f042044b584199e224f4544800d6ee91a8d928146dc168e089c99b5ea686627a"
+          },
+          {
+            "path": "controls/crosshair-proposer-approves-own-action.changed.log",
+            "sha256": "b511f4164e6314cb7bd6bf6d08a75ab255f4897c29debb248c7a2f35dc3d8704"
+          },
+          {
+            "path": "controls/crosshair-proposer-approves-own-action.restored.log",
+            "sha256": "2955b7c6dea0805f0ce22b7adef3abd01143032e33d98cafc37b3fd029826ab7"
+          },
+          {
+            "path": "controls/crosshair-retroactive-revocation.changed.log",
+            "sha256": "b996961bd81a11a77e1f66212b08646884c063a70b6967abf9b7045c43eb4643"
+          },
+          {
+            "path": "controls/crosshair-retroactive-revocation.restored.log",
+            "sha256": "e5616a162581d67d6a887bf1ee6ea404a35943ab78b2a4a80ed8871ae5d5fd5a"
+          },
+          {
+            "path": "controls/crosshair-wall-clock-hour-bucket.changed.log",
+            "sha256": "ffdb886240a898c2f73220d8178ce51aee401a66fb3afc167ddc04ea6a51c619"
+          },
+          {
+            "path": "controls/crosshair-wall-clock-hour-bucket.restored.log",
+            "sha256": "32b0a4f8abf26a6732035371caa47e6f982b331575fd90fa5219c935f426939d"
+          },
+          {
+            "path": "controls/crosshair-write-back-at-level-two.changed.log",
+            "sha256": "d75ad6f1fafe186eec3bc68e75d02b2f95a64fe6e073058f6a4ab0815c6b33ab"
+          },
+          {
+            "path": "controls/crosshair-write-back-at-level-two.restored.log",
+            "sha256": "9660ff0a4f55590c579f26f6752e4ec4fcdf835a9b07d54bad65000f51a7bd2e"
+          },
+          {
+            "path": "controls/day-without-bounds-returned.changed.log",
+            "sha256": "d7ef30ce436ded0c02536f895ced27a4f53d7b327ebb67d7b2a4f27b0b89bb48"
+          },
+          {
+            "path": "controls/day-without-bounds-returned.restored.log",
+            "sha256": "6994c9440d9c1db5a7b3ec78a6947f1298de72679af25d49a089d14e108c3fa1"
+          },
+          {
+            "path": "controls/default-allow.changed.log",
+            "sha256": "a80d543fbff96a3c7909d0c26e9559c2233e744e37660dac0876f146d63797e4"
+          },
+          {
+            "path": "controls/default-allow.restored.log",
+            "sha256": "f8ef25ad4a7eae728edb40a57a52e0287b1908bad12905bb70a0460b03920945"
+          },
+          {
+            "path": "controls/delegate-who-left-decides.changed.log",
+            "sha256": "270bbaf3643ae290df8a9ee9df7ebbf41aad95d0b8c18d77290c7d4b145209b6"
+          },
+          {
+            "path": "controls/delegate-who-left-decides.restored.log",
+            "sha256": "687cc7f3fa8516c74ff85e294c03f819f772a20865a691e031701f4d794f7c9c"
+          },
+          {
+            "path": "controls/delegation-of-another-role-s-policy.changed.log",
+            "sha256": "60c98b4325f884d78ef0f4c4517a96a6fba5654137dbcbea35b302b1684c3af0"
+          },
+          {
+            "path": "controls/delegation-of-another-role-s-policy.restored.log",
+            "sha256": "3b96b15000bce4f21d63a268a5c22f0e53e2c316b434285804e385e4012a3092"
+          },
+          {
+            "path": "controls/deny-evaded-by-another-spelling.changed.log",
+            "sha256": "6b106e941182880a547e59030aa0602755724638ca095c95c58002badd5deb9c"
+          },
+          {
+            "path": "controls/deny-evaded-by-another-spelling.restored.log",
+            "sha256": "d719e23c4e882dda84e1720afdd3b2df89587fee5f3271cb9459186a0e2761c5"
+          },
+          {
+            "path": "controls/draft-permit-clears-work.changed.log",
+            "sha256": "926d7b8545897d0467a0009c898da53c435c911f6b12c17ecca0e7000644bcbb"
+          },
+          {
+            "path": "controls/draft-permit-clears-work.restored.log",
+            "sha256": "0f3a77e954676c89a2c5500f63034008dd9c3a7311ad2a46153747d78799d23b"
+          },
+          {
+            "path": "controls/expired-grant-accepted.changed.log",
+            "sha256": "a7aff5efce3ef3a6cde6401862f712d713ad42a7ee195096febe5323d370d57d"
+          },
+          {
+            "path": "controls/expired-grant-accepted.restored.log",
+            "sha256": "4f2a081fef9cc6ef5c95e098fa2c3acba4d590c0677951d6e7fec19969eea077"
+          },
+          {
+            "path": "controls/login-two-people-claim-is-listed.changed.log",
+            "sha256": "260c49110f869a7f716650e79d74a17b94b7cc1f101acb5d119a9083a390048f"
+          },
+          {
+            "path": "controls/login-two-people-claim-is-listed.restored.log",
+            "sha256": "db9af2b3848db4a1d210c0ebbe28b29c5a983ee7e345b13a2edad78bc4e8327c"
+          },
+          {
+            "path": "controls/naive-local-hourly-rollup.changed.log",
+            "sha256": "7943f29f0a58c525ca2be489f85945080a82d665191cc688a6f5ad603f9e92be"
+          },
+          {
+            "path": "controls/naive-local-hourly-rollup.restored.log",
+            "sha256": "7d978bd4c15a0223a1b5a9d53b937c977a3917df4acaa707345274b4296055a4"
+          },
+          {
+            "path": "controls/night-shift-always-twelve-hours.changed.log",
+            "sha256": "35d1268900d9bee7328bc848545332a2a4eb34bf49276344982c1651631531c4"
+          },
+          {
+            "path": "controls/night-shift-always-twelve-hours.restored.log",
+            "sha256": "05da42daf92c9204badb0e350919359005011bf01fda3b67503a6bd46754db18"
+          },
+          {
+            "path": "controls/non-human-on-the-route-approves.changed.log",
+            "sha256": "bce77a8a3a7b5aa75591e25457e7a2f1775fc395e43e98573ca3c3172a44e626"
+          },
+          {
+            "path": "controls/non-human-on-the-route-approves.restored.log",
+            "sha256": "9ac886fbc5e2662365395b72800bb5bc1655385411e7cb814ae8ff15543b7f3c"
+          },
+          {
+            "path": "controls/one-authority-replaces-another.changed.log",
+            "sha256": "8d25612c98b75f1daba7dd5cb81cc73bf3ccb0cbee0207362835831751febfce"
+          },
+          {
+            "path": "controls/one-authority-replaces-another.restored.log",
+            "sha256": "08f4b7481789b79a67b215c8108c7e0648298723bbea3bad26b42e40bd090c23"
+          },
+          {
+            "path": "controls/one-identifier-two-names.changed.log",
+            "sha256": "decad544e42478329689d50ad149e75291f8a09cd498f0c1ff0be4fe91e61a92"
+          },
+          {
+            "path": "controls/one-identifier-two-names.restored.log",
+            "sha256": "4a02fabad244d5721b3bcc4cbabf8774da2dd8c82f505134b77ce737ac67dbc0"
+          },
+          {
+            "path": "controls/override-of-any-record.changed.log",
+            "sha256": "9f9f3f41ed69c6c9f96f797e4e4c2f1ca2a62ad34b208175d147357356f43450"
+          },
+          {
+            "path": "controls/override-of-any-record.restored.log",
+            "sha256": "d1add4ab91db3ee53967f74a4468257602f5604d855e6323ce16f6e39525e358"
+          },
+          {
+            "path": "controls/owner-pending-governance-overwritable.changed.log",
+            "sha256": "ec874dade1fdeec644e2f6ad391ec83822828a89f012b68318078eeec684e1fb"
+          },
+          {
+            "path": "controls/owner-pending-governance-overwritable.restored.log",
+            "sha256": "28ac0fb8d29e846f660aa43bc539b4746058423e7fa12f705c0715b4308d4a58"
+          },
+          {
+            "path": "controls/permit-covers-another-work-order.changed.log",
+            "sha256": "66dbe6d19877e829318708080ebeaf315c67f0da3b058434c7b4a8f0eaa9e5f4"
+          },
+          {
+            "path": "controls/permit-covers-another-work-order.restored.log",
+            "sha256": "3d450e5913d4e0a27d19780b5ebe48cd9ff3aac80f15d5b304bd441e87dd4830"
+          },
+          {
+            "path": "controls/proposer-approves-own-action.changed.log",
+            "sha256": "370df7abc14e5a5c67105d58d4d8746437e407020b7fe1e1012013a684146137"
+          },
+          {
+            "path": "controls/proposer-approves-own-action.restored.log",
+            "sha256": "cd2ab1d007a5346458d4c45d9e18f5e80111a662a5c8c4f75c47c5c45ae4ac4d"
+          },
+          {
+            "path": "controls/re-read-hides-the-first-read.changed.log",
+            "sha256": "5d94baf9dfbe2197938a3230788d9ff8196b1b72fc89ce5393e9c4f11a1b7e49"
+          },
+          {
+            "path": "controls/re-read-hides-the-first-read.restored.log",
+            "sha256": "b008b119d41b50fc74be00ea41555c148da99fbf98aac12063a7b66ded36171f"
+          },
+          {
+            "path": "controls/reading-counts-as-reliance.changed.log",
+            "sha256": "9e4fec7121ee4dea732b1ad59bc03ea1ffb550c3e3e3431316624140ef5eaa75"
+          },
+          {
+            "path": "controls/reading-counts-as-reliance.restored.log",
+            "sha256": "420030b9cc6e20a2225176112fde3343ad857ca9bfb0466721259c2778fbe41d"
+          },
+          {
+            "path": "controls/recycled-login-resolves-in-the-gap.changed.log",
+            "sha256": "394b1248a1ff5e0757812d9968979a6d0858f7d7bbffe731376e6524dd00a9f4"
+          },
+          {
+            "path": "controls/recycled-login-resolves-in-the-gap.restored.log",
+            "sha256": "7c6be4775f579d059b8026fb5bb3fe50e368d4473d61ac0170ef78717e0847a4"
+          },
+          {
+            "path": "controls/release-clears-another-disposition.changed.log",
+            "sha256": "66634ca979f31a18c7baec53f72524eef1a5117ae36583a57b867723e238dda5"
+          },
+          {
+            "path": "controls/release-clears-another-disposition.restored.log",
+            "sha256": "fd5f526906b79178a91023f9c9e185b83d2ee0637820061b3dc11562178bf036"
+          },
+          {
+            "path": "controls/retroactive-revocation.changed.log",
+            "sha256": "aa49c281a6d18c9679030fcb08a4292c3ada78bfd83b1c95a79e24366eeb22e4"
+          },
+          {
+            "path": "controls/retroactive-revocation.restored.log",
+            "sha256": "3b0fcf0ec6cd01bc2dd9ffcf49888748a9ae2501d8876577699d02c6ff511f2d"
+          },
+          {
+            "path": "controls/revoked-grant-accepted.changed.log",
+            "sha256": "0101e6e82e49e25264281beddf67bd2a3a5636fa143f81441dcff2b07508dbba"
+          },
+          {
+            "path": "controls/revoked-grant-accepted.restored.log",
+            "sha256": "3511a040e90b8c683e7c554cfd85ba150ac2d55b0140f1a42301fb5b115492af"
+          },
+          {
+            "path": "controls/self-issued-permit-covers-work.changed.log",
+            "sha256": "aa9be8d0ffd739451e4f87f5a9ec24e6cfaf3af3500fd7d2f2f9591bddb8e30b"
+          },
+          {
+            "path": "controls/self-issued-permit-covers-work.restored.log",
+            "sha256": "6663dc20935210c323edd5ad639fd3fd52595b06e12b1afd6ea755e7fdf6fd1f"
+          },
+          {
+            "path": "controls/self-issued-release-clears-a-lot.changed.log",
+            "sha256": "33a4815856b0cfdd4a7e3efceeb3340bc73a0ad5a39661f7fe1b6c934baf7267"
+          },
+          {
+            "path": "controls/self-issued-release-clears-a-lot.restored.log",
+            "sha256": "2d653e9cc1068019d5ea36b22cbb482a7251e6a1da270d2fd4a2dece950f9856"
+          },
+          {
+            "path": "controls/session-cutoff-ignored.changed.log",
+            "sha256": "d67db82dbf895591c615da7e50f97443a1be18a0aae411e0d3b7f3be0065bc55"
+          },
+          {
+            "path": "controls/session-cutoff-ignored.restored.log",
+            "sha256": "0cf2d462a3708ae0da6e5c08d35e799207d68e60973a490b8ada6322c19e4747"
+          },
+          {
+            "path": "controls/slice-drifts-from-its-generator.changed.log",
+            "sha256": "770214d2ee5bca61fdacbf8bb51177a570204dab04e4987d0f967f5870880f81"
+          },
+          {
+            "path": "controls/slice-drifts-from-its-generator.restored.log",
+            "sha256": "b9658ef5a58c856dfd015bad37a1b0cc7d6bbcc98400819732a7231657b7f6d8"
+          },
+          {
+            "path": "controls/spur-outside-the-tank-ledger.changed.log",
+            "sha256": "77172340719c2aadc532899c80a84444df47fbcca7801e9c81b0735388ee5219"
+          },
+          {
+            "path": "controls/spur-outside-the-tank-ledger.restored.log",
+            "sha256": "379b4c7d35c0be6909cb79dde279299d78e006efbe7078657628536e58825392"
+          },
+          {
+            "path": "controls/spur-undersized-pump.changed.log",
+            "sha256": "57d17f7ccd9d85181c284a7943cdcbf02d52550912c11ae03a238aaea92bc90e"
+          },
+          {
+            "path": "controls/spur-undersized-pump.restored.log",
+            "sha256": "91235e91a8ae9d11d9a9d394ed7ccdeec87c50404772db35585f269fd6f9c152"
+          },
+          {
+            "path": "controls/text-passes-as-human-approval.changed.log",
+            "sha256": "8a840a2464b8d6b023fce2a2caf93e85fed32546d05656c2721b6199c077748a"
+          },
+          {
+            "path": "controls/text-passes-as-human-approval.restored.log",
+            "sha256": "f4477687a5816a8f56260ef142009bb66522e0fbaa82895ce38aa7859b591bb3"
+          },
+          {
+            "path": "controls/vacant-seat-filled-by-an-outsider.changed.log",
+            "sha256": "b50cb1c91cfe340e4cc958821eb60e021da533f154866e42e3d43aaf85174fb1"
+          },
+          {
+            "path": "controls/vacant-seat-filled-by-an-outsider.restored.log",
+            "sha256": "03e64fac44ab2b0dd5afe1f5cdc2da79b5685809ce1dd93b1c4f558fdb7beecb"
+          },
+          {
+            "path": "controls/write-back-at-level-two.changed.log",
+            "sha256": "12a61601578bc1f4ab9a6c134a780fcc1a2fcb0ca16d414ec0eb58524ac3823f"
+          },
+          {
+            "path": "controls/write-back-at-level-two.restored.log",
+            "sha256": "97af9cee3f4684ffffe4f7e2296d53ab5eb7c8bb6b4cfd35036fa9ea7ea2d165"
+          },
+          {
+            "path": "controls/wrong-role-approval-allowed.changed.log",
+            "sha256": "3c020831ee685f4acc7cbdf323165ad36bd0b5a860c9e9a0a254ca81ce6a151c"
+          },
+          {
+            "path": "controls/wrong-role-approval-allowed.restored.log",
+            "sha256": "56f08663ef96e8cc974ca29e9d0c501b6a4e3384a5dbda305f8c802b16c7e8bc"
+          }
+        ]
+      }
+    },
+    "WM2-AUTH-01/authority-tests": {
+      "revision": "dcf48710e3580d90182cab0c7e28502ff06c82f2",
+      "fingerprint": "a82ad5f6df9abbb435aee9978ab3bed7f62dcc57543e6adb197b153d501254a6",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 60 tests ran and 60 passed: 12 on Access Grants, 6 on the three separate authorities, 6 on approval rules and delegations, 7 on identity and decision history, 8 on the committed slice, 13 on the six messiness cases and 8 on the four views.",
+      "execution": {
+        "tool": "Python unittest with Hypothesis",
+        "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m unittest -v tests.test_wm2_02_calendar_workforce.AccessGrantTests tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests tests.test_wm2_02_calendar_workforce.ApprovalRuleTests tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests tests.test_wm2_02_calendar_workforce.WorkforceSliceTests tests.test_wm2_02_calendar_workforce.MessinessTests tests.test_wm2_02_calendar_workforce.ProjectionTests, with Hypothesis defaults",
+        "command": "uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 python3 -m unittest -v tests.test_wm2_02_calendar_workforce.AccessGrantTests tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests tests.test_wm2_02_calendar_workforce.ApprovalRuleTests tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests tests.test_wm2_02_calendar_workforce.WorkforceSliceTests tests.test_wm2_02_calendar_workforce.MessinessTests tests.test_wm2_02_calendar_workforce.ProjectionTests",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-AUTH-01--authority-tests.log",
+            "sha256": "4e0306ec2a186d0780b4b5db5d9b2a136153e26975e6cff2304ccd839b0e9364"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control allow-wins-over-deny, applied to a disposable copy of integration/v2/authority.py: the text '    if any_deny:\\n        return DENY\\n    return ALLOW if any_allow else DENY' was replaced by '    return ALLOW if any_allow else DENY'. Claim under test: A DENY wins over an ALLOW. Detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_deny_wins_over_allow_in_any_order. The failing run had to print \"'ALLOW' != 'DENY'\". The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/allow-wins-over-deny.changed.log",
+          "sha256": "7432d026bd4bfed3b34c0721fc47c90649cb0006425493596433c1cd27eec355"
+        },
+        "rerun": {
+          "path": "controls/allow-wins-over-deny.restored.log",
+          "sha256": "13efdb21f0a8447af2e699394ae44eea5928df675a2024efe1d738cb709bd326"
+        }
+      }
+    },
+    "WM2-AUTH-01/authority-symbolic": {
+      "revision": "dcf48710e3580d90182cab0c7e28502ff06c82f2",
+      "fingerprint": "ac85ea270bed54fd77d7f69045e25bda21424fc5264ee66ab84004dda52ea782",
+      "outcome": "VERIFIED_WITHIN_BOUNDS",
+      "detail": "Exit 0. CrossHair reported 17 of 17 expected conditions of check_wm2_authority as confirmed over all paths, each exactly once, with 0 allowed exceptions.",
+      "execution": {
+        "tool": "CrossHair",
+        "version": "crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python -m verification.crosshair.report check_wm2_authority, which runs crosshair check --report_all --per_condition_timeout=60 and requires one result for each expected condition, exit 0 and empty stderr",
+        "command": "uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_authority",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-AUTH-01--authority-symbolic.log",
+            "sha256": "cfac1526ceadbe6c1559a1c7b8b3378205ad7a8b1c8cb1af7c56609775f671f4"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control crosshair-allow-wins-over-deny, applied to a disposable copy of integration/v2/authority.py: the text '    if any_deny:\\n        return DENY\\n    return ALLOW if any_allow else DENY' was replaced by '    return ALLOW if any_allow else DENY'. Claim under test: CrossHair finds the request where an ALLOW beats a DENY. Detector: CrossHair on check_wm2_authority, property prop_deny_wins_and_default_is_deny. The failing run had to print 'prop_deny_wins_and_default_is_deny('. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/crosshair-allow-wins-over-deny.changed.log",
+          "sha256": "7a91757abd4cc6e5359b18973a348967290a4fa9a62527686936420f13d57a09"
+        },
+        "rerun": {
+          "path": "controls/crosshair-allow-wins-over-deny.restored.log",
+          "sha256": "2e58a5130a42f5a4a79aa10b459bbf4f5541b4621ee1e1e743308ef95522c9d0"
+        }
+      }
+    },
+    "WM2-AUTH-01/authority-model": {
+      "revision": "dcf48710e3580d90182cab0c7e28502ff06c82f2",
+      "fingerprint": "24c03bb7a7765b339befe60b060745e8a5fb7f91e0dcf9737268be4dcf368886",
+      "outcome": "VERIFIED_WITHIN_BOUNDS",
+      "detail": "Exit 0. The gate verified wm2_authority against safety_all to depth 10 with Apalache 0.62.4. Each of the 11 wm2_mutant_* cases gave a counterexample on its named invariant, at depths 3, 7, 1, 6, 6, 1, 4, 3, 1, 1 and 1 in the order the log lists them. The same run passed the other 9 models, found counterexamples for their 18 mutants and passed the PO-09 trace comparison. The log names the revision without a note that the working tree changed.",
+      "execution": {
+        "tool": "Quint with Apalache",
+        "version": "Quint 0.35.0 through npx @informalsystems/quint@0.35.0, Apalache 0.62.4",
+        "runtime": "Node.js 22.23.2 and OpenJDK 24.0.2, as printed at the top of the log",
+        "configuration": "python3 -B -m scripts.quint_checks, the repository gate, which verifies every registered model and mutant. For this check it runs quint verify --main=wm2_authority --invariant=safety_all --max-steps=10 and the eleven wm2_mutant_* cases",
+        "command": "python3 -B -m scripts.quint_checks",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-AUTH-01--authority-model.log",
+            "sha256": "1000450914ee8620e4137ccd8274ebbc026213b3dfe92b426d3aa4bf6b72c436"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control quint-wm2_mutant_allow_over_deny, applied to a temporary copy of verification/quint/wm2_authority.qnt: the text '\\n      and not(denied)\\n' was replaced by '\\n      and true\\n'. Claim under test: a DENY wins over an ALLOW in the model. Detector: quint verify with the invariant deny_wins to 6 steps. Quint reported a counterexample on the changed copy, and the committed model passed safety_all to 10 steps.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/quint-wm2_mutant_allow_over_deny.changed.log",
+          "sha256": "2685ab5a998cfab226bc41c36ba0e2c1df10cd97fc6cc1dd1522aeb057e06fdc"
+        },
+        "rerun": {
+          "path": "controls/quint-wm2_mutant_allow_over_deny.restored.log",
+          "sha256": "f07548949e58f006e9e79e3baa3e54086a2c0eebf84b3c9a42768cf03b76251d"
+        }
+      }
+    },
+    "WM2-AUTH-01/model-conformance-tests": {
+      "revision": "dcf48710e3580d90182cab0c7e28502ff06c82f2",
+      "fingerprint": "941e0e5ef6df622329dab7d3a0b82b881b601be72d2632c735319857e89f6031",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 10 tests ran and 10 passed, including the replay of eleven wm2_authority steps through integration/v2/authority.py, where the step with the requester as issuer now runs through lot_release_in_force, and the mutation probe that diverges at step 5 on deny_wins.",
+      "execution": {
+        "tool": "Python unittest",
+        "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m unittest -v tests.test_j34_model_conformance",
+        "command": "uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_j34_model_conformance",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-AUTH-01--model-conformance-tests.log",
+            "sha256": "805ebf6dca017d8832875d579a8431645a42287a444cf594e9919f0bee9bb1f3"
+          }
+        ]
+      }
+    },
+    "WM2-CAL-02/calendar-tests": {
+      "revision": "dcf48710e3580d90182cab0c7e28502ff06c82f2",
+      "fingerprint": "866d68d9484cc15c7a8331f8d856f91e914acca8b29391e424a33b4f53828573",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 20 tests ran and 20 passed: 13 on business days, shifts, periods, closes, splits, rollups and the supported range of days, and 7 on the spur and the frozen v1 design basis.",
+      "execution": {
+        "tool": "Python unittest with Hypothesis",
+        "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m unittest -v tests.test_wm2_02_calendar_workforce.CalendarTests tests.test_wm2_02_calendar_workforce.DesignBasisTests, with Hypothesis defaults",
+        "command": "uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 python3 -m unittest -v tests.test_wm2_02_calendar_workforce.CalendarTests tests.test_wm2_02_calendar_workforce.DesignBasisTests",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-CAL-02--calendar-tests.log",
+            "sha256": "abbabae0a07db7fc75db68dbfbf0e7c8d16c15a0259504d676d9b79b35e9b434"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control naive-local-hourly-rollup, applied to a disposable copy of integration/v2/world_calendar.py: the text '            totals[hour_bucket_micros(start, at)] += amount\\n' was replaced by '            totals[start + int(project_chicago(ts_utc).local[11:13]) * HOUR_MICROS] += amount\\n'. Claim under test: The repeated hour of a 25-hour day stays two buckets. Detector: tests.test_wm2_02_calendar_workforce.CalendarTests.test_an_hourly_rollup_keeps_the_repeated_hour_as_two_buckets. The failing run had to print 'AssertionError: 1110 != 10'. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/naive-local-hourly-rollup.changed.log",
+          "sha256": "7943f29f0a58c525ca2be489f85945080a82d665191cc688a6f5ad603f9e92be"
+        },
+        "rerun": {
+          "path": "controls/naive-local-hourly-rollup.restored.log",
+          "sha256": "7d978bd4c15a0223a1b5a9d53b937c977a3917df4acaa707345274b4296055a4"
+        }
+      }
+    },
+    "WM2-CAL-02/calendar-symbolic": {
+      "revision": "dcf48710e3580d90182cab0c7e28502ff06c82f2",
+      "fingerprint": "b107474c6b18ea2ecf0ee02379e267df974a4d0c4415497c60ac93d3f3f83f1a",
+      "outcome": "VERIFIED_WITHIN_BOUNDS",
+      "detail": "Exit 0. CrossHair reported 9 of 9 expected conditions of check_wm2_calendar as confirmed over all paths, each exactly once, with 0 allowed exceptions.",
+      "execution": {
+        "tool": "CrossHair",
+        "version": "crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python -m verification.crosshair.report check_wm2_calendar, which runs crosshair check --report_all --per_condition_timeout=60 and requires one result for each expected condition, exit 0 and empty stderr",
+        "command": "uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_calendar",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-CAL-02--calendar-symbolic.log",
+            "sha256": "29c59ab2e171362d54cf621efde7fd2aa820102208fe2102fbcf83ff930728d7"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control crosshair-wall-clock-hour-bucket, applied to a disposable copy of integration/v2/world_calendar.py: the text '    return day_start + ((at - day_start) // HOUR_MICROS) * HOUR_MICROS' was replaced by '    return day_start + ((at - day_start) // HOUR_MICROS % 24) * HOUR_MICROS'. Claim under test: CrossHair finds the instant whose bucket does not hold it. Detector: CrossHair on check_wm2_calendar, property prop_hour_bucket_holds_its_instant. The failing run had to print 'prop_hour_bucket_holds_its_instant('. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/crosshair-wall-clock-hour-bucket.changed.log",
+          "sha256": "ffdb886240a898c2f73220d8178ce51aee401a66fb3afc167ddc04ea6a51c619"
+        },
+        "rerun": {
+          "path": "controls/crosshair-wall-clock-hour-bucket.restored.log",
+          "sha256": "32b0a4f8abf26a6732035371caa47e6f982b331575fd90fa5219c935f426939d"
+        }
+      }
+    }
+  }
+}

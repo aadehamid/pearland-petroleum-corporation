@@ -1,0 +1,24 @@
+control: write-back-at-level-two
+claim: Control levels 0 to 2 take no write-back
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_no_write_back_reaches_control_levels_0_to_2
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_write_back_reaches_control_levels_0_to_2 (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_no_write_back_reaches_control_levels_0_to_2) ... FAIL
+
+======================================================================
+FAIL: test_no_write_back_reaches_control_levels_0_to_2 (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_no_write_back_reaches_control_levels_0_to_2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 729, in test_no_write_back_reaches_control_levels_0_to_2
+    self.assertEqual(au.ot_write_decision(level, row["autonomous"], row["human_approved"]), row["expected"], row["rule"])
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+ : no write-back below level 3, even when a human approved
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)
