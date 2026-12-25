@@ -411,12 +411,16 @@
           "configuration": "a delta-satisfiability query on the handoff tolerances, checked against the limits of the ticket without weakening them",
           "scope": "The ticket asks for a dReal4 check of the tier handoff when an image is available. No approved image is on the build machine, and pulling one is a new install that needs the owner's approval.",
           "assumptions": [
-            "Not run. The handoff tolerances are covered by runtime-tests, runtime-symbolic and the tier-jump controls only."
+            "Not run. The handoff tolerances are covered by runtime-tests, runtime-symbolic and the tier-jump controls only.",
+            "The harness named here pins the image and runs another query. The query for the handoff is not written."
           ],
           "control_required": true,
           "inputs": {
             "implementation": [
               "integration/v2/fidelity_tiers.py"
+            ],
+            "harness": [
+              "verification/dreal4/verify_po18_dreal4.py"
             ],
             "requirements": [
               "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md"
