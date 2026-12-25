@@ -1,0 +1,41 @@
+check: WM2-AUTH-01/negative-controls
+revision: efc51335c9bd0d9fc1792951090bac9ef3921140
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence verification/evidence/wm2-02/controls
+exit code: 0
+--- stdout ---
+  ok    allow-wins-over-deny · A DENY wins over an ALLOW
+  ok    default-allow · A request that no grant covers is denied
+  ok    expired-grant-accepted · A grant gives nothing from its valid_until on
+  ok    revoked-grant-accepted · A revoked grant gives nothing after the revocation
+  ok    retroactive-revocation · A revocation recorded later does not undo earlier access
+  ok    backdated-grant-accepted · A backdated grant gives nothing before it was recorded
+  ok    session-cutoff-ignored · A request is never answered later than its session's cutoff
+  ok    proposer-approves-own-action · The approver is another person than the proposer
+  ok    agent-approves · The approver is a human
+  ok    one-authority-replaces-another · A permit never replaces a missing release
+  ok    any-record-releases-a-lot · Only a Release Authorization clears a lot
+  ok    draft-permit-clears-work · Only an issued permit clears work
+  ok    write-back-at-level-two · Control levels 0 to 2 take no write-back
+  ok    recycled-login-resolves-in-the-gap · A login between its two holders names nobody
+  ok    comma-joined-roles-accepted · A visibility list names one role per entry
+  ok    reading-counts-as-reliance · A read receipt is not reliance on the evidence
+  ok    naive-local-hourly-rollup · The repeated hour of a 25-hour day stays two buckets
+  ok    night-shift-always-twelve-hours · The night shift is 13 or 11 hours when the clock changes
+  ok    business-day-fixed-utc-offset · A business day starts at Chicago midnight in winter too
+  ok    spur-outside-the-tank-ledger · Both ULSD lines draw on the one TK-301 ledger
+  ok    spur-undersized-pump · The spur pumps can move the contracted volume
+  ok    owner-pending-governance-overwritable · Real-repository governance stays OWNER_PENDING
+  ok    authority-records-interchangeable · An Access Grant is not a valid Release Authorization
+  ok    contractor-deny-removed · A contractor's unauthorized attempt on finance data is denied
+  ok    slice-drifts-from-its-generator · The committed slice is what the generator writes
+  ok    vacant-seat-filled-by-an-outsider · A manager outside the lab never issues a release
+  ok    crosshair-allow-wins-over-deny · CrossHair finds the request where an ALLOW beats a DENY
+  ok    crosshair-expired-grant-accepted · CrossHair finds the cutoff equal to valid_until
+  ok    crosshair-retroactive-revocation · CrossHair finds the cutoff between the effective time and the recording
+  ok    crosshair-proposer-approves-own-action · CrossHair finds the approver who is the proposer
+  ok    crosshair-write-back-at-level-two · CrossHair finds the write-back at level 2
+  ok    crosshair-wall-clock-hour-bucket · CrossHair finds the instant whose bucket does not hold it
+32 of 32 negative controls failed before the change was undone and passed after it.
+
+--- stderr ---
+

@@ -1,0 +1,27 @@
+control: slice-drifts-from-its-generator
+claim: The committed slice is what the generator writes
+file: generators/workforce_v2.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_committed_slice_is_what_the_generator_writes (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes) ... FAIL
+
+======================================================================
+FAIL: test_the_committed_slice_is_what_the_generator_writes (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 761, in test_the_committed_slice_is_what_the_generator_writes
+    self.assertEqual(built["generator"], json.loads(committed)["generator"])
+AssertionError: {'module': 'generators/workforce_v2.py', 'seed': 'ppc-workforce-v2/2'} != {'module': 'generators/workforce_v2.py', 'seed': 'ppc-workforce-v2/1'}
+- {'module': 'generators/workforce_v2.py', 'seed': 'ppc-workforce-v2/2'}
+?                                                                    ^
+
++ {'module': 'generators/workforce_v2.py', 'seed': 'ppc-workforce-v2/1'}
+?                                                                    ^
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)

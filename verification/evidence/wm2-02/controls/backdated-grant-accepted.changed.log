@@ -1,0 +1,24 @@
+control: backdated-grant-accepted
+claim: A backdated grant gives nothing before it was recorded
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_backdated_grant_gives_nothing_before_it_was_recorded
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_backdated_grant_gives_nothing_before_it_was_recorded (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_backdated_grant_gives_nothing_before_it_was_recorded) ... FAIL
+
+======================================================================
+FAIL: test_a_backdated_grant_gives_nothing_before_it_was_recorded (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_backdated_grant_gives_nothing_before_it_was_recorded)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 470, in test_a_backdated_grant_gives_nothing_before_it_was_recorded
+    self.assertEqual(decide(backdated, at_utc="2026-01-05T00:00:00.000000Z"), "DENY")
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

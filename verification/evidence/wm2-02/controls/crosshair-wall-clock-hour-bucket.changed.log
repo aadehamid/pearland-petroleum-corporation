@@ -1,0 +1,16 @@
+control: crosshair-wall-clock-hour-bucket
+claim: CrossHair finds the instant whose bucket does not hold it
+file: integration/v2/world_calendar.py
+stage: changed
+detector: CrossHair check_wm2_calendar prop_hour_bucket_holds_its_instant
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_calendar.py:72: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:80: error: false when calling prop_hour_bucket_holds_its_instant(0, 86400000000) (which returns 0)
+<copy>/verification/crosshair/check_wm2_calendar.py:81: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:89: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:100: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:109: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:119: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:128: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:136: info: Confirmed over all paths.

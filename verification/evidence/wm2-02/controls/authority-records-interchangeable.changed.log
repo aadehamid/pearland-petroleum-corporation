@@ -1,0 +1,21 @@
+control: authority-records-interchangeable
+claim: An Access Grant is not a valid Release Authorization
+file: schemas/v2/release_authorization.schema.json
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_the_three_record_schemas_are_closed_and_do_not_overlap
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_three_record_schemas_are_closed_and_do_not_overlap (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_the_three_record_schemas_are_closed_and_do_not_overlap) ... FAIL
+
+======================================================================
+FAIL: test_the_three_record_schemas_are_closed_and_do_not_overlap (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_the_three_record_schemas_are_closed_and_do_not_overlap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 541, in test_the_three_record_schemas_are_closed_and_do_not_overlap
+    self.assertNotEqual(wf.record_problems(name, renamed), [])
+AssertionError: [] == []
+
+----------------------------------------------------------------------
+Ran 1 test in 0.123s
+
+FAILED (failures=1)
