@@ -1,0 +1,431 @@
+{
+  "description": "Hand-built truth tables for the authority rules of PPC World Model v2 (ADR-0093, property WM2-AUTH-01). Each row is written out by hand from the owner's recorded answers on issue 218. Times are small whole numbers that stand for microseconds.",
+  "provenance_class": "OBSERVED",
+  "combine_effects": [
+    {
+      "any_allow": false,
+      "any_deny": false,
+      "expected": "DENY",
+      "rule": "default deny"
+    },
+    {
+      "any_allow": true,
+      "any_deny": false,
+      "expected": "ALLOW",
+      "rule": "an ALLOW with no DENY"
+    },
+    {
+      "any_allow": false,
+      "any_deny": true,
+      "expected": "DENY",
+      "rule": "a DENY alone"
+    },
+    {
+      "any_allow": true,
+      "any_deny": true,
+      "expected": "DENY",
+      "rule": "DENY wins over ALLOW"
+    }
+  ],
+  "grant_in_force": [
+    {
+      "recorded_at": 10,
+      "valid_from": 20,
+      "valid_until": 30,
+      "revoked_from": null,
+      "cutoff": 19,
+      "expected": false,
+      "rule": "before valid_from"
+    },
+    {
+      "recorded_at": 10,
+      "valid_from": 20,
+      "valid_until": 30,
+      "revoked_from": null,
+      "cutoff": 20,
+      "expected": true,
+      "rule": "valid_from is inside"
+    },
+    {
+      "recorded_at": 10,
+      "valid_from": 20,
+      "valid_until": 30,
+      "revoked_from": null,
+      "cutoff": 29,
+      "expected": true,
+      "rule": "last instant inside"
+    },
+    {
+      "recorded_at": 10,
+      "valid_from": 20,
+      "valid_until": 30,
+      "revoked_from": null,
+      "cutoff": 30,
+      "expected": false,
+      "rule": "valid_until is outside"
+    },
+    {
+      "recorded_at": 10,
+      "valid_from": 20,
+      "valid_until": null,
+      "revoked_from": null,
+      "cutoff": 1000,
+      "expected": true,
+      "rule": "no end"
+    },
+    {
+      "recorded_at": 25,
+      "valid_from": 20,
+      "valid_until": 30,
+      "revoked_from": null,
+      "cutoff": 24,
+      "expected": false,
+      "rule": "backdated: not yet recorded"
+    },
+    {
+      "recorded_at": 25,
+      "valid_from": 20,
+      "valid_until": 30,
+      "revoked_from": null,
+      "cutoff": 25,
+      "expected": true,
+      "rule": "backdated: counts from its recording"
+    },
+    {
+      "recorded_at": 10,
+      "valid_from": 20,
+      "valid_until": 30,
+      "revoked_from": 26,
+      "cutoff": 25,
+      "expected": true,
+      "rule": "revoked later: still counts before"
+    },
+    {
+      "recorded_at": 10,
+      "valid_from": 20,
+      "valid_until": 30,
+      "revoked_from": 26,
+      "cutoff": 26,
+      "expected": false,
+      "rule": "revoked from this instant"
+    },
+    {
+      "recorded_at": 10,
+      "valid_from": 20,
+      "valid_until": null,
+      "revoked_from": 26,
+      "cutoff": 500,
+      "expected": false,
+      "rule": "revoked for good"
+    }
+  ],
+  "revocation_start": [
+    {
+      "recorded_at": 50,
+      "effective_at": 60,
+      "expected": 60,
+      "rule": "effective later than recorded"
+    },
+    {
+      "recorded_at": 50,
+      "effective_at": 50,
+      "expected": 50,
+      "rule": "effective when recorded"
+    },
+    {
+      "recorded_at": 50,
+      "effective_at": 40,
+      "expected": 50,
+      "rule": "an earlier effective time is not retroactive"
+    }
+  ],
+  "authority_decision": [
+    {
+      "action_class": "READ",
+      "allowed_when": [
+        [
+          true,
+          false,
+          false
+        ],
+        [
+          true,
+          true,
+          false
+        ],
+        [
+          true,
+          false,
+          true
+        ],
+        [
+          true,
+          true,
+          true
+        ]
+      ]
+    },
+    {
+      "action_class": "REQUEST_ACTION",
+      "allowed_when": [
+        [
+          true,
+          false,
+          false
+        ],
+        [
+          true,
+          true,
+          false
+        ],
+        [
+          true,
+          false,
+          true
+        ],
+        [
+          true,
+          true,
+          true
+        ]
+      ]
+    },
+    {
+      "action_class": "LOT_DISPATCH",
+      "allowed_when": [
+        [
+          true,
+          true,
+          false
+        ],
+        [
+          true,
+          true,
+          true
+        ]
+      ]
+    },
+    {
+      "action_class": "WORK_EXECUTION",
+      "allowed_when": [
+        [
+          true,
+          false,
+          true
+        ],
+        [
+          true,
+          true,
+          true
+        ]
+      ]
+    },
+    {
+      "action_class": "HOT_WORK_ON_RELEASED_LOT_SYSTEM",
+      "allowed_when": [
+        [
+          true,
+          true,
+          true
+        ]
+      ]
+    },
+    {
+      "action_class": "NOT_A_CLASS",
+      "allowed_when": []
+    }
+  ],
+  "authority_decision_columns": [
+    "access_grant",
+    "release_authorization",
+    "operational_permit"
+  ],
+  "maker_checker": [
+    {
+      "proposer": "PER-101",
+      "approver": "PER-102",
+      "approver_is_human": true,
+      "allowed": true,
+      "rule": "two people, human approver"
+    },
+    {
+      "proposer": "PER-101",
+      "approver": "PER-101",
+      "approver_is_human": true,
+      "allowed": false,
+      "rule": "self-approval"
+    },
+    {
+      "proposer": "PER-101",
+      "approver": "PER-102",
+      "approver_is_human": false,
+      "allowed": false,
+      "rule": "the approver is an agent"
+    },
+    {
+      "proposer": "UNRESOLVED",
+      "approver": "PER-102",
+      "approver_is_human": true,
+      "allowed": false,
+      "rule": "proposer not resolved"
+    },
+    {
+      "proposer": "PER-101",
+      "approver": "UNRESOLVED",
+      "approver_is_human": true,
+      "allowed": false,
+      "rule": "approver not resolved"
+    },
+    {
+      "proposer": "UNRESOLVED",
+      "approver": "UNRESOLVED",
+      "approver_is_human": true,
+      "allowed": false,
+      "rule": "nobody resolved"
+    }
+  ],
+  "ot_write": [
+    {
+      "levels": [
+        0,
+        1,
+        2
+      ],
+      "autonomous": false,
+      "human_approved": true,
+      "expected": "DENY",
+      "rule": "no write-back below level 3, even when a human approved"
+    },
+    {
+      "levels": [
+        0,
+        1,
+        2
+      ],
+      "autonomous": true,
+      "human_approved": false,
+      "expected": "DENY",
+      "rule": "no autonomous write"
+    },
+    {
+      "levels": [
+        0,
+        1,
+        2
+      ],
+      "autonomous": true,
+      "human_approved": true,
+      "expected": "DENY",
+      "rule": "no autonomous write"
+    },
+    {
+      "levels": [
+        0,
+        1,
+        2
+      ],
+      "autonomous": false,
+      "human_approved": false,
+      "expected": "DENY",
+      "rule": "nothing approved"
+    },
+    {
+      "levels": [
+        3,
+        4
+      ],
+      "autonomous": false,
+      "human_approved": true,
+      "expected": "ALLOW",
+      "rule": "a staged proposal that a human approved"
+    },
+    {
+      "levels": [
+        3,
+        4
+      ],
+      "autonomous": false,
+      "human_approved": false,
+      "expected": "DENY",
+      "rule": "not approved"
+    },
+    {
+      "levels": [
+        3,
+        4
+      ],
+      "autonomous": true,
+      "human_approved": true,
+      "expected": "DENY",
+      "rule": "no autonomous write"
+    },
+    {
+      "levels": [
+        3,
+        4
+      ],
+      "autonomous": true,
+      "human_approved": false,
+      "expected": "DENY",
+      "rule": "no autonomous write"
+    }
+  ],
+  "approval_state": [
+    {
+      "requested_at": 100,
+      "now": 100,
+      "escalate_after": 10,
+      "expire_after": 30,
+      "decided": false,
+      "expected": "PENDING"
+    },
+    {
+      "requested_at": 100,
+      "now": 109,
+      "escalate_after": 10,
+      "expire_after": 30,
+      "decided": false,
+      "expected": "PENDING"
+    },
+    {
+      "requested_at": 100,
+      "now": 110,
+      "escalate_after": 10,
+      "expire_after": 30,
+      "decided": false,
+      "expected": "ESCALATED"
+    },
+    {
+      "requested_at": 100,
+      "now": 129,
+      "escalate_after": 10,
+      "expire_after": 30,
+      "decided": false,
+      "expected": "ESCALATED"
+    },
+    {
+      "requested_at": 100,
+      "now": 130,
+      "escalate_after": 10,
+      "expire_after": 30,
+      "decided": false,
+      "expected": "EXPIRED"
+    },
+    {
+      "requested_at": 100,
+      "now": 9000,
+      "escalate_after": 10,
+      "expire_after": 30,
+      "decided": false,
+      "expected": "EXPIRED"
+    },
+    {
+      "requested_at": 100,
+      "now": 9000,
+      "escalate_after": 10,
+      "expire_after": 30,
+      "decided": true,
+      "expected": "DECIDED"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+control: expired-grant-accepted
+claim: A grant gives nothing from its valid_until on
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_the_validity_interval_is_half_open
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_validity_interval_is_half_open (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_the_validity_interval_is_half_open) ... FAIL
+
+======================================================================
+FAIL: test_the_validity_interval_is_half_open (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_the_validity_interval_is_half_open)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 539, in test_the_validity_interval_is_half_open
+    self.assertEqual(decide(only, at_utc="2026-02-01T00:00:00.000000Z"), "DENY")
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

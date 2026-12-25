@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/operational_permit.schema.json",
+  "title": "PPC Operational Permit 2.0.0",
+  "description": "A Maintenance and turnaround clearance for one kind of plant work on one piece of equipment in one area, under one work order or under none (ADR-0093). It gives no data access and clears no lot. Only a permit with status ISSUED counts, inside its half-open validity interval. The issuer and the person who asked for the permit are two people; integration/v2/authority.py checks that.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record_kind",
+    "operational_permit_id",
+    "permit_type",
+    "equipment_tag",
+    "area",
+    "work_order_id",
+    "status",
+    "requested_by_person_id",
+    "issuer_person_id",
+    "issuer_role",
+    "valid_from_utc",
+    "valid_until_utc",
+    "recorded_at_utc",
+    "revocation",
+    "provenance_class"
+  ],
+  "properties": {
+    "record_kind": {
+      "const": "OPERATIONAL_PERMIT"
+    },
+    "operational_permit_id": {
+      "type": "string",
+      "pattern": "^OP-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+    },
+    "permit_type": {
+      "type": "string",
+      "enum": [
+        "LOTO",
+        "MOC",
+        "SIMOPS",
+        "HOT_WORK",
+        "CONFINED_SPACE",
+        "RADIOGRAPHY",
+        "HEAVY_LIFT"
+      ]
+    },
+    "equipment_tag": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+    },
+    "area": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+    },
+    "work_order_id": {
+      "description": "The work order the permit covers, or null for work that has none. A permit covers only the work order it names.",
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "ISSUED",
+        "SUSPENDED",
+        "CLOSED"
+      ]
+    },
+    "requested_by_person_id": {
+      "type": "string",
+      "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+    },
+    "issuer_person_id": {
+      "type": "string",
+      "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+    },
+    "issuer_role": {
+      "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
+    },
+    "valid_from_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "valid_until_utc": {
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recorded_at_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "revocation": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recorded_at_utc",
+            "effective_at_utc"
+          ],
+          "properties": {
+            "recorded_at_utc": {
+              "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+            },
+            "effective_at_utc": {
+              "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+            }
+          }
+        }
+      ]
+    },
+    "provenance_class": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+    }
+  }
+}

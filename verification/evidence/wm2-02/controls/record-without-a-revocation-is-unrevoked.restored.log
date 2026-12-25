@@ -1,0 +1,13 @@
+control: record-without-a-revocation-is-unrevoked
+claim: A revocable record that leaves out its revocation field is not in force
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

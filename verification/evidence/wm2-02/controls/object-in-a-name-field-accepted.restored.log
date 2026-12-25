@@ -1,0 +1,13 @@
+control: object-in-a-name-field-accepted
+claim: A name field holds a text that names a person or role of the slice
+file: integration/v2/workforce_projections.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_with_the_wrong_shape_in_a_name_field_is_reported
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_view_with_the_wrong_shape_in_a_name_field_is_reported (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_with_the_wrong_shape_in_a_name_field_is_reported) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.021s
+
+OK

@@ -1,0 +1,28 @@
+control: comma-joined-roles-accepted
+claim: A visibility list names one role per entry
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_visibility_is_one_row_per_role_and_never_comma_joined
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_visibility_is_one_row_per_role_and_never_comma_joined (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_visibility_is_one_row_per_role_and_never_comma_joined) ... FAIL
+
+======================================================================
+FAIL: test_visibility_is_one_row_per_role_and_never_comma_joined (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_visibility_is_one_row_per_role_and_never_comma_joined)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1529, in test_visibility_is_one_row_per_role_and_never_comma_joined
+    self.assertEqual(au.role_scope_problems([joined], [*catalog, joined]), ["visible_roles: an entry joins several roles"],
+AssertionError: Lists differ: [] != ['visible_roles: an entry joins several roles']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'visible_roles: an entry joins several roles'
+
+- []
++ ['visible_roles: an entry joins several roles'] : a comma-joined entry passes when the catalog lists it
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

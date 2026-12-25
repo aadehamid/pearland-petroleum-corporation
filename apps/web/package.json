@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --dir src",
     "test:e2e": "playwright test",
-    "preview": "vite preview --host 127.0.0.1 --port 4173"
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "prototype": "vite --config vite.prototype.config.ts",
+    "prototype:build": "tsc --noEmit && vite build --config vite.prototype.config.ts"
   },
   "dependencies": {
     "@relate/relate-wasm": "^1.4.0",

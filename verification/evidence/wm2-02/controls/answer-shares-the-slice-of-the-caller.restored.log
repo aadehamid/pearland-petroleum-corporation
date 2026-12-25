@@ -1,0 +1,13 @@
+control: answer-shares-the-slice-of-the-caller
+claim: A caller who edits an answer changes no later answer
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_caller_who_edits_an_answer_changes_no_later_answer
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_caller_who_edits_an_answer_changes_no_later_answer (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_caller_who_edits_an_answer_changes_no_later_answer) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.068s
+
+OK
