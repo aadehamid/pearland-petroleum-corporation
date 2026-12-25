@@ -219,11 +219,18 @@ def _matches(pattern: Any, value: Any) -> bool:
     A request names one thing. A request that names nothing matches no grant, the wildcard
     included, and neither does a request for ``*``, which would match the wildcard grants and
     miss every DENY that names one thing. Letter case does not make another name, so a
-    request for ``FINANCE`` cannot miss a DENY for ``finance``.
+    request for ``FINANCE`` cannot miss a DENY for ``finance``. Outer spaces in the pattern do
+    not make another pattern either, so a DENY stored as ``" * "`` still covers everything.
+    :func:`grant_matches` lets only a cleanly written grant allow.
     """
     if not _named(value) or value == ANY or not isinstance(pattern, str):
         return False
-    return pattern == ANY or _name_key(pattern) == _name_key(value)
+    return _name_key(pattern) in (ANY, _name_key(value))
+
+
+def _cleanly_written(grant: Mapping[str, Any]) -> bool:
+    """True when the principal, action, resource and channel of a grant are names with no outer spaces."""
+    return all(_named(value) for value in (grant["principal"]["id"], grant["action"], grant["resource"], grant["channel"]))
 
 
 def person_key(value: Any) -> Optional[str]:
@@ -247,8 +254,15 @@ def grant_matches(
     resource: str,
     channel: str,
 ) -> bool:
-    """True when the grant names this principal and this action, resource and channel."""
+    """True when the grant names this principal and this action, resource and channel.
+
+    A grant that denies is read loosely and a grant that allows is read strictly. Outer spaces
+    and letter case in a stored DENY never make it miss the request it was written for. An
+    ALLOW counts only when it is written cleanly, so a stored ``" * "`` opens nothing.
+    """
     principal = grant["principal"]
+    if grant.get("effect") == ALLOW and not _cleanly_written(grant):
+        return False
     if principal["kind"] == "PERSON":
         # Compared as the contract compares actors, so a DENY for PER-101 also binds "per-101 ".
         wanted = person_key(principal["id"])
@@ -258,7 +272,8 @@ def grant_matches(
         # Letter case does not make another role, so a DENY for a role binds every spelling of it.
         named = (
             principal["kind"] == "ROLE"
-            and _named(principal["id"])
+            and isinstance(principal["id"], str)
+            and bool(principal["id"].strip())
             and _name_list(role_names)
             and _name_key(principal["id"]) in {_name_key(name) for name in role_names if _named(name)}
         )
@@ -563,6 +578,9 @@ def resolve_identity(
 # Decision history (R22) and per-role visibility
 # ---------------------------------------------------------------------------------------
 
+R22_OUTCOMES: tuple[str, ...] = ("APPROVED", "DENIED")
+
+
 def _recorded_at(record: Mapping[str, Any]) -> int:
     return utc_z_to_micros(record["recorded_at_utc"])
 
@@ -587,7 +605,8 @@ def _first_reads(records: Iterable[Mapping[str, Any]]) -> dict[tuple[Optional[st
     """Return the first time each person read each revision. A later re-read does not hide it."""
     first_read: dict[tuple[Optional[str], str], int] = {}
     for record in records:
-        if record["record_type"] == "read_receipt":
+        # A receipt that names no revision is a read of nothing. A list in that field is not hashed.
+        if record["record_type"] == "read_receipt" and _named(record["evidence_revision_id"]):
             key = (_who(record), record["evidence_revision_id"])
             first_read[key] = min(_recorded_at(record), first_read.get(key, _recorded_at(record)))
     return first_read
@@ -620,20 +639,31 @@ def relied_evidence(records: Iterable[Mapping[str, Any]]) -> frozenset[str]:
     eligible person relied on, and what anyone recorded afterward, is not what the decision
     relied on. While the decision is still open, reliance counts as it is recorded.
 
+    Once the decision is on record, nothing recorded after it changes the answer. That holds
+    for the ``eligible_principals`` records too: a person who is named eligible only after the
+    decision was not eligible when it was made.
+
     The records of one decision are expected. Records of two decisions give the empty set,
-    because the question has no single answer, and so do records that name no decision.
+    because the question has no single answer, and so do records that name no decision. The
+    same holds when two people recorded the earliest decision at the same instant, and when
+    the earliest decision is neither ``APPROVED`` nor ``DENIED``.
     """
     rows = list(records)
     if not _one_named_decision(rows):
         return frozenset()
-    eligible = _eligible_people(rows)
-    first_read = _first_reads(rows)
     decisions = sorted(
         (record for record in rows if record["record_type"] == "authorization_decision"), key=_recorded_at
     )
     decided_at = _recorded_at(decisions[0]) if decisions else None
-    # Two decisions on record are a problem that r22_problems reports. The earliest counts here.
-    deciders = {_who(record) for record in decisions if _recorded_at(record) == decided_at}
+    # A later decision record is a problem that r22_problems reports. The earliest counts here.
+    earliest = [record for record in decisions if _recorded_at(record) == decided_at]
+    deciders = {_who(record) for record in earliest}
+    if len(deciders) > 1:
+        return frozenset()
+    if any(record["outcome"] not in R22_OUTCOMES for record in earliest):
+        return frozenset()
+    eligible = _eligible_people(record for record in rows if decided_at is None or _recorded_at(record) <= decided_at)
+    first_read = _first_reads(rows)
     return frozenset(
         record["evidence_revision_id"]
         for record in rows
@@ -705,7 +735,7 @@ def r22_problems(records: Sequence[Mapping[str, Any]]) -> list[str]:
         found.append("executed_action: no authorization_decision")
     for decision in decisions_made:
         decided_at = at(decision)
-        if decision["outcome"] not in ("APPROVED", "DENIED"):
+        if decision["outcome"] not in R22_OUTCOMES:
             found.append(f"{decision['record_id']}: the outcome is neither APPROVED nor DENIED")
         if not principals:
             found.append(f"{decision['record_id']}: no eligible_principals record")

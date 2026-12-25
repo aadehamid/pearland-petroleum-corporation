@@ -293,6 +293,13 @@ class CalendarTests(unittest.TestCase):
         for hour in (1, 2, 3, 5, 12, 23, -1, 24):
             with self.assertRaises(ValueError):
                 cal.chicago_wall_hour_to_micros(date(2026, 3, 8), hour)
+        # False equals 0 and True equals 1 in Python. Neither is an hour.
+        for not_an_hour in (False, True, 6.0, "6", None):
+            try:
+                cal.chicago_wall_hour_to_micros(date(2026, 3, 8), not_an_hour)
+            except (ValueError, TypeError):
+                continue
+            self.fail(f"{not_an_hour!r} is taken for an hour")
         with self.assertRaises(ValueError):
             cal.shift_bounds(date(2026, 3, 8), "SWING")
         with self.assertRaises(ValueError):
@@ -635,6 +642,39 @@ class AccessGrantTests(unittest.TestCase):
             self.assertEqual(decide([everything], **{field: "*"}), "DENY", field)
         for not_a_pattern in (None, 7, ["lims"]):
             self.assertEqual(decide([grant(resource=not_a_pattern)]), "DENY", repr(not_a_pattern))
+
+    def test_a_deny_is_read_loosely_and_an_allow_strictly(self):
+        everything = grant(grant_id="AG-T8", action="*", resource="*", channel="*")
+        self.assertEqual(decide([everything]), "ALLOW")
+        # A DENY stored with outer spaces around its wildcard still covers everything.
+        for field in ("action", "resource", "channel"):
+            padded_deny = grant(grant_id="AG-T9", effect="DENY", **{"action": "*", "resource": "*", "channel": "*", field: " * "})
+            self.assertEqual(decide([everything, padded_deny]), "DENY", f"a DENY whose {field} is ' * ' binds nothing")
+        # A role DENY stored with outer spaces still binds the role.
+        mine = grant(grant_id="AG-T8")
+        for stored in (" Contractor Reviewer ", "Contractor Reviewer\n", " contractor reviewer"):
+            role_deny = grant(grant_id="AG-T9", effect="DENY", principal={"kind": "ROLE", "id": stored})
+            self.assertEqual(decide([mine, role_deny], roles=("Contractor Reviewer",)), "DENY",
+                             f"a DENY for the role {stored!r} binds nobody")
+            self.assertEqual(decide([mine, role_deny], roles=("Lead Operator",)), "ALLOW")
+        for nameless in ("", "   ", None, 7):
+            role_deny = grant(grant_id="AG-T9", effect="DENY", principal={"kind": "ROLE", "id": nameless})
+            self.assertEqual(decide([mine, role_deny], roles=("Contractor Reviewer",)), "ALLOW", repr(nameless))
+        # An ALLOW that is not written cleanly opens nothing.
+        for field, stored in (("action", " * "), ("resource", " * "), ("channel", "* "), ("action", " READ"),
+                              ("resource", "lims "), ("channel", " workspace")):
+            padded_allow = grant(**{"action": "*", "resource": "*", "channel": "*", field: stored})
+            self.assertEqual(decide([padded_allow]), "DENY", f"an ALLOW whose {field} is {stored!r} opens access")
+        for stored in (" PER-101", "PER-101 ", "per-101\n"):
+            self.assertEqual(decide([grant(principal={"kind": "PERSON", "id": stored})]), "DENY",
+                             f"an ALLOW for the person {stored!r} opens access")
+            self.assertEqual(decide([mine, grant(grant_id="AG-T9", effect="DENY", principal={"kind": "PERSON", "id": stored})]), "DENY",
+                             f"a DENY for the person {stored!r} binds nobody")
+        for stored in (" Lab Coordinator", "Lab Coordinator "):
+            role_allow = grant(principal={"kind": "ROLE", "id": stored})
+            self.assertEqual(decide([role_allow], roles=("Lab Coordinator",)), "DENY",
+                             f"an ALLOW for the role {stored!r} opens access")
+        self.assertEqual(decide([grant(principal={"kind": "ROLE", "id": "Lab Coordinator"})], roles=("lab coordinator",)), "ALLOW")
 
     def test_a_role_deny_binds_every_spelling_of_the_role(self):
         mine = grant(grant_id="AG-T8")
@@ -1027,7 +1067,9 @@ class ApprovalRuleTests(unittest.TestCase):
         delegation = next(row for row in SLICE["delegations"] if row["delegation_id"] == "DEL-01")
         inside = clocks.utc_z_to_micros(delegation["valid_from_utc"]) + 1
         for blank in ("", None, "   "):
-            nameless = [{**delegation, "delegator_assignment_id": blank, "policy_ids": [blank]}]
+            # The stored delegation names no assignment either and keeps its policy, so without the
+            # guard the blank request would match it and act under it.
+            nameless = [{**delegation, "delegator_assignment_id": blank}]
             request = {"delegate_person_id": delegation["delegate_person_id"], "at": inside, "delegator_holds_assignment": True}
             self.assertEqual(
                 au.acting_for_problems(nameless, acting_for_assignment_id=blank, policy_id=delegation["policy_ids"][0], **request),
@@ -1227,6 +1269,70 @@ class IdentityAndHistoryTests(unittest.TestCase):
         self.assertEqual(au.relied_evidence(other_decision), frozenset({"EV-DEC2.r1"}))
         self.assertEqual(au.relied_evidence(history + other_decision), frozenset(), "the reliance of another decision counts")
         self.assertEqual(au.relied_evidence(still_open + other_decision), frozenset())
+
+    def test_nothing_recorded_after_the_decision_changes_what_it_relied_on(self):
+        history = sound_history()
+        # PER-109 is no eligible principal, reads and relies before the decision, and is named eligible after it.
+        outsider = [
+            r22("read_receipt", "R22-85", "2026-06-15T13:12:00.000000Z", person_id="PER-109", evidence_revision_id="EV-OUT.r1"),
+            r22("relied_on_evidence", "R22-86", "2026-06-15T13:15:00.000000Z", person_id="PER-109", evidence_revision_id="EV-OUT.r1"),
+        ]
+        named_later = r22("eligible_principals", "R22-9", "2026-06-15T13:30:00.000000Z", principal_person_ids=["PER-109"])
+        self.assertEqual(wf.record_problems("r22_decision_record", named_later), [])
+        # The outsider decides. Naming that person eligible afterward does not make the decision theirs to take.
+        by_outsider = [({**row, "person_id": "PER-109"} if row["record_type"] in ("authorization_decision", "executed_action") else row)
+                       for row in history]
+        self.assertIn("R22-5: decided before the eligible principals were recorded", au.r22_problems(by_outsider + outsider + [named_later]))
+        self.assertEqual(au.relied_evidence(by_outsider + outsider + [named_later]), frozenset(),
+                         "a person named eligible after the decision relied on evidence for it")
+        self.assertEqual(au.relied_evidence(history + outsider + [named_later]), frozenset({"EV-7.r3"}))
+        # Named at the instant of the decision counts, as r22_problems has it.
+        at_the_decision = {**named_later, "recorded_at_utc": "2026-06-15T13:21:00.000000Z"}
+        self.assertEqual(au.relied_evidence(by_outsider + outsider + [at_the_decision]), frozenset({"EV-OUT.r1"}))
+        # While the decision is open, the people named so far are the eligible people.
+        still_open = [row for row in history if row["record_type"] not in ("authorization_decision", "executed_action")]
+        self.assertEqual(au.relied_evidence(still_open + outsider + [named_later]), frozenset({"EV-7.r3", "EV-OUT.r1"}))
+
+    def test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing(self):
+        history = sound_history()
+        decision = next(row for row in history if row["record_type"] == "authorization_decision")
+        by_another = [
+            r22("read_receipt", "R22-80", "2026-06-15T13:12:00.000000Z", person_id="PER-101", evidence_revision_id="EV-OTHER.r1"),
+            r22("relied_on_evidence", "R22-81", "2026-06-15T13:15:00.000000Z", person_id="PER-101", evidence_revision_id="EV-OTHER.r1"),
+        ]
+        tie = {**decision, "record_id": "R22-55", "person_id": "PER-101"}
+        self.assertEqual(wf.record_problems("r22_decision_record", tie), [])
+        self.assertIn("authorization_decision: more than one for this decision", au.r22_problems(history + by_another + [tie]))
+        self.assertEqual(au.relied_evidence(history + by_another + [tie]), frozenset(),
+                         "two people decided at one instant and the reliance of both counts")
+        # The same person recording the decision twice at one instant is still one decider.
+        twice = {**decision, "record_id": "R22-56"}
+        self.assertEqual(au.relied_evidence(history + by_another + [twice]), frozenset({"EV-7.r3"}))
+        # A second decision recorded later does not change what the first relied on.
+        later = {**tie, "recorded_at_utc": "2026-06-15T13:40:00.000000Z"}
+        self.assertEqual(au.relied_evidence(history + by_another + [later]), frozenset({"EV-7.r3"}))
+        for outcome in ("PENDING", "approved", "", None):
+            undecided = [({**row, "outcome": outcome} if row is decision else row) for row in history]
+            self.assertEqual(au.relied_evidence(undecided), frozenset(), f"a decision with the outcome {outcome!r} relied on evidence")
+            self.assertIn("R22-5: the outcome is neither APPROVED nor DENIED", au.r22_problems(undecided))
+
+    def test_a_record_that_names_no_revision_reads_and_relies_on_nothing(self):
+        for nameless in (["EV-7.r3"], {"id": "EV-7.r3"}, None, "", " EV-7.r3 "):
+            receipt = r22("read_receipt", "R22-70", "2026-06-15T13:05:00.000000Z", person_id="PER-102", evidence_revision_id=nameless)
+            reliance = r22("relied_on_evidence", "R22-71", "2026-06-15T13:19:00.000000Z", person_id="PER-102", evidence_revision_id=nameless)
+            history = sound_history() + [receipt]
+            try:
+                relied, problems = au.relied_evidence(history), au.r22_problems(history)
+            except TypeError as error:
+                self.fail(f"a read receipt for {nameless!r} stops the check: {error}")
+            self.assertEqual(relied, frozenset({"EV-7.r3"}))
+            self.assertEqual(problems, [])
+            try:
+                relied, problems = au.relied_evidence(history + [reliance]), au.r22_problems(history + [reliance])
+            except TypeError as error:
+                self.fail(f"reliance on {nameless!r} stops the check: {error}")
+            self.assertEqual(relied, frozenset({"EV-7.r3"}), f"the evidence {nameless!r} was relied on")
+            self.assertEqual(problems, ["R22-71: relies on evidence the person had not read"])
 
     def test_a_history_names_its_decision_and_its_evidence(self):
         self.assertEqual(au.relied_evidence(sound_history()), frozenset({"EV-7.r3"}))

@@ -103,7 +103,8 @@ def chicago_wall_hour_to_micros(day: date, hour: int) -> int:
     changes at 02:00, so each of these wall times exists exactly once on every day.
     """
     _require_day(day)
-    if hour not in (0, DAY_SHIFT_START_HOUR, NIGHT_SHIFT_START_HOUR):
+    # False equals 0 in Python. A boolean is no hour.
+    if type(hour) is not int or hour not in (0, DAY_SHIFT_START_HOUR, NIGHT_SHIFT_START_HOUR):
         raise ValueError("Only the hours 0, 6 and 18 start a business day or a shift")
     wall = f"{day.isoformat()}T{hour:02d}:00:00.000000"
     found: list[str] = []

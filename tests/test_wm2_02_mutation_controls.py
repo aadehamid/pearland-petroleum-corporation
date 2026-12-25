@@ -57,6 +57,11 @@ REQUIRED = {
     "role-in-another-letter-case-misses-the-deny", "nameless-role-entry-passed-over", "cutoff-that-is-no-number-is-replaced",
     "revocation-clock-that-is-no-number-is-replaced", "release-issued-in-no-role-clears-a-lot", "permit-issued-in-no-role-covers-work",
     "nameless-decision-relied-on-evidence", "nameless-evidence-was-relied-on",
+    # One control for each guard the fourth independent review of issue 265 asked for.
+    "eligible-named-after-the-decision-counts", "two-deciders-at-one-instant-share-their-reliance",
+    "decision-without-an-outcome-relied-on-evidence", "read-receipt-for-no-revision-stops-the-check",
+    "padded-wildcard-deny-binds-nothing", "padded-role-deny-binds-nobody", "allow-not-written-cleanly-opens-access",
+    "boolean-passes-as-an-hour",
 }
 
 
