@@ -65,4 +65,4 @@ Baseline decisions `ADR-001` through `ADR-039` are preserved verbatim in [PPC-RE
 | [ADR-0098](0098-wm2-live-branch-writeback-and-verification-matrix.md) | World Model v2 governed live headless Branch write-back and verification matrix | Decided | 2026-12-23 | Amends ADR-0091; extends ADR-0046, ADR-0050, ADR-0056, ADR-0080, ADR-0082, ADR-0090 |
 | [ADR-0099](0099-per-sibling-fullstack-ux-split.md) | Per-sibling fullstack UX split across PPC and capability repositories | Decided (amended by ADR-0100) | 2026-12-24 | Extends ADR-0052, ADR-0063, ADR-0082 |
 | [ADR-0100](0100-drop-separate-ice-fullstack-app.md) | Drop separate fullstack application for `industrial-context-engineering` | Decided | 2026-12-24 | Amends ADR-0099 |
-| [ADR-0102](0102-wm2-unstructured-authoring-by-claude-fable.md) | World Model v2 unstructured authoring by Claude Fable 5.2 until the owner switches back to Kimi | Decided | 2026-12-24 | Amends ADR-0095 |
+| [ADR-0102](0102-wm2-unstructured-authoring-by-kimi-k3-1-pro.md) | World Model v2 unstructured authoring by Kimi K3.1 Pro, and structured data from code | Decided | 2026-12-25 | Amends ADR-0095 |
