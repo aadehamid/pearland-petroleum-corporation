@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (c74947d6fab4)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (b5b57c3da5ce)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (100 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (101 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (100)</button>
+      <button class="filter-btn active" data-filter="all">All (101)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -1045,6 +1045,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/192">#192</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/193">#193</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/197">#197</a>, <code>fix/prev2-audits-192-193-197</code></td>
           <td>Hardened the five remaining Markdown table parsers (<code>scripts/physical_graph.py</code>, <code>scripts/adr_graph.py</code>, <code>scripts/build_newcomer_deck.py</code>, <code>docs/enterprise-architecture/check_package.py</code>, and <code>evaluations/po01_po12b_audit.py</code>) plus <code>scripts/build_program_build_log.py::_parse_markdown_table</code> with CRLF-safe GFM-compliant fence stripping (<code>0..3</code> leading ASCII spaces, matching fence character and length, no backticks in backtick info strings, and closing fences with only optional spaces/tabs), including <code>physical_graph._parse_mermaid_flowsheet_nodes</code> and <code>check_package.py</code> <code>anchors()</code>, local link scanning, and line-mapped crosswalk and spec <code>--write-routing</code>. Matched GFM <code>0..3</code> leading ASCII spaces (including <code>adr_graph.parse_register</code> Pandoc rules and <code>check_package.py</code> crosswalk rows), allowed valid multi-table sections under one heading (<code>physical_graph.markdown_tables</code>, <code>adr_graph.parse_register</code>, <code>check_package.routes</code>, <code>check_package.fixture_rows</code>), required <code>## 2. Proof-obligation register</code> explicitly in both PO parsers, and rejected disconnected pipe rows after blank lines. Added declarative <code>OPTIONAL_INPUTS</code> in <code>scripts/verify_tests.py</code> listing the primary repo-local code, schema, adapter, and fixture inputs for all nine <code>evidence.OPTIONAL</code> checks (checked via <code>input_sha256</code> alongside whole-repo <code>tree_sha256</code> in <code>verification_report.py::stale()</code>; <code>dreal</code> and <code>j29-oracle-live</code> retain their existing live-target digest checks). Updated <code>evaluations/scenario_a_audit.py::archived_smoke_receipt</code> with explicit <code>execution_mode</code>, <code>archived_replay: true</code>, and <code>live_sister_repo_check: false</code> markers, added shared <code>require_live_smoke_report()</code> checking all offline markers and boolean <code>all_sister_repo_smoke_checks_passed</code> before <code>--smoke-out</code>, and enforced strict <code>bool</code> <code>archived_replay</code> in both WP-8B smoke-check functions.</td>
           <td>Verified <code>scripts.test_physical_graph</code> (<code>28/28</code>, 0 skipped), <code>scripts.test_adr_graph</code> (<code>19/19</code>, 0 skipped), <code>tests.test_living_docs_sync</code> (<code>6/6</code>), <code>tests.test_verification_reports</code> (<code>26/26</code>), <code>tests.test_newcomer_deck</code> (<code>6/6</code>), <code>tests.test_scenario_a_dossier</code> (<code>15/15</code>), <code>tests.test_pr75_hardening_r6_po_wm3_turing</code> (<code>5/5</code>), <code>docs/enterprise-architecture/test_check_package.py</code> (<code>4/4</code>), <code>scripts/physical_graph.py check</code>, <code>scripts/adr_graph.py check</code>, <code>docs/enterprise-architecture/check_package.py</code>, <code>scripts/build_world_model_compendium.py --check</code>, and <code>scripts/build_program_build_log.py --check</code>; full <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-24</td>
+          <td><span class="badge muted-badge">Governance / Drop separate ICE fullstack app</span></td>
+          <td class="mono"><a href="../../adr/0100-drop-separate-ice-fullstack-app.md">ADR-0100</a>, <code>docs/adr-0100-drop-ice-app</code></td>
+          <td>Recorded <code>ADR-0100</code> amending <code>ADR-0099</code>: drops a separate fullstack web application for <code>industrial-context-engineering</code> (<code>ICE</code>), narrowing the separate capability-application UI split to four sibling repos (<code>tar-twin-frozen-worklist-demo</code>, <code>downstream-backcasting</code>, <code>enterprise-context-engineering</code>, <code>engineering-drawing-intelligence</code>) while surfacing <code>ICE</code> diagnostics as a lightweight read-only view inside PPC <code>apps/web</code>, <code>engineering-drawing-intelligence</code>, or <code>tar-twin-frozen-worklist-demo</code>. Preserves <code>ADR-0097</code> company-agnostic scope, <code>WM2-09e</code> (<code>industrial-context-engineering#81</code>), and <code>ADR-0069</code>. Saved verbatim owner words in <code>docs/adr/answers/2026-12-24-drop-separate-ice-app.md</code>.</td>
+          <td>Verified <code>scripts/adr_graph.py check</code>, <code>scripts/build_program_build_log.py --check</code>, <code>tests/test_living_docs_sync.py</code>, and <code>tests/test_r4_r5_owner_closure.py</code> (<code>ADR-0069</code> SHA-256 intact); <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1057,7 +1064,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">c74947d6fab4</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">b5b57c3da5ce</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
