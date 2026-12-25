@@ -1,0 +1,1143 @@
+"""World Model v2 calendar, ULSD spur, authority rules and workforce slice (issue 265).
+
+Properties ``WM2-AUTH-01`` and ``WM2-CAL-02``. The references are the IANA time zone database,
+a hand-built table of the six Chicago clock changes, a hand-built truth table of the authority
+rules, the frozen v1 design basis and the names the frozen ``PPC-018`` and Unit 5A generators use.
+"""
+from __future__ import annotations
+
+import ast
+import copy
+from datetime import date, datetime, timedelta, timezone
+import hashlib
+import itertools
+import json
+from pathlib import Path
+import unittest
+from zoneinfo import ZoneInfo
+
+from hypothesis import given, settings, strategies as st
+import yaml
+
+from generators import equations as eq
+from generators import workforce_v2 as generator
+from integration.v2 import authority as au
+from integration.v2 import clocks, design_basis, workforce as wf
+from integration.v2 import workforce_projections as views
+from integration.v2 import world_calendar as cal
+
+ROOT = Path(__file__).resolve().parents[1]
+SHIFTS = json.loads((ROOT / "fixtures/golden/wm2_chicago_shift_matrix.json").read_text(encoding="utf-8"))
+TRUTH = json.loads((ROOT / "fixtures/golden/wm2_authorization_truth_table.json").read_text(encoding="utf-8"))
+CHICAGO = ZoneInfo("America/Chicago")
+FROZEN_SHA256 = {
+    "fixtures/golden/refinery_a_design_basis.yaml": "9b368f9e160b23a67d315de12299f79f516a389d2933747f4456111ee2e27e54",
+    "evaluations/j29_customer_delivery.py": "ab51135e0965ff199f95b4c99437ac60b224b9a7367f071008e6a21afa14c5c0",
+}
+SLICE = wf.load_slice()
+
+
+def frozen_ppc018_personas() -> dict[str, dict[str, str]]:
+    """Read the persona table from the source of the frozen ``PPC-018`` catalog.
+
+    Importing that module loads the planning optimizer, which this suite does not need.
+    """
+    tree = ast.parse((ROOT / "generators/ppc018_corpus_catalog.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "ROLE_PERSONAS":
+            return ast.literal_eval(node.value)
+    raise AssertionError("ROLE_PERSONAS is not in the PPC-018 catalog")
+
+
+ROLE_PERSONAS = frozen_ppc018_personas()
+NOW = cal.NOW_CHECKPOINT_UTC
+WORLD_OPEN = clocks.utc_z_to_micros(cal.WORLD_OPEN_UTC)
+WORLD_END = clocks.utc_z_to_micros(cal.WORLD_END_UTC)
+WORLD_INSTANTS = st.integers(min_value=WORLD_OPEN, max_value=WORLD_END - 1).map(clocks.micros_to_utc_z)
+
+
+def iana_utc(day: date, hour: int) -> str:
+    """The UTC instant of a Chicago wall time, read from the IANA time zone database."""
+    local = datetime(day.year, day.month, day.day, hour, tzinfo=CHICAGO)
+    return local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def person(name: str, role: str | None = None, at_utc: str = NOW) -> str:
+    found = [
+        row["person_id"] for row in SLICE["persons"]
+        if row["display_name"] == name and (role is None or role in wf.roles_at(SLICE, row["person_id"], at_utc))
+    ]
+    assert len(found) == 1, (name, role, found)
+    return found[0]
+
+
+def grant(**changes):
+    record = {
+        "record_kind": "ACCESS_GRANT", "grant_id": "AG-T1", "principal": {"kind": "PERSON", "id": "PER-101"},
+        "action": "READ", "resource": "lims", "channel": "workspace", "effect": "ALLOW",
+        "recorded_at_utc": "2026-01-01T00:00:00.000000Z", "valid_from_utc": "2026-01-02T00:00:00.000000Z",
+        "valid_until_utc": "2026-02-01T00:00:00.000000Z", "revocation": None,
+        "issuer_role": "IDENTITY_STEWARD", "provenance_class": "SYNTHETIC",
+    }
+    record.update(changes)
+    return record
+
+
+def decide(grants, at_utc="2026-01-15T00:00:00.000000Z", person_id="PER-101", roles=(), **changes):
+    at = clocks.utc_z_to_micros(at_utc)
+    request = {
+        "person_id": person_id, "role_names": frozenset(roles), "action": "READ", "resource": "lims",
+        "channel": "workspace", "requested_cutoff": at, "session_cutoff": at,
+        "session_expires_at": at + 3_600_000_000, "server_now": at,
+    }
+    request.update(changes)
+    return au.access_decision(grants, **request)
+
+
+RELEASE = {
+    "record_kind": "RELEASE_AUTHORIZATION", "release_authorization_id": "RA-LOT-44-1", "lot_id": "LOT-44",
+    "disposition": "DISPATCH", "assay_result_id": "ASSAY-LOT-44-2", "requested_by_person_id": "PER-101",
+    "issuer_person_id": "PER-102", "issuer_role": "Laboratory Supervisor",
+    "recorded_at_utc": "2026-06-16T15:00:00.000000Z", "valid_from_utc": "2026-06-16T15:00:00.000000Z",
+    "valid_until_utc": None, "revocation": None, "provenance_class": "SYNTHETIC",
+}
+PERMIT = {
+    "record_kind": "OPERATIONAL_PERMIT", "operational_permit_id": "OP-LOTO-R5102", "permit_type": "LOTO",
+    "equipment_tag": "R-5102", "area": "510-B", "status": "ISSUED", "requested_by_person_id": "PER-101",
+    "issuer_person_id": "PER-102", "issuer_role": "Area Operations Authority",
+    "recorded_at_utc": "2028-05-05T12:00:00.000000Z", "valid_from_utc": "2028-05-06T11:00:00.000000Z",
+    "valid_until_utc": "2028-05-14T11:00:00.000000Z", "revocation": None, "provenance_class": "SYNTHETIC",
+}
+LAB_ROLES = wf.issuer_roles(SLICE, "ISSUE_RELEASE_AUTHORIZATION")
+PERMIT_ROLES = wf.issuer_roles(SLICE, "ISSUE_OPERATIONAL_PERMIT")
+
+
+def r22(record_type, record_id, recorded, **fields):
+    return {"record_type": record_type, "decision_id": "DEC-1", "record_id": record_id,
+            "recorded_at_utc": recorded, "provenance_class": "SYNTHETIC", **fields}
+
+
+def sound_history():
+    return [
+        r22("eligible_principals", "R22-1", "2026-06-15T13:00:00.000000Z", principal_person_ids=["PER-101", "PER-102"]),
+        r22("read_receipt", "R22-2", "2026-06-15T13:10:00.000000Z", person_id="PER-102", evidence_revision_id="EV-7.r3"),
+        r22("read_receipt", "R22-3", "2026-06-15T13:11:00.000000Z", person_id="PER-102", evidence_revision_id="EV-9.r1"),
+        r22("relied_on_evidence", "R22-4", "2026-06-15T13:20:00.000000Z", person_id="PER-102", evidence_revision_id="EV-7.r3"),
+        r22("authorization_decision", "R22-5", "2026-06-15T13:21:00.000000Z", person_id="PER-102",
+            role_name="Shift Supervisor", outcome="APPROVED", acting_for_assignment_id=None),
+        r22("executed_action", "R22-6", "2026-06-15T13:25:00.000000Z", person_id="PER-102", action_receipt_id="RCPT-1"),
+    ]
+
+
+class CalendarTests(unittest.TestCase):
+    """WM2-CAL-02."""
+
+    def test_the_world_has_1096_business_days_that_join_without_a_gap(self):
+        days = list(cal.world_business_days())
+        self.assertEqual(len(days), cal.WORLD_BUSINESS_DAY_COUNT)
+        self.assertEqual((days[0], days[-1]), (date(2025, 7, 1), date(2028, 6, 30)))
+        expected_start = cal.WORLD_OPEN_UTC
+        hours: dict[int, int] = {}
+        for day in days:
+            start, end = cal.business_day_bounds(day)
+            self.assertEqual(start, expected_start, day)
+            self.assertLess(clocks.utc_z_to_micros(start), clocks.utc_z_to_micros(end))
+            hours[cal.business_day_hours(day)] = hours.get(cal.business_day_hours(day), 0) + 1
+            expected_start = end
+        self.assertEqual(expected_start, cal.WORLD_END_UTC)
+        self.assertEqual(hours, {24: 1090, 23: 3, 25: 3})
+
+    def test_every_day_and_shift_boundary_matches_the_iana_database(self):
+        for day in cal.world_business_days():
+            following = day + timedelta(days=1)
+            self.assertEqual(cal.business_day_bounds(day), (iana_utc(day, 0), iana_utc(following, 0)), day)
+            self.assertEqual(cal.shift_bounds(day, "DAY"), (iana_utc(day, 6), iana_utc(day, 18)), day)
+            self.assertEqual(cal.shift_bounds(day, "NIGHT"), (iana_utc(day, 18), iana_utc(following, 6)), day)
+
+    def test_shifts_join_without_a_gap_and_only_the_night_shift_changes_length(self):
+        previous_end = cal.shift_bounds(cal.WORLD_FIRST_BUSINESS_DAY - timedelta(days=1), "NIGHT")[1]
+        night_hours: dict[int, int] = {}
+        for day in cal.world_business_days():
+            for kind in cal.SHIFT_KINDS:
+                start, end = cal.shift_bounds(day, kind)
+                self.assertEqual(start, previous_end, (day, kind))
+                previous_end = end
+            self.assertEqual(cal.shift_hours(day, "DAY"), 12, day)
+            night_hours[cal.shift_hours(day, "NIGHT")] = night_hours.get(cal.shift_hours(day, "NIGHT"), 0) + 1
+        self.assertEqual(night_hours, {12: 1090, 11: 3, 13: 3})
+
+    def test_the_six_clock_changes_match_the_hand_built_table(self):
+        rows = SHIFTS["transitions"]
+        self.assertEqual([(date.fromisoformat(row["business_day"]), row["day_hours"]) for row in rows],
+                         list(cal.DST_BUSINESS_DAYS))
+        for row in rows:
+            day = date.fromisoformat(row["business_day"])
+            night_day = date.fromisoformat(row["night_shift_start_day"])
+            self.assertEqual(night_day, day - timedelta(days=1))
+            self.assertEqual(cal.business_day_bounds(day), (row["day_start_utc"], row["day_end_utc"]))
+            self.assertEqual(cal.business_day_hours(day), row["day_hours"])
+            self.assertEqual(cal.shift_bounds(night_day, "NIGHT"), (row["night_shift_start_utc"], row["night_shift_end_utc"]))
+            self.assertEqual(cal.shift_hours(night_day, "NIGHT"), row["night_shift_hours"])
+            self.assertEqual(cal.shift_bounds(day, "DAY"), (row["day_shift_start_utc"], row["day_shift_end_utc"]))
+            self.assertEqual(cal.shift_hours(day, "DAY"), row["day_shift_hours"])
+            self.assertEqual(row["day_hours"], 25 if row["change"] == "FALL_BACK" else 23)
+            self.assertEqual(row["night_shift_hours"], 13 if row["change"] == "FALL_BACK" else 11)
+
+    def test_the_shift_on_duty_changes_exactly_at_06_and_18_chicago_time(self):
+        micro = 1
+        for row in SHIFTS["transitions"]:
+            day = date.fromisoformat(row["business_day"])
+            before = day - timedelta(days=1)
+            handoff = clocks.utc_z_to_micros(row["night_shift_end_utc"])
+            self.assertEqual(cal.shift_of(clocks.micros_to_utc_z(handoff - micro)), cal.Shift(before, "NIGHT"))
+            self.assertEqual(cal.shift_of(row["night_shift_end_utc"]), cal.Shift(day, "DAY"))
+            evening = clocks.utc_z_to_micros(row["day_shift_end_utc"])
+            self.assertEqual(cal.shift_of(clocks.micros_to_utc_z(evening - micro)), cal.Shift(day, "DAY"))
+            self.assertEqual(cal.shift_of(row["day_shift_end_utc"]), cal.Shift(day, "NIGHT"))
+            # Both passes through 01:30 on a fall-back day belong to the same night shift.
+            if row["change"] == "FALL_BACK":
+                first = f"{row['business_day']}T06:30:00.000000Z"
+                second = f"{row['business_day']}T07:30:00.000000Z"
+                self.assertEqual(clocks.project_chicago(first).local[11:16], "01:30")
+                self.assertEqual(clocks.project_chicago(second).local[11:16], "01:30")
+                self.assertEqual(clocks.project_chicago(second).fold, 1)
+                self.assertEqual(cal.shift_of(first), cal.shift_of(second))
+
+    @given(WORLD_INSTANTS)
+    @settings(max_examples=300, deadline=None)
+    def test_every_instant_lies_in_its_own_business_day_and_shift(self, ts_utc):
+        at = clocks.utc_z_to_micros(ts_utc)
+        start, end = cal.business_day_bounds_micros(cal.business_day_of(ts_utc))
+        self.assertTrue(start <= at < end)
+        shift = cal.shift_of(ts_utc)
+        start, end = cal.shift_bounds_micros(shift.start_day, shift.kind)
+        self.assertTrue(start <= at < end)
+        self.assertTrue(cal.in_world(ts_utc))
+
+    @given(WORLD_INSTANTS, WORLD_INSTANTS)
+    @settings(max_examples=300, deadline=None)
+    def test_a_later_instant_never_falls_on_an_earlier_business_day(self, first, second):
+        first, second = sorted((first, second))
+        self.assertLessEqual(cal.business_day_of(first), cal.business_day_of(second))
+        self.assertLessEqual(cal.period_of(first), cal.period_of(second))
+
+    def test_the_world_window_the_now_checkpoint_and_the_splits(self):
+        self.assertEqual(cal.business_day_bounds(cal.WORLD_FIRST_BUSINESS_DAY)[0], "2025-07-01T05:00:00.000000Z")
+        self.assertEqual(cal.NOW_CHECKPOINT_UTC, cal.business_day_bounds(date(2028, 4, 1))[0])
+        self.assertTrue(cal.in_world(cal.WORLD_OPEN_UTC))
+        self.assertFalse(cal.in_world("2025-07-01T04:59:59.999999Z"))
+        self.assertTrue(cal.in_world("2028-07-01T04:59:59.999999Z"))
+        self.assertFalse(cal.in_world(cal.WORLD_END_UTC))
+        periods = cal.world_periods()
+        self.assertEqual((len(periods), periods[0], periods[-1]), (cal.WORLD_MONTH_COUNT, "2025-07", "2028-06"))
+        splits = [cal.data_split_of(period) for period in periods]
+        self.assertEqual({name: splits.count(name) for name in set(splits)},
+                         {"development": 14, "validation": 19, "r25_holdout": 3})
+        self.assertEqual(cal.data_split_of("2026-08"), "development")
+        self.assertEqual(cal.data_split_of("2026-09"), "validation")
+        self.assertEqual(cal.data_split_of("2028-04"), "r25_holdout")
+        for outside in ("2025-06", "2028-07", "2017-08"):
+            with self.assertRaises(ValueError):
+                cal.data_split_of(outside)
+
+    def test_each_month_closes_when_its_last_business_day_ends(self):
+        periods = cal.world_periods()
+        self.assertEqual(cal.month_close_at_utc("2025-10"), "2025-11-01T05:00:00.000000Z")
+        self.assertEqual(cal.month_close_at_utc("2025-11"), "2025-12-01T06:00:00.000000Z")
+        self.assertEqual(cal.month_close_at_utc("2025-12"), "2026-01-01T06:00:00.000000Z")
+        self.assertEqual(cal.month_close_at_utc("2028-06"), cal.WORLD_END_UTC)
+        for period, following in zip(periods, periods[1:]):
+            close = cal.month_close_at_utc(period)
+            self.assertEqual(cal.period_of(close), following)
+            self.assertEqual(cal.period_of(clocks.micros_to_utc_z(clocks.utc_z_to_micros(close) - 1)), period)
+        for bad in ("2026-13", "2026-00", "202606", "2026-6", "2026/06", 202606, "２０２６-06"):
+            with self.assertRaises(ValueError):
+                cal.month_close_at_utc(bad)
+
+    def test_scenario_c_keeps_its_2017_dates_outside_the_close_chain(self):
+        self.assertEqual((cal.HARVEY_FIRST_DAY, cal.HARVEY_LAST_DAY), (date(2017, 8, 24), date(2017, 8, 31)))
+        self.assertFalse(cal.in_close_chain(cal.HARVEY_BRANCH_ID))
+        self.assertTrue(cal.in_close_chain(cal.CANONICAL_BRANCH_ID))
+        self.assertFalse(cal.in_world(cal.business_day_bounds(cal.HARVEY_FIRST_DAY)[0]))
+        self.assertEqual(cal.business_day_hours(cal.HARVEY_FIRST_DAY), 24)
+
+    def test_an_hourly_rollup_keeps_the_repeated_hour_as_two_buckets(self):
+        day = date(2025, 11, 2)
+        records = [
+            ("2025-11-02T05:10:00.000000Z", 1),   # 00:10 daylight time
+            ("2025-11-02T06:30:00.000000Z", 10),  # 01:30 daylight time
+            ("2025-11-02T07:30:00.000000Z", 100),  # 01:30 standard time, one hour later
+            ("2025-11-02T07:45:00.000000Z", 1000),
+            ("2025-11-03T05:59:59.999999Z", 7),   # last microsecond of the business day
+            ("2025-11-03T06:00:00.000000Z", 9999),  # next business day
+            ("2025-11-02T04:59:59.999999Z", 8888),  # previous business day
+        ]
+        rollup = cal.hourly_rollup(records, day)
+        self.assertEqual(len(rollup), 25)
+        self.assertEqual([start for start, _total in rollup], list(cal.hourly_bucket_starts(day)))
+        totals = dict(rollup)
+        self.assertEqual(totals["2025-11-02T06:00:00.000000Z"], 10)
+        self.assertEqual(totals["2025-11-02T07:00:00.000000Z"], 1100)
+        self.assertEqual(sum(totals.values()), 1118)
+        self.assertEqual(len(cal.hourly_rollup([], date(2026, 3, 8))), 23)
+        self.assertEqual(len(cal.hourly_rollup([], date(2026, 6, 15))), 24)
+        by_day = cal.business_day_rollup(records)
+        self.assertEqual(by_day, {"2025-11-01": 8888, "2025-11-02": 1118, "2025-11-03": 9999})
+
+    def test_wall_times_that_start_no_day_or_shift_are_refused(self):
+        for hour in (1, 2, 3, 5, 12, 23, -1, 24):
+            with self.assertRaises(ValueError):
+                cal.chicago_wall_hour_to_micros(date(2026, 3, 8), hour)
+        with self.assertRaises(ValueError):
+            cal.shift_bounds(date(2026, 3, 8), "SWING")
+        with self.assertRaises(ValueError):
+            cal.business_day_bounds(datetime(2026, 3, 8))
+        for hour in (-1, 24, 6.0, True):
+            with self.assertRaises(ValueError):
+                cal.shift_kind_of_local_hour(hour)
+        self.assertEqual([cal.shift_kind_of_local_hour(hour) for hour in (0, 5, 6, 17, 18, 23)],
+                         ["NIGHT", "NIGHT", "DAY", "DAY", "NIGHT", "NIGHT"])
+
+
+class DesignBasisTests(unittest.TestCase):
+    def setUp(self):
+        self.v1 = yaml.safe_load((ROOT / "fixtures/golden/refinery_a_design_basis.yaml").read_text(encoding="utf-8"))
+        self.additions = yaml.safe_load(design_basis.V2_ADDITIONS_PATH.read_text(encoding="utf-8"))
+        self.v2 = design_basis.load_v2_design_basis()
+
+    def test_the_frozen_v1_files_are_unchanged(self):
+        for path, expected in FROZEN_SHA256.items():
+            self.assertEqual(hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), expected, path)
+        self.assertEqual(self.additions["extends"]["sha256"], FROZEN_SHA256["fixtures/golden/refinery_a_design_basis.yaml"])
+
+    def test_version_2_adds_the_spur_and_changes_no_v1_entry(self):
+        for section, value in self.v1.items():
+            if section in ("schema_version", "design_basis_version"):
+                continue
+            if section in ("pumps", "transfer_lines"):
+                self.assertEqual(self.v2[section][:len(value)], value, section)
+            else:
+                self.assertEqual(self.v2[section], value, section)
+        self.assertEqual([line["id"] for line in self.v2["transfer_lines"]][len(self.v1["transfer_lines"]):],
+                         [design_basis.SPUR_LINE_ID])
+        self.assertEqual([pump["id"] for pump in self.v2["pumps"]][len(self.v1["pumps"]):], ["P-303A", "P-303B"])
+        self.assertEqual(self.v2["design_basis_version"], "2.0.0")
+        self.assertEqual(design_basis.reference_problems(self.v2), [])
+
+    def test_the_spur_shares_the_tk_301_control_volume_and_reaches_term_03(self):
+        lines = {line["id"]: line for line in self.v2["transfer_lines"]}
+        spur, trunk = lines["LINE-ULSD-DISP-T3"], lines["LINE-ULSD-DISP"]
+        self.assertEqual((spur["source"], spur["destination"]), ("TK-301", "TERM-03"))
+        self.assertEqual((trunk["source"], trunk["destination"]), ("TK-301", "TERM-01"))
+        self.assertEqual(self.v2["control_volumes"], [{
+            "id": "CV-TK-301", "tank_id": "TK-301",
+            "outflow_line_ids": ["LINE-ULSD-DISP", "LINE-ULSD-DISP-T3"], "provenance_class": "SYNTHETIC",
+        }])
+        customers = {row["id"]: row for row in self.v2["customers"]}
+        self.assertEqual(self.v2["spur_customers"], [{
+            "customer_id": "CUST-07", "terminal_id": "TERM-03", "line_id": "LINE-ULSD-DISP-T3",
+            "provenance_class": "SYNTHETIC",
+        }])
+        self.assertEqual((customers["CUST-07"]["primary_terminal"], customers["CUST-07"]["penalty_usd_per_bbl"]),
+                         ("TERM-03", 6.5))
+        # The spur has its own pumps, so the TERM-01 line's pumps do not drive it.
+        spur_pumps = {pump["id"] for pump in self.v2["pumps"] if pump["line_id"] == "LINE-ULSD-DISP-T3"}
+        trunk_pumps = {pump["id"] for pump in self.v2["pumps"] if pump["line_id"] == "LINE-ULSD-DISP"}
+        self.assertEqual((spur_pumps, trunk_pumps), ({"P-303A", "P-303B"}, {"P-301A", "P-301B"}))
+        ulsd_at_term_03 = sum(row["contract_bbl_per_day"] for row in self.v2["customers"]
+                              if row["primary_terminal"] == "TERM-03" and row["product"] == "ULSD")
+        self.assertEqual(ulsd_at_term_03, 12000.0)
+        self.assertGreaterEqual(spur["nominal_flow_bbl_per_day"], ulsd_at_term_03)
+
+    def test_both_lines_draw_on_one_tank_ledger(self):
+        outflow = design_basis.control_volume_outflow_bbl
+        self.assertEqual(outflow(self.v2, "TK-301", {"LINE-ULSD-DISP": 40000.0, "LINE-ULSD-DISP-T3": 12000.0}), 52000.0)
+        self.assertEqual(outflow(self.v2, "TK-301", {"LINE-ULSD-DISP-T3": 6500.0}), 6500.0)
+        self.assertEqual(outflow(self.v2, "TK-301", {}), 0.0)
+        with self.assertRaisesRegex(ValueError, "do not leave the tank"):
+            outflow(self.v2, "TK-301", {"LINE-BOB-DISP": 1.0})
+        with self.assertRaisesRegex(ValueError, "negative"):
+            outflow(self.v2, "TK-301", {"LINE-ULSD-DISP-T3": -1.0})
+        with self.assertRaisesRegex(ValueError, "exactly one Control Volume"):
+            outflow(self.v2, "TK-303", {})
+
+    def test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump(self):
+        tanks = {tank["id"]: tank for tank in self.v2["tanks"]}
+        for line in self.v2["transfer_lines"]:
+            self.assertEqual(line["fluid_sg"], tanks[line["source"]]["ref_sg_60_60"], line["id"])
+            pumps = [pump for pump in self.v2["pumps"] if pump["line_id"] == line["id"]]
+            self.assertEqual([pump["role"] for pump in pumps].count("primary"), 1, line["id"])
+            for pump in pumps:
+                result = eq.check_transfer_hydraulics(
+                    flow_bbl_per_day=line["nominal_flow_bbl_per_day"], diameter_m=line["diameter_m"],
+                    length_m=line["length_m"], roughness_m=line["roughness_m"], k_fittings=line["k_fittings"],
+                    delta_z_m=line["delta_z_m"], delta_p_pa=line["delta_p_pa"], sg_60_60=line["fluid_sg"],
+                    viscosity_pa_s=line["fluid_viscosity_pa_s"], pump_h0_m=pump["h0_m"],
+                    pump_cp_s2_m5=pump["cp_s2_per_m5"],
+                    viscous_derate_c_h=0.88 if pump["viscous_service"] else 1.0,
+                )
+                self.assertTrue(result["feasible"], (line["id"], pump["id"]))
+                self.assertGreater(result["head_margin_m"], 10.0, (line["id"], pump["id"]))
+
+    def test_an_addition_that_touches_v1_is_refused(self):
+        merge = design_basis.merge_design_basis
+        clash = copy.deepcopy(self.additions)
+        clash["transfer_lines"][0]["id"] = "LINE-ULSD-DISP"
+        with self.assertRaisesRegex(ValueError, "already exists in the v1 design basis"):
+            merge(self.v1, clash)
+        clash = copy.deepcopy(self.additions)
+        clash["pumps"][0]["id"] = "P-301A"
+        with self.assertRaisesRegex(ValueError, "already exists in the v1 design basis"):
+            merge(self.v1, clash)
+        for section in ("tanks", "customers", "terminals", "units", "streams"):
+            extra = copy.deepcopy(self.additions)
+            extra[section] = []
+            with self.assertRaisesRegex(ValueError, "may not add"):
+                merge(self.v1, extra)
+        other = copy.deepcopy(self.additions)
+        other["facility_id"] = "SITE-REF-B"
+        with self.assertRaisesRegex(ValueError, "another facility"):
+            merge(self.v1, other)
+        twice = copy.deepcopy(self.additions)
+        twice["control_volumes"].append(copy.deepcopy(twice["control_volumes"][0]))
+        with self.assertRaisesRegex(ValueError, "listed twice"):
+            merge(self.v1, twice)
+        merged = merge(self.v1, self.additions)
+        merged["transfer_lines"][0]["length_m"] = 1.0
+        self.assertEqual(self.v1["transfer_lines"][0]["length_m"], 650.0)
+
+    def test_broken_references_are_reported(self):
+        def broken(change):
+            basis = copy.deepcopy(self.v2)
+            change(basis)
+            return design_basis.reference_problems(basis)
+
+        self.assertTrue(any("is not a tank" in p for p in broken(lambda b: b["transfer_lines"][-1].update(source="TK-999"))))
+        self.assertTrue(any("is not known" in p for p in broken(lambda b: b["transfer_lines"][-1].update(destination="TERM-09"))))
+        self.assertFalse(any("exactly one primary pump" in p for p in broken(lambda b: b["pumps"].pop())))
+        self.assertTrue(any("exactly one primary pump" in p for p in broken(lambda b: b["pumps"][-2].update(role="standby"))))
+        self.assertTrue(any("does not leave TK-301" in p for p in broken(lambda b: b["control_volumes"][0]["outflow_line_ids"].append("LINE-BOB-DISP"))))
+        self.assertTrue(any("not exactly the lines" in p for p in broken(lambda b: b["control_volumes"][0]["outflow_line_ids"].pop())))
+        self.assertTrue(any("does not reach the customer's terminal" in p for p in broken(lambda b: b["spur_customers"][0].update(terminal_id="TERM-01"))))
+        self.assertTrue(any("does not exist" in p for p in broken(lambda b: b["pumps"][-1].update(line_id="LINE-NONE"))))
+
+
+class AccessGrantTests(unittest.TestCase):
+    """WM2-AUTH-01: default deny, DENY over ALLOW, half-open validity, recording, revocation and sessions."""
+
+    def test_truth_tables(self):
+        for row in TRUTH["combine_effects"]:
+            self.assertEqual(au.combine_effects(row["any_allow"], row["any_deny"]), row["expected"], row["rule"])
+        for row in TRUTH["grant_in_force"]:
+            got = au.grant_in_force(row["recorded_at"], row["valid_from"], row["valid_until"], row["revoked_from"], row["cutoff"])
+            self.assertEqual(got, row["expected"], row["rule"])
+        for row in TRUTH["revocation_start"]:
+            self.assertEqual(au.revocation_start(row["recorded_at"], row["effective_at"]), row["expected"], row["rule"])
+
+    def test_default_deny(self):
+        self.assertEqual(decide([]), "DENY")
+        self.assertEqual(decide([grant()], person_id="PER-102"), "DENY")
+        self.assertEqual(decide([grant()], action="REQUEST_ACTION"), "DENY")
+        self.assertEqual(decide([grant()], resource="finance"), "DENY")
+        self.assertEqual(decide([grant()], channel="api"), "DENY")
+        self.assertEqual(decide([grant()]), "ALLOW")
+
+    def test_deny_wins_over_allow_in_any_order(self):
+        allow = grant()
+        deny = grant(grant_id="AG-T2", effect="DENY", principal={"kind": "ROLE", "id": "Contractor Reviewer"}, action="*")
+        for grants in ([allow, deny], [deny, allow]):
+            self.assertEqual(decide(grants, roles=("Contractor Reviewer",)), "DENY")
+        self.assertEqual(decide([allow, deny], roles=("Lead Operator",)), "ALLOW")
+        self.assertEqual(decide([allow, grant(effect="PERMIT")]), "DENY")
+        self.assertEqual(decide([grant(effect="allow")]), "DENY")
+
+    def test_a_deny_that_is_not_in_force_does_not_deny(self):
+        allow = grant()
+        ended = grant(grant_id="AG-T2", effect="DENY", valid_until_utc="2026-01-10T00:00:00.000000Z")
+        self.assertEqual(decide([allow, ended], at_utc="2026-01-09T23:59:59.999999Z"), "DENY")
+        self.assertEqual(decide([allow, ended], at_utc="2026-01-10T00:00:00.000000Z"), "ALLOW")
+
+    def test_the_validity_interval_is_half_open(self):
+        only = [grant()]
+        self.assertEqual(decide(only, at_utc="2026-01-01T23:59:59.999999Z"), "DENY")
+        self.assertEqual(decide(only, at_utc="2026-01-02T00:00:00.000000Z"), "ALLOW")
+        self.assertEqual(decide(only, at_utc="2026-01-31T23:59:59.999999Z"), "ALLOW")
+        self.assertEqual(decide(only, at_utc="2026-02-01T00:00:00.000000Z"), "DENY")
+        self.assertEqual(decide([grant(valid_until_utc=None)], at_utc="2028-06-30T00:00:00.000000Z"), "ALLOW")
+
+    def test_a_backdated_grant_gives_nothing_before_it_was_recorded(self):
+        backdated = [grant(recorded_at_utc="2026-01-10T00:00:00.000000Z")]
+        self.assertEqual(decide(backdated, at_utc="2026-01-05T00:00:00.000000Z"), "DENY")
+        self.assertEqual(decide(backdated, at_utc="2026-01-09T23:59:59.999999Z"), "DENY")
+        self.assertEqual(decide(backdated, at_utc="2026-01-10T00:00:00.000000Z"), "ALLOW")
+
+    def test_a_revocation_is_not_retroactive(self):
+        revoked = [grant(revocation={"recorded_at_utc": "2026-01-20T00:00:00.000000Z",
+                                     "effective_at_utc": "2026-01-05T00:00:00.000000Z"})]
+        self.assertEqual(decide(revoked, at_utc="2026-01-06T00:00:00.000000Z"), "ALLOW")
+        self.assertEqual(decide(revoked, at_utc="2026-01-19T23:59:59.999999Z"), "ALLOW")
+        self.assertEqual(decide(revoked, at_utc="2026-01-20T00:00:00.000000Z"), "DENY")
+        later = [grant(revocation={"recorded_at_utc": "2026-01-20T00:00:00.000000Z",
+                                   "effective_at_utc": "2026-01-25T00:00:00.000000Z"})]
+        self.assertEqual(decide(later, at_utc="2026-01-24T23:59:59.999999Z"), "ALLOW")
+        self.assertEqual(decide(later, at_utc="2026-01-25T00:00:00.000000Z"), "DENY")
+
+    def test_the_session_binds_the_cutoff(self):
+        only = [grant()]
+        at = clocks.utc_z_to_micros("2026-01-15T00:00:00.000000Z")
+        early = clocks.utc_z_to_micros("2026-01-01T12:00:00.000000Z")
+        self.assertEqual(decide(only, session_expires_at=at), "DENY")
+        self.assertEqual(decide(only, session_expires_at=at + 1), "ALLOW")
+        # A session whose cutoff is before the grant starts cannot see the grant, whatever the request asks.
+        self.assertEqual(decide(only, session_cutoff=early), "DENY")
+        self.assertEqual(decide(only, session_cutoff=early, requested_cutoff=at + 10**12), "DENY")
+        # A session cannot be bound to a cutoff the server has not reached.
+        self.assertEqual(decide(only, session_cutoff=at + 1), "DENY")
+        self.assertEqual(au.bound_cutoff(50, 40), 40)
+        self.assertEqual(au.bound_cutoff(30, 40), 30)
+        # A request may look further back than its session.
+        self.assertEqual(decide(only, requested_cutoff=early), "DENY")
+
+    def test_an_unresolved_requester_and_other_record_kinds_get_nothing(self):
+        everyone = grant(principal={"kind": "PERSON", "id": "UNRESOLVED"})
+        self.assertEqual(decide([everyone], person_id="UNRESOLVED"), "DENY")
+        self.assertEqual(decide([grant(principal={"kind": "PERSON", "id": ""})], person_id=""), "DENY")
+        for kind in ("RELEASE_AUTHORIZATION", "OPERATIONAL_PERMIT", "access_grant", None):
+            self.assertEqual(decide([grant(record_kind=kind)]), "DENY", kind)
+        self.assertEqual(decide([grant(principal={"kind": "GROUP", "id": "PER-101"})]), "DENY")
+
+    def test_role_grants_and_wildcards(self):
+        by_role = [grant(principal={"kind": "ROLE", "id": "Lab Coordinator"}, resource="*")]
+        self.assertEqual(decide(by_role, roles=("Lab Coordinator",), resource="anything"), "ALLOW")
+        self.assertEqual(decide(by_role, roles=("Lead Operator",)), "DENY")
+        self.assertEqual(decide(by_role, roles=()), "DENY")
+        # A person identifier never matches a role grant, and a role name never matches a person grant.
+        self.assertEqual(decide(by_role, person_id="Lab Coordinator"), "DENY")
+        self.assertEqual(decide([grant()], person_id="PER-999", roles=("PER-101",)), "DENY")
+
+    @given(st.integers(-50, 50), st.integers(-50, 50), st.one_of(st.none(), st.integers(-50, 50)),
+           st.one_of(st.none(), st.integers(-50, 50)), st.integers(-50, 50))
+    @settings(max_examples=500, deadline=None)
+    def test_a_grant_counts_exactly_inside_its_recorded_unrevoked_interval(self, recorded, start, end, revoked, cutoff):
+        expected = (recorded <= cutoff and start <= cutoff and (end is None or cutoff < end)
+                    and (revoked is None or cutoff < revoked))
+        self.assertEqual(au.grant_in_force(recorded, start, end, revoked, cutoff), expected)
+
+
+class SeparateAuthorityTests(unittest.TestCase):
+    """WM2-AUTH-01: an Access Grant, a Release Authorization and an Operational Permit never replace each other."""
+
+    def test_the_three_record_schemas_are_closed_and_do_not_overlap(self):
+        records = {"access_grant": grant(), "release_authorization": RELEASE, "operational_permit": PERMIT}
+        for name, record in records.items():
+            self.assertEqual(wf.record_problems(name, record), [], name)
+            for other in records:
+                if other != name:
+                    self.assertNotEqual(wf.record_problems(other, record), [], (name, other))
+        for name, record in records.items():
+            extra = {**record, "note": "x"}
+            self.assertTrue(any("Additional properties" in problem for problem in wf.record_problems(name, extra)))
+            renamed = {**record, "record_kind": "ACCESS_GRANT" if name != "access_grant" else "OPERATIONAL_PERMIT"}
+            self.assertNotEqual(wf.record_problems(name, renamed), [])
+
+    def test_a_release_needs_its_own_record_from_lab_and_quality(self):
+        at = clocks.utc_z_to_micros("2026-06-16T18:00:00.000000Z")
+        self.assertTrue(au.lot_release_in_force([RELEASE], lot_id="LOT-44", at=at, issuer_roles=LAB_ROLES))
+        self.assertFalse(au.lot_release_in_force([], lot_id="LOT-44", at=at, issuer_roles=LAB_ROLES))
+        self.assertFalse(au.lot_release_in_force([RELEASE], lot_id="LOT-45", at=at, issuer_roles=LAB_ROLES))
+        before = clocks.utc_z_to_micros("2026-06-16T14:59:59.999999Z")
+        self.assertFalse(au.lot_release_in_force([RELEASE], lot_id="LOT-44", at=before, issuer_roles=LAB_ROLES))
+        # A passing assay, an Access Grant and a permit are no release, and neither is a manager's signature.
+        assay = {"record_kind": "ASSAY_RESULT", "lot_id": "LOT-44", "passed": True, **{k: RELEASE[k] for k in (
+            "issuer_role", "recorded_at_utc", "valid_from_utc", "valid_until_utc", "revocation")}}
+        as_grant = {**RELEASE, "record_kind": "ACCESS_GRANT"}
+        as_permit = {**RELEASE, "record_kind": "OPERATIONAL_PERMIT"}
+        self.assertFalse(au.lot_release_in_force([assay, as_grant, as_permit, grant()], lot_id="LOT-44", at=at, issuer_roles=LAB_ROLES))
+        by_manager = {**RELEASE, "issuer_role": "Refinery Operations Manager"}
+        self.assertFalse(au.lot_release_in_force([by_manager], lot_id="LOT-44", at=at, issuer_roles=LAB_ROLES))
+        revoked = {**RELEASE, "revocation": {"recorded_at_utc": "2026-06-16T17:00:00.000000Z", "effective_at_utc": "2026-06-16T17:00:00.000000Z"}}
+        self.assertFalse(au.lot_release_in_force([revoked], lot_id="LOT-44", at=at, issuer_roles=LAB_ROLES))
+        self.assertEqual(LAB_ROLES, frozenset({"Laboratory Supervisor", "Lab Coordinator"}))
+
+    def test_a_permit_counts_only_when_issued_for_this_work_and_time(self):
+        check = lambda permits, at="2028-05-08T00:00:00.000000Z", **work: au.permit_in_force(  # noqa: E731
+            permits, at=clocks.utc_z_to_micros(at), issuer_roles=PERMIT_ROLES,
+            **{"permit_type": "LOTO", "equipment_tag": "R-5102", **work})
+        self.assertTrue(check([PERMIT]))
+        self.assertFalse(check([]))
+        self.assertFalse(check([PERMIT], permit_type="HOT_WORK"))
+        self.assertFalse(check([PERMIT], equipment_tag="E-5101B"))
+        self.assertFalse(check([PERMIT], at="2028-05-06T10:59:59.999999Z"))
+        self.assertTrue(check([PERMIT], at="2028-05-06T11:00:00.000000Z"))
+        self.assertTrue(check([PERMIT], at="2028-05-14T10:59:59.999999Z"))
+        self.assertFalse(check([PERMIT], at="2028-05-14T11:00:00.000000Z"))
+        for status in ("DRAFT", "SUSPENDED", "CLOSED"):
+            self.assertFalse(check([{**PERMIT, "status": status}]), status)
+        self.assertFalse(check([{**PERMIT, "issuer_role": "Lab Coordinator"}]))
+        self.assertFalse(check([{**PERMIT, "record_kind": "ACCESS_GRANT"}, {**PERMIT, "record_kind": "RELEASE_AUTHORIZATION"}]))
+        revoked = {**PERMIT, "revocation": {"recorded_at_utc": "2028-05-07T00:00:00.000000Z", "effective_at_utc": "2028-05-07T00:00:00.000000Z"}}
+        self.assertFalse(check([revoked]))
+        self.assertTrue(check([revoked], at="2028-05-06T23:59:59.999999Z"))
+        self.assertEqual(PERMIT_ROLES, frozenset({"Area Operations Authority", "Process Safety Lead", "TAR Manager"}))
+
+    def test_the_issuer_of_a_release_or_permit_is_not_the_person_who_asked(self):
+        for name, record in (("release_authorization", RELEASE), ("operational_permit", PERMIT)):
+            own = {**record, "issuer_person_id": record["requested_by_person_id"]}
+            self.assertEqual(wf.record_problems(name, own), ["issuer_person_id: the issuer is the person who asked"])
+
+    def test_no_kind_of_authority_replaces_a_missing_one(self):
+        seen = set()
+        for row in TRUTH["authority_decision"]:
+            allowed = {tuple(combo) for combo in row["allowed_when"]}
+            for combo in itertools.product((False, True), repeat=3):
+                expected = "ALLOW" if combo in allowed else "DENY"
+                self.assertEqual(au.authority_decision(row["action_class"], *combo), expected, (row["action_class"], combo))
+            seen.add(row["action_class"])
+        self.assertEqual(seen - {"NOT_A_CLASS"}, set(au.ACTION_REQUIREMENTS))
+        for action_class, required in au.ACTION_REQUIREMENTS.items():
+            self.assertIn(au.ACCESS_GRANT, required, action_class)
+        # Reading a document and a passing lab result do not release a lot or clear work.
+        self.assertEqual(au.authority_decision("LOT_DISPATCH", True, False, True), "DENY")
+        self.assertEqual(au.authority_decision("WORK_EXECUTION", True, True, False), "DENY")
+
+
+class ApprovalRuleTests(unittest.TestCase):
+    """WM2-AUTH-01: maker-checker, control levels, delegation and the fate of an undecided request."""
+
+    def test_maker_checker_truth_table(self):
+        for row in TRUTH["maker_checker"]:
+            problems = au.maker_checker_problems(row["proposer"], row["approver"], row["approver_is_human"])
+            self.assertEqual(problems == [], row["allowed"], row["rule"])
+        self.assertEqual(au.maker_checker_problems("PER-101", "PER-101", True), ["approver: the approver is the proposer"])
+        for not_true in (1, "true", None):
+            self.assertIn("approver: must be a human", au.maker_checker_problems("PER-101", "PER-102", not_true))
+
+    def test_a_dual_hatted_person_cannot_approve_the_person_s_own_proposal(self):
+        rachel = person("Rachel Cho")
+        self.assertEqual(wf.roles_at(SLICE, rachel, NOW), frozenset({"Finance Controller", "Credit Manager"}))
+        self.assertNotEqual(au.maker_checker_problems(rachel, rachel, True), [])
+        self.assertEqual(wf.approval_route(SLICE, "APPROVE_ACTION", "CREDIT_LIMIT_OVERRIDE", NOW, rachel), [])
+        nadia = person("Nadia Okafor")
+        self.assertEqual([step["person_id"] for step in wf.approval_route(SLICE, "APPROVE_ACTION", "CREDIT_LIMIT_OVERRIDE", NOW, nadia)], [rachel])
+
+    def test_no_write_back_reaches_control_levels_0_to_2(self):
+        covered = set()
+        for row in TRUTH["ot_write"]:
+            for level in row["levels"]:
+                self.assertEqual(au.ot_write_decision(level, row["autonomous"], row["human_approved"]), row["expected"], row["rule"])
+                covered.add((level, row["autonomous"], row["human_approved"]))
+        self.assertEqual(len(covered), 5 * 2 * 2)
+        for level in (-1, 5, 3.0, "3", None, True):
+            self.assertEqual(au.ot_write_decision(level, False, True), "DENY", level)
+
+    def test_an_undecided_request_escalates_and_then_expires(self):
+        for row in TRUTH["approval_state"]:
+            got = au.approval_state(row["requested_at"], row["now"], row["escalate_after"], row["expire_after"], row["decided"])
+            self.assertEqual(got, row["expected"], row)
+        for bad in ((-1, 5), (6, 5)):
+            with self.assertRaises(ValueError):
+                au.approval_state(0, 1, bad[0], bad[1], False)
+
+    @given(st.integers(0, 10**6), st.integers(0, 10**6), st.integers(0, 1000), st.integers(0, 1000), st.booleans())
+    @settings(max_examples=400, deadline=None)
+    def test_a_request_cannot_stay_pending_past_its_expiry(self, requested, waited, escalate, extra, decided):
+        state = au.approval_state(requested, requested + waited, escalate, escalate + extra, decided)
+        if decided:
+            self.assertEqual(state, "DECIDED")
+        elif waited >= escalate + extra:
+            self.assertEqual(state, "EXPIRED")
+        else:
+            self.assertEqual(state, "ESCALATED" if waited >= escalate else "PENDING")
+
+    def test_a_delegation_covers_one_person_one_policy_and_its_own_interval(self):
+        delegation = next(row for row in SLICE["delegations"] if row["delegation_id"] == "DEL-01")
+        inside = clocks.utc_z_to_micros(delegation["valid_from_utc"]) + 1
+        check = lambda **changes: au.acting_for_problems(SLICE["delegations"], **{  # noqa: E731
+            "acting_for_assignment_id": delegation["delegator_assignment_id"],
+            "delegate_person_id": delegation["delegate_person_id"], "policy_id": delegation["policy_ids"][0],
+            "at": inside, "delegator_holds_assignment": True, **changes})
+        self.assertEqual(check(), [])
+        self.assertNotEqual(check(delegate_person_id=person("Carla Jenkins")), [])
+        self.assertNotEqual(check(policy_id="AP-02"), [])
+        self.assertNotEqual(check(acting_for_assignment_id="ASG-001"), [])
+        self.assertNotEqual(check(at=clocks.utc_z_to_micros(delegation["valid_from_utc"]) - 1), [])
+        self.assertNotEqual(check(at=clocks.utc_z_to_micros(delegation["valid_until_utc"])), [])
+        self.assertEqual(check(at=clocks.utc_z_to_micros(delegation["valid_until_utc"]) - 1), [])
+        self.assertNotEqual(check(at=clocks.utc_z_to_micros(delegation["recorded_at_utc"]) - 1), [])
+        # A delegation gives only what its delegator holds.
+        self.assertNotEqual(check(delegator_holds_assignment=False), [])
+
+
+class IdentityAndHistoryTests(unittest.TestCase):
+    def test_a_handle_resolves_only_when_exactly_one_mapping_is_in_force(self):
+        rows = [
+            {"person_id": "PER-101", "source_system": "cmms", "native_handle": "leadop_d",
+             "recorded_at_utc": "2026-01-01T00:00:00.000000Z", "valid_from_utc": "2026-01-01T00:00:00.000000Z",
+             "valid_until_utc": "2026-06-01T00:00:00.000000Z", "revocation": None},
+            {"person_id": "PER-102", "source_system": "cmms", "native_handle": "LEADOP_D",
+             "recorded_at_utc": "2026-06-20T00:00:00.000000Z", "valid_from_utc": "2026-07-01T00:00:00.000000Z",
+             "valid_until_utc": None, "revocation": None},
+        ]
+        resolve = lambda handle, at, system="cmms", data=rows: au.resolve_identity(  # noqa: E731
+            data, source_system=system, native_handle=handle, at=clocks.utc_z_to_micros(at))
+        self.assertEqual(resolve("leadop_d", "2026-03-01T00:00:00.000000Z"), "PER-101")
+        self.assertEqual(resolve(" LeadOp_D ", "2026-03-01T00:00:00.000000Z"), "PER-101")
+        self.assertEqual(resolve("leadop_d", "2026-06-01T00:00:00.000000Z"), "UNRESOLVED")
+        self.assertEqual(resolve("leadop_d", "2026-06-15T00:00:00.000000Z"), "UNRESOLVED")
+        self.assertEqual(resolve("leadop_d", "2026-07-01T00:00:00.000000Z"), "PER-102")
+        self.assertEqual(resolve("leadop_d", "2026-03-01T00:00:00.000000Z", system="erpnext"), "UNRESOLVED")
+        self.assertEqual(resolve("nobody", "2026-03-01T00:00:00.000000Z"), "UNRESOLVED")
+        overlap = [rows[0], {**rows[1], "valid_from_utc": "2026-05-01T00:00:00.000000Z", "recorded_at_utc": "2026-05-01T00:00:00.000000Z"}]
+        self.assertEqual(resolve("leadop_d", "2026-05-15T00:00:00.000000Z", data=overlap), "UNRESOLVED")
+        same_person_twice = [rows[0], {**rows[0], "valid_until_utc": None}]
+        self.assertEqual(resolve("leadop_d", "2026-03-01T00:00:00.000000Z", data=same_person_twice), "PER-101")
+
+    def test_a_sound_decision_history_has_no_problem_and_reading_is_not_reliance(self):
+        history = sound_history()
+        for record in history:
+            self.assertEqual(wf.record_problems("r22_decision_record", record), [], record["record_type"])
+        self.assertEqual(au.r22_problems(history), [])
+        self.assertEqual({record["record_type"] for record in history}, set(au.R22_RECORD_TYPES))
+        # Two revisions were read. Only one was relied on.
+        self.assertEqual(au.relied_evidence(history), frozenset({"EV-7.r3"}))
+        without_reliance = [record for record in history if record["record_type"] != "relied_on_evidence"]
+        self.assertEqual(au.relied_evidence(without_reliance), frozenset())
+        self.assertEqual(au.r22_problems(without_reliance), [])
+
+    def test_unsound_decision_histories_are_reported(self):
+        def problems(change):
+            history = sound_history()
+            change(history)
+            return au.r22_problems(history)
+
+        self.assertTrue(any("had not read" in p for p in problems(lambda h: h.pop(1))))
+        self.assertTrue(any("had not read" in p for p in problems(lambda h: h[3].update(recorded_at_utc="2026-06-15T13:05:00.000000Z"))))
+        self.assertTrue(any("had not read" in p for p in problems(lambda h: h[3].update(person_id="PER-101"))))
+        self.assertTrue(any("not an eligible principal" in p for p in problems(lambda h: h[4].update(person_id="PER-109"))))
+        self.assertTrue(any("no eligible_principals" in p for p in problems(lambda h: h.pop(0))))
+        self.assertTrue(any("executed before" in p for p in problems(lambda h: h[5].update(recorded_at_utc="2026-06-15T13:20:59.999999Z"))))
+        self.assertTrue(any("without an approval" in p for p in problems(lambda h: h[4].update(outcome="DENIED"))))
+        self.assertTrue(any("no authorization_decision" in p for p in problems(lambda h: h.pop(4))))
+        self.assertTrue(any("more than one" in p for p in problems(lambda h: h.append({**h[4], "record_id": "R22-9"}))))
+        self.assertTrue(any("share an identifier" in p for p in problems(lambda h: h[2].update(record_id="R22-2"))))
+        self.assertEqual(problems(lambda h: h[2].update(decision_id="DEC-2")), ["decision_id: the records belong to more than one decision"])
+        self.assertTrue(any("not a decision record" in p for p in problems(lambda h: h.append({**h[1], "record_id": "R22-9", "record_type": "delivery_receipt"}))))
+
+    def test_dissent_and_override_are_records_of_their_own(self):
+        history = sound_history()
+        dissent = r22("dissent", "R22-7", "2026-06-15T13:22:00.000000Z", person_id="PER-101", role_name="Lead Operator", reason="The lot result was not final")
+        override = r22("override", "R22-8", "2026-06-15T13:24:00.000000Z", person_id="PER-102", role_name="Shift Supervisor", overrides_record_id="R22-7", reason="Retest passed")
+        for record in (dissent, override):
+            self.assertEqual(wf.record_problems("r22_decision_record", record), [])
+        self.assertEqual(au.r22_problems(history + [dissent, override]), [])
+        stray = {**override, "overrides_record_id": "R22-77"}
+        self.assertTrue(any("not in this decision" in p for p in au.r22_problems(history + [dissent, stray])))
+        self.assertNotEqual(wf.record_problems("r22_decision_record", {**dissent, "reason": ""}), [])
+        self.assertNotEqual(wf.record_problems("r22_decision_record", {**history[4], "acting_for_assignment_id": "someone"}), [])
+        self.assertEqual(wf.record_problems("r22_decision_record", {**history[4], "acting_for_assignment_id": "ASG-002"}), [])
+
+    def test_visibility_is_one_row_per_role_and_never_comma_joined(self):
+        catalog = [row["role_name"] for row in SLICE["roles"]]
+        rows = views.ece_visibility(SLICE, ["Shift Supervisor", "Lead Operator"])
+        self.assertEqual([row["role_name"] for row in rows], catalog)
+        self.assertEqual({row["role_name"] for row in rows if row["visible"]}, {"Shift Supervisor", "Lead Operator"})
+        self.assertEqual(sum(row["visible"] for row in views.ece_visibility(SLICE, [])), 0)
+        self.assertEqual(au.role_scope_problems(["Shift Supervisor, Lead Operator"], catalog),
+                         ["visible_roles: an entry joins several roles"])
+        self.assertEqual(au.role_scope_problems("Shift Supervisor, Lead Operator", catalog),
+                         ["visible_roles: expected a list with one role name per entry"])
+        self.assertEqual(au.role_scope_problems(["Planner"], catalog), ["visible_roles: Planner is not a workforce_v2 role"])
+        for bad in ("Shift Supervisor, Lead Operator", ["Shift Supervisor, Lead Operator"], ["Planner"],
+                    ["Shift Supervisor", "Shift Supervisor"], None, [7]):
+            self.assertNotEqual(au.role_scope_problems(bad, catalog), [], bad)
+            with self.assertRaises(ValueError):
+                views.ece_visibility(SLICE, bad)
+
+
+class WorkforceSliceTests(unittest.TestCase):
+    def test_the_committed_slice_is_what_the_generator_writes(self):
+        built = generator.build_slice()
+        committed = generator.FIXTURE_PATH.read_text(encoding="utf-8")
+        self.assertEqual(built["generator"], json.loads(committed)["generator"])
+        self.assertTrue(generator.render(built) == committed, "the committed slice is not the generator's output")
+        self.assertEqual(generator.render(generator.build_slice()), generator.render(built))
+        self.assertEqual(generator.main(["--check"]), 0)
+        self.assertEqual(wf.record_problems("workforce_v2", built), [])
+
+    def test_it_has_the_eleven_entities_and_no_talent_data(self):
+        entities = ("persons", "org_units", "organizations", "roles", "positions", "assignments", "reporting_lines",
+                    "delegations", "shift_roster", "authority_policies", "source_user_identities")
+        for name in entities:
+            self.assertTrue(SLICE[name], name)
+        keys: set[str] = set()
+
+        def collect(value):
+            if isinstance(value, dict):
+                keys.update(key.lower() for key in value)
+                for item in value.values():
+                    collect(item)
+            elif isinstance(value, list):
+                for item in value:
+                    collect(item)
+
+        collect(SLICE)
+        for word in ("rating", "review", "skill", "promotion", "career", "salary", "goal", "grade", "competenc"):
+            self.assertEqual([key for key in keys if word in key], [], word)
+        self.assertTrue(30 <= len(SLICE["persons"]) <= 40, len(SLICE["persons"]))
+        self.assertEqual(len(SLICE["roles"]), 27)
+        self.assertEqual([row["role_name"] for row in SLICE["roles"]], [name for name, _group in generator.ROLES])
+        self.assertEqual({row["provenance_class"] for name in entities if name != "shift_roster" for row in SLICE[name]}, {"SYNTHETIC"})
+
+    def test_identifiers_are_opaque_and_same_named_people_are_two_people(self):
+        ids = [row["person_id"] for row in SLICE["persons"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        for row in SLICE["persons"]:
+            self.assertRegex(row["person_id"], r"^PER-[0-9]{3}$")
+        by_name: dict[str, list[str]] = {}
+        for row in SLICE["persons"]:
+            by_name.setdefault(row["display_name"], []).append(row["person_id"])
+        self.assertEqual({name for name, found in by_name.items() if len(found) > 1}, {"Priya Nair"})
+        self.assertEqual(len(set(by_name["Priya Nair"])), 2)
+        self.assertEqual(wf.roles_at(SLICE, person("Priya Nair", "Product Scheduler"), NOW), frozenset({"Product Scheduler"}))
+        self.assertEqual(wf.roles_at(SLICE, person("Priya Nair", "Process Safety Lead"), NOW), frozenset({"Process Safety Lead"}))
+        self.assertNotEqual(person("Hannah Lind"), person("Hannah Lindqvist"))
+        self.assertEqual(SLICE["messiness"]["same_name_people"], [{"display_name": "Priya Nair", "person_ids": sorted(by_name["Priya Nair"])}])
+        self.assertEqual(SLICE["messiness"]["similar_name_people"][0]["person_ids"], [person("Hannah Lindqvist"), person("Hannah Lind")])
+        # The order of identifiers is not the order of names or of the roster in the generator.
+        by_id = [row["display_name"] for row in sorted(SLICE["persons"], key=lambda row: row["person_id"])]
+        self.assertNotEqual(by_id, sorted(by_id))
+        self.assertNotEqual(by_id, [name for _key, name, _source in generator._PEOPLE])
+
+    def test_the_names_of_frozen_artifacts_map_to_people_of_the_slice(self):
+        early = "2025-09-15T15:00:00.000000Z"
+        self.assertEqual(set(views.PPC018_ROLE_CROSSWALK), set(ROLE_PERSONAS))
+        for old_role, persona in ROLE_PERSONAS.items():
+            canonical = views.PPC018_ROLE_CROSSWALK[old_role]
+            self.assertIn(canonical, wf.roles_at(SLICE, person(persona["name"], canonical, early), early), old_role)
+        # Imported here because the frozen Unit 5A module loads scipy, which only two tests need.
+        from generators.unit5a_v2_domain_bundle import (
+            INTERNAL_ALLOWED_ROLES, SHARED_CONTRACTOR_ROLES, build_people_roles_slice)
+        frozen = build_people_roles_slice()
+        self.assertEqual({row["role"] for row in frozen["authorities"]}, set(views.UNIT5A_AUTHORITY_CROSSWALK))
+        for row in frozen["authorities"]:
+            name = row["display_name"].removesuffix(" (Synthetic)")
+            canonical = views.UNIT5A_AUTHORITY_CROSSWALK[row["role"]]
+            self.assertIn(canonical, wf.roles_at(SLICE, person(name, canonical), NOW), row["role"])
+        self.assertEqual(SLICE["craft_daily_caps"], frozen["craft_daily_caps"])
+        contractors = {row["organization_id"]: row["name"] for row in SLICE["organizations"] if row["kind"] == "CONTRACTOR"}
+        self.assertEqual(contractors, {row["contractor_id"]: row["name"] for row in frozen["contractors"]})
+        self.assertEqual(set(views.UNIT5A_ROLE_CROSSWALK), set(SHARED_CONTRACTOR_ROLES))
+        self.assertEqual(len(INTERNAL_ALLOWED_ROLES) + 1, 7)
+
+    def test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic(self):
+        governance = SLICE["governance"]
+        self.assertEqual(governance["real_repository_identity_steward"], "OWNER_PENDING")
+        self.assertEqual(governance["adr_0056_ownership"], "OWNER_PENDING")
+        steward = governance["simulation_identity_steward"]
+        self.assertEqual((steward["label"], steward["provenance_class"]), ("SYNTHETIC Site Identity Steward", "SYNTHETIC"))
+        self.assertIn("IDENTITY_STEWARD", wf.roles_at(SLICE, steward["person_id"], NOW))
+        for change in ({"real_repository_identity_steward": "Hamid"}, {"adr_0056_ownership": "DECIDED"}):
+            edited = copy.deepcopy(SLICE)
+            edited["governance"].update(change)
+            self.assertNotEqual(wf.record_problems("workforce_v2", edited), [])
+
+    def test_standards_alignment_keeps_raci_design_time(self):
+        self.assertEqual(SLICE["standards"]["org"], "http://www.w3.org/ns/org#")
+        self.assertTrue(all(row["aligned_class_iri"] == SLICE["standards"]["org"] + "Role" for row in SLICE["roles"]))
+        self.assertTrue(all(row["aligned_class_iri"] == SLICE["standards"]["party"] + "Person" for row in SLICE["persons"]))
+        self.assertTrue(all(row["design_time_raci_class_iri"] == SLICE["standards"]["design_time_raci"] for row in SLICE["authority_policies"]))
+        for name in ("assignments", "delegations", "access_grants"):
+            self.assertNotIn("ResponsibilityAssignment", json.dumps(SLICE[name]))
+
+    def test_every_assignment_position_and_seat_is_consistent_over_the_whole_world(self):
+        for day in list(cal.world_business_days())[::7] + [cal.WORLD_LAST_BUSINESS_DAY]:
+            at_utc = cal.shift_bounds(day, "DAY")[0]
+            for position in SLICE["positions"]:
+                wf.holder_at(SLICE, position["position_id"], at_utc)  # raises when two people hold one seat
+        self.assertEqual(wf.record_problems("workforce_v2", SLICE), [])
+
+    def test_a_slice_with_a_broken_reference_or_interval_is_refused(self):
+        def problems(change):
+            edited = copy.deepcopy(SLICE)
+            change(edited)
+            return wf.record_problems("workforce_v2", edited)
+
+        self.assertTrue(any("unknown person or position" in p for p in problems(lambda s: s["assignments"][0].update(person_id="PER-999"))))
+        self.assertTrue(any("used twice" in p for p in problems(lambda s: s["persons"][1].update(person_id=s["persons"][0]["person_id"]))))
+        self.assertTrue(any("not later than valid_from_utc" in p for p in problems(lambda s: s["delegations"][0].update(valid_until_utc=s["delegations"][0]["valid_from_utc"]))))
+        self.assertTrue(any("role_id and role_name disagree" in p for p in problems(lambda s: s["positions"][0].update(role_name="Lead Operator"))))
+        self.assertTrue(any("unknown principal" in p for p in problems(lambda s: s["access_grants"][0]["principal"].update(id="Planner"))))
+        self.assertTrue(any("not the role catalog" in p for p in problems(lambda s: s["roles"].pop())))
+        self.assertTrue(any("reports to itself" in p for p in problems(lambda s: s["reporting_lines"][0].update(to_position_id=s["reporting_lines"][0]["from_position_id"]))))
+        self.assertNotEqual(problems(lambda s: s["assignments"][0].update(valid_from_utc="2025-07-01T05:00:00Z")), [])
+        self.assertNotEqual(problems(lambda s: s["messiness"]["delegations"][0]["used_at_utc"].__setitem__(0, "2026-02-30T00:00:00.000000Z")), [])
+        self.assertNotEqual(problems(lambda s: s["persons"][0].update(display_name="Victor Solis\n")), [])
+        self.assertNotEqual(problems(lambda s: s.update(rating=5)), [])
+
+
+class MessinessTests(unittest.TestCase):
+    """The six organizational messiness cases of ADR-0093, with the counts issue 235 fixed."""
+
+    def test_the_counts_are_the_calibrated_ones(self):
+        counts = wf.messiness_counts(SLICE)
+        for key, expected in wf.MESSINESS_COUNTS.items():
+            if key in ("vacant_seat_min_days", "min_handles_per_person"):
+                self.assertGreaterEqual(counts[key], expected, key)
+            else:
+                self.assertEqual(counts[key], expected, key)
+        self.assertEqual(set(counts), set(wf.MESSINESS_COUNTS))
+
+    def test_case_1_delegations_work_inside_their_interval_and_not_after(self):
+        assignments = {row["assignment_id"]: row for row in SLICE["assignments"]}
+        delegations = {row["delegation_id"]: row for row in SLICE["delegations"]}
+        uses = 0
+        for case in SLICE["messiness"]["delegations"]:
+            delegation = delegations[case["delegation_id"]]
+            for used_at in case["used_at_utc"]:
+                at = clocks.utc_z_to_micros(used_at)
+                problems = au.acting_for_problems(
+                    SLICE["delegations"], acting_for_assignment_id=delegation["delegator_assignment_id"],
+                    delegate_person_id=delegation["delegate_person_id"], policy_id=delegation["policy_ids"][0], at=at,
+                    delegator_holds_assignment=au.record_in_force(assignments[delegation["delegator_assignment_id"]], at))
+                self.assertEqual(problems == [], case["expected_in_force"], case)
+                uses += 1
+            self.assertEqual(case["expected_in_force"], case["case"] == "VALID")
+        self.assertEqual(uses, 6 + 2 * 2)
+
+    def test_case_1_an_absent_holder_s_delegate_decides_and_the_holder_decides_again_afterwards(self):
+        delegation = SLICE["delegations"][0]
+        inside = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_from_utc"]) + cal.HOUR_MICROS)
+        route = lambda at: [(step["person_id"], step["via"]) for step in wf.approval_route(  # noqa: E731
+            SLICE, "APPROVE_ACTION", "OPERATING_PLAN_CHANGE", at, "PER-000")]
+        self.assertEqual(route(inside), [(person("Marcus Cole"), "DELEGATE")])
+        self.assertEqual(route(delegation["valid_until_utc"]), [(person("Victor Solis"), "HOLDER")])
+        before = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_from_utc"]) - 1)
+        self.assertEqual(route(before), [(person("Victor Solis"), "HOLDER")])
+
+    def test_every_delegate_of_an_absent_holder_may_decide_except_the_proposer(self):
+        # Two delegates cover the same absent holder, and one of them is the proposer.
+        delegation = SLICE["delegations"][0]
+        inside = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_from_utc"]) + cal.HOUR_MICROS)
+        proposer = person("Carla Jenkins")
+        second = {**delegation, "delegation_id": "DEL-99", "delegate_person_id": proposer}
+        route = lambda rows: [(step["person_id"], step["via"]) for step in wf.approval_route(  # noqa: E731
+            {**SLICE, "delegations": rows}, "APPROVE_ACTION", "OPERATING_PLAN_CHANGE", inside, proposer)]
+        rest = SLICE["delegations"][1:]
+        self.assertEqual(route([delegation, second, *rest]), [(person("Marcus Cole"), "DELEGATE")])
+        self.assertEqual(route([second, delegation, *rest]), [(person("Marcus Cole"), "DELEGATE")])
+        # With the proposer as the only delegate nobody may decide. The line manager, the VP
+        # Supply and Operations, holds no role the policy names and does not stand in.
+        self.assertEqual(route([second, *rest]), [])
+
+    def test_case_2_every_shift_has_one_crew_and_the_six_clock_change_shifts_are_in_the_roster(self):
+        crews: dict[str, int] = {}
+        for day in cal.world_business_days():
+            day_crew, night_crew = wf.crew_on_shift(SLICE, day, "DAY"), wf.crew_on_shift(SLICE, day, "NIGHT")
+            self.assertNotEqual(day_crew, night_crew, day)
+            self.assertEqual((day_crew, night_crew), (generator.crew_on_shift(day, "DAY"), generator.crew_on_shift(day, "NIGHT")))
+            crews[day_crew] = crews.get(day_crew, 0) + 1
+        self.assertEqual(crews, {crew: 274 for crew in "ABCD"})
+        rows = SLICE["shift_roster"]["dst_night_shifts"]
+        self.assertEqual(sorted(row["hours"] for row in rows), [11, 11, 11, 13, 13, 13])
+        positions = {row["position_id"]: row for row in SLICE["positions"]}
+        for row, (dst_day, _hours) in zip(rows, cal.DST_BUSINESS_DAYS):
+            start_day = date.fromisoformat(row["shift_start_day"])
+            self.assertEqual(start_day, dst_day - timedelta(days=1))
+            self.assertEqual((row["start_utc"], row["end_utc"]), cal.shift_bounds(start_day, "NIGHT"))
+            self.assertEqual(row["hours"], cal.shift_hours(start_day, "NIGHT"))
+            self.assertEqual(row["crew"], wf.crew_on_shift(SLICE, start_day, "NIGHT"))
+            self.assertEqual(row["handoff_to_crew"], wf.crew_on_shift(SLICE, dst_day, "DAY"))
+            self.assertEqual(row["handoff_at_utc"], cal.shift_bounds(dst_day, "DAY")[0])
+            self.assertEqual(positions[row["supervisor_position_id"]]["crew"], row["crew"])
+            self.assertIsNotNone(wf.holder_at(SLICE, row["supervisor_position_id"], row["start_utc"]))
+            self.assertIsNotNone(wf.holder_at(SLICE, row["handoff_to_supervisor_position_id"], row["handoff_at_utc"]))
+        self.assertEqual(SLICE["messiness"]["dst_shift_days"], [row["shift_start_day"] for row in rows])
+
+    def test_case_3_expired_revoked_and_backdated_grants_answer_as_recorded(self):
+        probes = 0
+        for case in SLICE["messiness"]["access_grants"]:
+            answers = []
+            for probe in case["probes"]:
+                got = wf.access_for_person(SLICE, person_id=case["person_id"], action=case["action"],
+                                           resource=case["resource"], channel="workspace", at_utc=probe["at_utc"])
+                self.assertEqual(got, probe["expected"], (case["grant_id"], case["case"], probe))
+                answers.append(got)
+                probes += 1
+            self.assertEqual(set(answers), {"ALLOW", "DENY"}, case["grant_id"])
+        self.assertEqual(probes, 27)
+        revoked = [case for case in SLICE["messiness"]["access_grants"] if case["case"] == "REVOKED"]
+        grants = {row["grant_id"]: row for row in SLICE["access_grants"]}
+        earlier = [g for g in (grants[case["grant_id"]] for case in revoked)
+                   if g["revocation"]["effective_at_utc"] < g["revocation"]["recorded_at_utc"]]
+        self.assertEqual(len(earlier), 2)
+        for case in SLICE["messiness"]["access_grants"]:
+            if case["case"] == "BACKDATED":
+                self.assertLess(grants[case["grant_id"]]["valid_from_utc"], grants[case["grant_id"]]["recorded_at_utc"])
+
+    def test_case_4_every_unauthorized_attempt_is_denied(self):
+        attempts = SLICE["messiness"]["unauthorized_attempts"]
+        for attempt in attempts:
+            got = wf.access_for_login(SLICE, source_system=attempt["source_system"], native_handle=attempt["native_handle"],
+                                      action=attempt["action"], resource=attempt["resource"], channel=attempt["channel"],
+                                      at_utc=attempt["at_utc"])
+            self.assertEqual((got, attempt["expected_decision"]), ("DENY", "DENY"), attempt["attempt_id"])
+        self.assertEqual(len({attempt["reason_class"] for attempt in attempts}), 6)
+        # The contractor holds a personal ALLOW that would open finance if DENY did not win.
+        pair = SLICE["messiness"]["deny_over_allow"]
+        grants = {row["grant_id"]: row for row in SLICE["access_grants"]}
+        self.assertEqual((grants[pair["deny_grant_id"]]["effect"], grants[pair["allow_grant_id"]]["effect"]), ("DENY", "ALLOW"))
+        contractor = grants[pair["allow_grant_id"]]["principal"]["id"]
+        at = clocks.utc_z_to_micros(attempts[0]["at_utc"])
+        without_deny = [row for row in SLICE["access_grants"] if row["grant_id"] != pair["deny_grant_id"]]
+        self.assertEqual(au.access_decision(
+            without_deny, person_id=contractor, role_names=wf.roles_at(SLICE, contractor, attempts[0]["at_utc"]),
+            action="READ", resource="finance", channel="workspace", requested_cutoff=at, session_cutoff=at,
+            session_expires_at=at + 1, server_now=at), "ALLOW")
+        self.assertEqual(wf.resolve_person(SLICE, attempts[0]["source_system"], attempts[0]["native_handle"], attempts[0]["at_utc"]), contractor)
+
+    def test_case_5_every_person_has_divergent_handles_and_recycled_and_orphan_logins_fail_closed(self):
+        handles: dict[str, dict[str, str]] = {}
+        for row in SLICE["source_user_identities"]:
+            handles.setdefault(row["person_id"], {})[row["source_system"]] = row["native_handle"]
+        self.assertEqual(set(handles), {row["person_id"] for row in SLICE["persons"]})
+        for person_id, found in handles.items():
+            self.assertGreaterEqual(len(found), 2, person_id)
+            self.assertGreaterEqual(len({handle.casefold() for handle in found.values()}), 2, person_id)
+        for system in ("erpnext", "cmms", "tar_p6"):
+            self.assertGreaterEqual(sum(system in found for found in handles.values()), 8, system)
+        for case in SLICE["messiness"]["recycled_logins"]:
+            resolve = lambda at: wf.resolve_person(SLICE, case["source_system"], case["native_handle"], at)  # noqa: E731
+            before = clocks.micros_to_utc_z(clocks.utc_z_to_micros(case["first_holder_until_utc"]) - 1)
+            self.assertEqual(resolve(before), case["first_person_id"])
+            self.assertEqual(resolve(case["first_holder_until_utc"]), "UNRESOLVED")
+            self.assertEqual(resolve(case["gap_probe_utc"]), "UNRESOLVED")
+            self.assertEqual(resolve(case["second_holder_from_utc"]), case["second_person_id"])
+            self.assertNotEqual(case["first_person_id"], case["second_person_id"])
+        for orphan in SLICE["messiness"]["orphan_handles"]:
+            for at in (orphan["seen_at_utc"], cal.WORLD_OPEN_UTC, NOW):
+                self.assertEqual(wf.resolve_person(SLICE, orphan["source_system"], orphan["native_handle"], at), "UNRESOLVED")
+            self.assertEqual(wf.access_for_login(SLICE, source_system=orphan["source_system"], native_handle=orphan["native_handle"],
+                                                 action="READ", resource="cmms", channel="workspace", at_utc=orphan["seen_at_utc"]), "DENY")
+
+    def test_case_6_two_people_hold_two_seats_and_one_seat_is_vacant_with_an_acting_line(self):
+        positions = {row["position_id"]: row["role_name"] for row in SLICE["positions"]}
+        for hat in SLICE["messiness"]["dual_hatted"]:
+            self.assertEqual(wf.roles_at(SLICE, hat["person_id"], NOW), frozenset(positions[p] for p in hat["position_ids"]))
+            self.assertEqual(len(hat["position_ids"]), 2)
+        double = [row["person_id"] for row in SLICE["persons"] if len(wf.roles_at(SLICE, row["person_id"], NOW)) > 1]
+        self.assertEqual(sorted(double), sorted(hat["person_id"] for hat in SLICE["messiness"]["dual_hatted"]))
+        seat = SLICE["messiness"]["vacant_seat"]
+        self.assertGreaterEqual(seat["days"], 14)
+        start, end = clocks.utc_z_to_micros(seat["vacant_from_utc"]), clocks.utc_z_to_micros(seat["vacant_until_utc"])
+        self.assertEqual((end - start) // (24 * cal.HOUR_MICROS), seat["days"])
+        self.assertIsNotNone(wf.holder_at(SLICE, seat["position_id"], clocks.micros_to_utc_z(start - 1)))
+        for at in (start, (start + end) // 2, end - 1):
+            self.assertIsNone(wf.holder_at(SLICE, seat["position_id"], clocks.micros_to_utc_z(at)))
+        self.assertIsNotNone(wf.holder_at(SLICE, seat["position_id"], clocks.micros_to_utc_z(end)))
+        line = next(row for row in SLICE["reporting_lines"] if row["reporting_line_id"] == seat["acting_reporting_line_id"])
+        self.assertEqual((line["kind"], line["valid_from_utc"], line["valid_until_utc"]), ("ACTING", seat["vacant_from_utc"], seat["vacant_until_utc"]))
+        self.assertEqual(positions[line["to_position_id"]], "Refinery Operations Manager")
+
+    def test_case_6_a_manager_outside_the_lab_never_issues_a_release_during_the_vacancy(self):
+        seat = SLICE["messiness"]["vacant_seat"]
+        during = clocks.micros_to_utc_z(clocks.utc_z_to_micros(seat["vacant_from_utc"]) + 9 * 24 * cal.HOUR_MICROS)
+        route = lambda at, proposer="PER-000": [step["person_id"] for step in wf.approval_route(  # noqa: E731
+            SLICE, "ISSUE_RELEASE_AUTHORIZATION", None, at, proposer)]
+        coordinator = person("Samira Patel")
+        # The acting line points at the Refinery Operations Manager, who holds no Lab and Quality role.
+        line = next(row for row in SLICE["reporting_lines"] if row["reporting_line_id"] == seat["acting_reporting_line_id"])
+        manager = wf.holder_at(SLICE, line["to_position_id"], during)["person_id"]
+        self.assertNotIn(manager, route(during), "a manager outside Lab and Quality is on the release route")
+        self.assertEqual(sorted(route("2026-06-15T15:00:00.000000Z")), sorted([coordinator, person("Walter Brandt", at_utc="2026-06-15T15:00:00.000000Z")]))
+        self.assertEqual(route(during), [coordinator])
+        # When the coordinator asks for the release, nobody in Lab and Quality is left to issue it.
+        self.assertEqual(route(during, coordinator), [])
+        self.assertNotIn(person("Victor Solis"), route(during, coordinator))
+        self.assertEqual(sorted(route(NOW)), sorted([coordinator, person("Anjali Deshmukh")]))
+
+
+class ProjectionTests(unittest.TestCase):
+    def test_every_view_agrees_with_the_slice_and_is_a_copy(self):
+        before = json.dumps(SLICE, sort_keys=True)
+        for name, build in views.VIEWS.items():
+            view = build(SLICE, NOW)
+            self.assertEqual(views.view_problems(SLICE, view), [], name)
+            self.assertEqual((view["view"], view["read_only"], view["provenance_class"], view["as_of_utc"]), (name, True, "DERIVED", NOW))
+            self.assertEqual(build(SLICE, NOW), view)
+            for value in view.values():
+                if isinstance(value, (list, dict)):
+                    value.clear()
+            self.assertEqual(json.dumps(SLICE, sort_keys=True), before, name)
+            self.assertNotEqual(build(SLICE, NOW), view)
+        self.assertEqual(set(views.VIEWS), {"unit5a_tar", "backcasting", "ece", "native_systems"})
+
+    def test_a_view_that_names_an_unknown_person_or_role_is_reported(self):
+        view = views.backcasting_view(SLICE, NOW)
+        view["roles"][0]["person_ids"].append("PER-999")
+        view["roles"][1]["canonical_roles"].append("Planner")
+        self.assertEqual(len(views.view_problems(SLICE, view)), 2)
+
+    def test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps(self):
+        from generators.unit5a_v2_domain_bundle import build_people_roles_slice
+        view = views.unit5a_tar_view(SLICE, NOW)
+        frozen = build_people_roles_slice()
+        self.assertEqual([row["role"] for row in view["allowed_roles"]], frozen["allowed_roles"])
+        self.assertEqual(len(view["allowed_roles"]), 7)
+        self.assertEqual(
+            [(row["role"], [holder["display_name"] + " (Synthetic)" for holder in row["holders"]]) for row in view["authorities"]],
+            [(row["role"], [row["display_name"]]) for row in frozen["authorities"]])
+        self.assertEqual(view["craft_daily_caps"], frozen["craft_daily_caps"])
+        self.assertEqual([(row["contractor_id"], row["name"], row["review_lane_role"]) for row in view["contractors"]],
+                         [(row["contractor_id"], row["name"], row["review_lane_role"]) for row in frozen["contractors"]])
+        self.assertTrue(all(len(row["reviewer_person_ids"]) == 1 for row in view["contractors"]))
+        self.assertTrue(all(row["person_ids"] for row in view["allowed_roles"]))
+
+    def test_the_backcasting_view_has_its_three_lowercase_roles(self):
+        view = views.backcasting_view(SLICE, NOW)
+        self.assertEqual([row["role"] for row in view["roles"]], ["planner", "controller", "assurance"])
+        self.assertTrue(all(row["person_ids"] for row in view["roles"]))
+        self.assertEqual(view["roles"][1]["person_ids"], [person("Rachel Cho")])
+
+    def test_no_view_gives_one_identifier_to_two_people_or_merges_the_two_priya_nairs(self):
+        names = {row["person_id"]: row["display_name"] for row in SLICE["persons"]}
+        ece = views.ece_view(SLICE, NOW)
+        listed = [row["person_id"] for row in ece["authors"]]
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(sorted(row["person_id"] for row in ece["authors"] if row["display_name"] == "Priya Nair"),
+                         sorted([person("Priya Nair", "Product Scheduler"), person("Priya Nair", "Process Safety Lead")]))
+        self.assertGreaterEqual({row["display_name"] for row in ece["authors"]}, {"Hannah Lind", "Hannah Lindqvist"})
+        self.assertTrue(all(row["display_name"] == names[row["person_id"]] for row in ece["authors"]))
+        self.assertEqual(len(ece["roles"]), 27)
+        unit5a = views.unit5a_tar_view(SLICE, NOW)
+        safety = next(row for row in unit5a["authorities"] if row["role"] == "Process Safety Lead")
+        self.assertEqual([holder["person_id"] for holder in safety["holders"]], [person("Priya Nair", "Process Safety Lead")])
+        backcasting = views.backcasting_view(SLICE, NOW)
+        self.assertIn(person("Priya Nair", "Product Scheduler"), backcasting["roles"][0]["person_ids"])
+        self.assertNotIn(person("Priya Nair", "Process Safety Lead"), backcasting["roles"][0]["person_ids"])
+
+    def test_the_native_view_lists_logins_in_force_and_leaves_out_orphans(self):
+        view = views.native_systems_view(SLICE, NOW)
+        self.assertEqual(set(view["systems"]), {"erpnext", "cmms", "tar_p6"})
+        for system, rows in view["systems"].items():
+            handles = [row["native_handle"].casefold() for row in rows]
+            self.assertEqual(len(handles), len(set(handles)), system)
+            for row in rows:
+                self.assertEqual(wf.resolve_person(SLICE, system, row["native_handle"], NOW), row["person_id"])
+        listed = {(system, row["native_handle"]) for system, rows in view["systems"].items() for row in rows}
+        for orphan in SLICE["messiness"]["orphan_handles"]:
+            self.assertNotIn((orphan["source_system"], orphan["native_handle"]), listed)
+        # One person's logins differ between the three systems.
+        victor = {system: row["native_handle"] for system, rows in view["systems"].items() for row in rows if row["person_id"] == person("Victor Solis")}
+        self.assertEqual(len(set(victor.values())), len(victor))
+        self.assertGreaterEqual(len(victor), 2)
+        # The recycled login names its first holder early and its second holder late, never both.
+        early = views.native_systems_view(SLICE, "2026-01-05T12:00:00.000000Z")["systems"]["cmms"]
+        case = SLICE["messiness"]["recycled_logins"][0]
+        self.assertIn({"native_handle": case["native_handle"], "person_id": case["first_person_id"]}, early)
+        self.assertIn({"native_handle": case["native_handle"], "person_id": case["second_person_id"]}, view["systems"]["cmms"])
+        gap = views.native_systems_view(SLICE, case["gap_probe_utc"])["systems"]["cmms"]
+        self.assertNotIn(case["native_handle"], [row["native_handle"] for row in gap])
+
+
+if __name__ == "__main__":
+    unittest.main()

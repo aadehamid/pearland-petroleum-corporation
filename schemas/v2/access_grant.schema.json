@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/access_grant.schema.json",
+  "title": "PPC Access Grant 2.0.0",
+  "description": "A dated permission to read data or to request an action on one channel (ADR-0093). The Access and Grants domain owns it. It clears no lot and no plant work: those need a Release Authorization or an Operational Permit, which are other records with another record_kind. The validity interval is half-open and a revocation is not retroactive; integration/v2/authority.py applies both rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record_kind",
+    "grant_id",
+    "principal",
+    "action",
+    "resource",
+    "channel",
+    "effect",
+    "valid_from_utc",
+    "valid_until_utc",
+    "recorded_at_utc",
+    "revocation",
+    "issuer_role",
+    "provenance_class"
+  ],
+  "properties": {
+    "record_kind": {
+      "const": "ACCESS_GRANT"
+    },
+    "grant_id": {
+      "type": "string",
+      "pattern": "^AG-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+    },
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "PERSON",
+            "ROLE"
+          ]
+        },
+        "id": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        }
+      }
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "*",
+        "READ",
+        "REQUEST_ACTION"
+      ]
+    },
+    "resource": {
+      "type": "string",
+      "pattern": "^(\\*|[a-z0-9][a-z0-9_:.-]{0,63})$(?![\\s\\S])"
+    },
+    "channel": {
+      "type": "string",
+      "pattern": "^(\\*|[a-z0-9][a-z0-9_:.-]{0,63})$(?![\\s\\S])"
+    },
+    "effect": {
+      "type": "string",
+      "enum": [
+        "ALLOW",
+        "DENY"
+      ]
+    },
+    "valid_from_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "valid_until_utc": {
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recorded_at_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "revocation": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recorded_at_utc",
+            "effective_at_utc"
+          ],
+          "properties": {
+            "recorded_at_utc": {
+              "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+            },
+            "effective_at_utc": {
+              "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+            }
+          }
+        }
+      ]
+    },
+    "issuer_role": {
+      "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
+    },
+    "provenance_class": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+    }
+  }
+}

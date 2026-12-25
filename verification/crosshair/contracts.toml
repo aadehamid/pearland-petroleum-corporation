@@ -732,3 +732,63 @@ prop_blocked_gate_never_passes = "6a8b300f1cdf05c9146a7a3f0bbee583fe6079821c1d3b
 prop_blocking_result_never_accepted_boundary = "2e9919054d614f5eb07012e158313c74cd374f4e61c6c0691ab85d792fe5b21d"
 prop_gate_passes_only_when_clean = "6a8b300f1cdf05c9146a7a3f0bbee583fe6079821c1d3bc0e0c44507a8a8a5d9"
 prop_unfinished_check_without_failure_is_inconclusive = "078a6dc76f2b22e41b6ea28e69ca43ac651e48ae92be860292736d300cb9d284"
+
+[check_wm2_authority]
+timeout = 60
+helpers_sha256 = "ecf25d2936ea96d7d18fed860bcfbebe357fd406dad976bd188e2d40673fd64b"
+allow_inconclusive = []
+
+[check_wm2_authority.functions]
+prop_backdated_grant_boundary = ["(offset: int) -> bool", "pre: -3 <= offset <= 3", "post: _ == (offset >= 0)"]
+prop_backdated_revocation_boundary = ["(offset: int) -> bool", "pre: -3 <= offset <= 3", "post: _ == (offset < 0)"]
+prop_cutoff_never_later_than_the_session = ["(requested: int, session: int) -> int", "post: _ <= session and _ <= requested", "post: _ == session or _ == requested"]
+prop_deny_over_allow_in_any_order_boundary = ["(deny_first: bool, deny_ended: bool, is_contractor: bool) -> str", "post: _ == (\"DENY\" if is_contractor and not deny_ended else \"ALLOW\")"]
+prop_deny_wins_and_default_is_deny = ["(any_allow: bool, any_deny: bool) -> str", "post: _ == (\"ALLOW\" if any_allow and not any_deny else \"DENY\")"]
+prop_expiry_boundary = ["(offset: int) -> bool", "pre: -3 <= offset <= 3", "post: _ == (offset < 0)"]
+prop_grant_counts_exactly_inside_its_interval = ["(recorded: int, start: int, has_end: bool, end: int, is_revoked: bool, revoked: int, cutoff: int) -> bool", "post: _ == (recorded <= cutoff and start <= cutoff and (not has_end or cutoff < end) and (not is_revoked or cutoff < revoked))"]
+prop_maker_checker_boundary = ["(proposer: int, approver: int, approver_is_human: bool) -> bool", "pre: 0 <= proposer <= 2 and 0 <= approver <= 2", "post: _ == (approver_is_human and proposer != approver and proposer != 2 and approver != 2)"]
+prop_no_authority_replaces_another_boundary = ["(row: int, access: bool, release: bool, permit: bool) -> str", "pre: 0 <= row <= 5", "post: _ == (\"ALLOW\" if row <= 4 and access and (release or row not in (2, 4)) and (permit or row not in (3, 4)) else \"DENY\")"]
+prop_no_write_below_level_three_boundary = ["(level: int, autonomous: bool, human_approved: bool) -> str", "pre: -1 <= level <= 5", "post: _ == (\"ALLOW\" if 3 <= level <= 4 and human_approved and not autonomous else \"DENY\")"]
+prop_request_cannot_stay_pending_past_expiry = ["(requested: int, waited: int, escalate_after: int, extra: int, decided: bool) -> str", "pre: waited >= 0 and escalate_after >= 0 and extra >= 0", "post: (_ == \"DECIDED\") == decided", "post: decided or (_ == \"EXPIRED\") == (waited >= escalate_after + extra)", "post: decided or (_ == \"PENDING\") == (waited < escalate_after and waited < escalate_after + extra)"]
+prop_revocation_is_never_retroactive = ["(recorded: int, effective: int) -> int", "post: _ >= recorded and _ >= effective", "post: _ == recorded or _ == effective"]
+prop_session_works_until_it_expires = ["(session_cutoff: int, expires: int, now: int) -> bool", "post: _ == (now < expires and session_cutoff <= now)"]
+
+[check_wm2_authority.body_hashes]
+prop_backdated_grant_boundary = "6dc48461a1d75a5d07778af2a02a49140d5886801091a0b964da474f986fcac7"
+prop_backdated_revocation_boundary = "8a27d97da96f6452d4c958bfc75d0abe3c620298a0641d272beb8363dbf15466"
+prop_cutoff_never_later_than_the_session = "18b27e1d6606e2bd1b191f208d50116f277b46572a6dff15cd10db496a7660b2"
+prop_deny_over_allow_in_any_order_boundary = "199635b931be2f1a773ac86c8380bbef3115480524bb557a4c648d0fafb7555e"
+prop_deny_wins_and_default_is_deny = "ae7fcdaf98e23cc3175cf728d8a45b28083fc7c04e2829868c2110b7ac667d4c"
+prop_expiry_boundary = "49a64a0090ec2f5731ef97ffebaa2b11ae5c514f10e75e39d82f97847331275d"
+prop_grant_counts_exactly_inside_its_interval = "5e711a4602ee36518e9117d00ea3f659ca85af07543d7255d36efc5bbb260949"
+prop_maker_checker_boundary = "b1a615d1c21dd0d55464218c840fc03f0851d3a5e7ff85b8e5711433d0eee999"
+prop_no_authority_replaces_another_boundary = "3f8af61fbd16e9e56db56f754ba8c5782e26fd48a209684e9bc6b19bf778fd86"
+prop_no_write_below_level_three_boundary = "05ccd825adc819514ebb81a4d4b9c4a9f9895e17aaa0b72da1d7ff099e8d1ba5"
+prop_request_cannot_stay_pending_past_expiry = "4c8b8249d9344c3bd5b640d96c795bf1fb880408e06c9cefb8cfb9159340ccc7"
+prop_revocation_is_never_retroactive = "8abdfada295cb0868b0c7ca25ce859acdb3e7aaf7c65dc119e44b2756e146cb8"
+prop_session_works_until_it_expires = "1f3a3e6c7077028f8293b6eb162973fb21b5974b2c8b903ac8da697460961b99"
+
+[check_wm2_calendar]
+timeout = 60
+helpers_sha256 = "d968502fa505a75886b72ab2b93c3edbc6e0892e3b574dc10a98744f513fad9a"
+allow_inconclusive = []
+
+[check_wm2_calendar.functions]
+prop_clock_change_day_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: __return__"]
+prop_clock_change_night_shift_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: __return__"]
+prop_data_split_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: __return__"]
+prop_hour_bucket_holds_its_instant = ["(day_start: int, at: int) -> int", "pre: 0 <= day_start <= at", "post: day_start <= _ <= at < _ + 3600000000", "post: (_ - day_start) % 3600000000 == 0"]
+prop_month_close_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: __return__"]
+prop_period_outside_the_world_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 4", "post: __return__"]
+prop_repeated_hour_has_two_buckets_boundary = ["(offset: int) -> bool", "pre: 0 <= offset <= 3599999999", "post: __return__"]
+prop_shift_changes_at_06_and_18 = ["(hour: int) -> str", "pre: 0 <= hour <= 23", "post: _ == (\"DAY\" if 6 <= hour <= 17 else \"NIGHT\")"]
+
+[check_wm2_calendar.body_hashes]
+prop_clock_change_day_boundary = "b34dfc3974f69df4dad57a898fa1fa12cfd470f3071cff166956a053a9e837a2"
+prop_clock_change_night_shift_boundary = "12628582f4fb699c61a662425eac884129e0f2bf674840622a7a467717f50fe9"
+prop_data_split_boundary = "d36a9a70f9e9dafaa150eed143299ffc388615e0ab732b74756450d9a08ab779"
+prop_hour_bucket_holds_its_instant = "29f3e04cdfd20683435956140f73578aa6eab36c7f76fbaa9110b2a0e60acf8a"
+prop_month_close_boundary = "b68e5c534acc1bec5865f96dc667996bb8b15adaefa4e535369c19ce337d5f03"
+prop_period_outside_the_world_boundary = "b35ee6f9f62704e00a1560aaf5d0bb10568468afde2ba842799740ceb7431d57"
+prop_repeated_hour_has_two_buckets_boundary = "f70664d8d3afb7643f33a8b3bd97ba55558ae388851e0b0c41c732b8c07c9e55"
+prop_shift_changes_at_06_and_18 = "64208c1cd17125637268c22967c084adef857f42e8ff6202e05731eb6af1f6fb"

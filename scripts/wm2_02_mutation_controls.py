@@ -1,0 +1,211 @@
+"""Run the World Model v2 calendar and authority negative controls on a disposable copy (issue 265).
+
+Each control changes one piece of the shipped code or data in a temporary copy of the files it
+needs, runs the test that should notice, and requires that test to fail by assertion. The
+change is then undone and the same test must pass. The working tree is never changed.
+
+The engine is the one issue 264 added in ``scripts/wm2_mutation_controls.py``: a control that
+cannot be applied exactly once, a test that errors instead of failing, a test that still passes
+on the changed copy, or a test that fails without printing the text the control expects is
+reported as a failed control. Controls marked with a CrossHair module are detected by a
+CrossHair counterexample for the named property.
+
+Usage: python3 -m scripts.wm2_02_mutation_controls [--evidence DIR]
+  --evidence DIR  Also save the output of each changed and restored run in DIR, as
+                  <control>.changed.log and <control>.restored.log.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from scripts.wm2_mutation_controls import Control, run_control
+
+ROOT = Path(__file__).resolve().parents[1]
+SUITE = "tests.test_wm2_02_calendar_workforce"
+COPIED = (
+    "integration/__init__.py", "integration/v2", "evaluations", "generators", "schemas", "fixtures/golden",
+    "verification/crosshair", "tests/test_wm2_02_calendar_workforce.py",
+)
+
+ACCESS = f"{SUITE}.AccessGrantTests"
+SEPARATE = f"{SUITE}.SeparateAuthorityTests"
+APPROVAL = f"{SUITE}.ApprovalRuleTests"
+CONTROLS = (
+    Control("allow-wins-over-deny", "A DENY wins over an ALLOW",
+            "integration/v2/authority.py", "    if any_deny:\n        return DENY\n    return ALLOW if any_allow else DENY",
+            "    return ALLOW if any_allow else DENY",
+            f"{ACCESS}.test_deny_wins_over_allow_in_any_order", "'ALLOW' != 'DENY'"),
+    Control("default-allow", "A request that no grant covers is denied",
+            "integration/v2/authority.py", "    return ALLOW if any_allow else DENY", "    return ALLOW",
+            f"{ACCESS}.test_default_deny", "'ALLOW' != 'DENY'"),
+    Control("expired-grant-accepted", "A grant gives nothing from its valid_until on",
+            "integration/v2/authority.py", "(valid_until is None or at < valid_until)",
+            "(valid_until is None or at <= valid_until)",
+            f"{ACCESS}.test_the_validity_interval_is_half_open", "'ALLOW' != 'DENY'"),
+    Control("revoked-grant-accepted", "A revoked grant gives nothing after the revocation",
+            "integration/v2/authority.py", "    return revoked_from is None or cutoff < revoked_from", "    return True",
+            f"{ACCESS}.test_a_revocation_is_not_retroactive", "'ALLOW' != 'DENY'"),
+    Control("retroactive-revocation", "A revocation recorded later does not undo earlier access",
+            "integration/v2/authority.py", "    return recorded_at if recorded_at >= effective_at else effective_at",
+            "    return effective_at",
+            f"{ACCESS}.test_a_revocation_is_not_retroactive", "'DENY' != 'ALLOW'"),
+    Control("backdated-grant-accepted", "A backdated grant gives nothing before it was recorded",
+            "integration/v2/authority.py", "    if recorded_at > cutoff:\n        return False\n", "",
+            f"{ACCESS}.test_a_backdated_grant_gives_nothing_before_it_was_recorded", "'ALLOW' != 'DENY'"),
+    Control("session-cutoff-ignored", "A request is never answered later than its session's cutoff",
+            "integration/v2/authority.py",
+            "    return requested_cutoff if requested_cutoff <= session_cutoff else session_cutoff",
+            "    return requested_cutoff",
+            f"{ACCESS}.test_the_session_binds_the_cutoff", "'ALLOW' != 'DENY'"),
+    Control("proposer-approves-own-action", "The approver is another person than the proposer",
+            "integration/v2/authority.py", "    if not found and proposer_person_id == approver_person_id:", "    if False:",
+            f"{APPROVAL}.test_maker_checker_truth_table", "self-approval"),
+    Control("agent-approves", "The approver is a human",
+            "integration/v2/authority.py", "    if approver_is_human is not True:", "    if False:",
+            f"{APPROVAL}.test_maker_checker_truth_table", "the approver is an agent"),
+    Control("one-authority-replaces-another", "A permit never replaces a missing release",
+            "integration/v2/authority.py", "all(held[kind] for kind in required)", "any(held[kind] for kind in required)",
+            f"{SEPARATE}.test_no_kind_of_authority_replaces_a_missing_one", "'ALLOW' != 'DENY'"),
+    Control("any-record-releases-a-lot", "Only a Release Authorization clears a lot",
+            "integration/v2/authority.py",
+            '        if release.get("record_kind") != RELEASE_AUTHORIZATION:\n            continue\n', "",
+            f"{SEPARATE}.test_a_release_needs_its_own_record_from_lab_and_quality", "True is not false"),
+    Control("draft-permit-clears-work", "Only an issued permit clears work",
+            "integration/v2/authority.py", 'permit["status"] != PERMIT_IN_FORCE_STATUS or ', "",
+            f"{SEPARATE}.test_a_permit_counts_only_when_issued_for_this_work_and_time", "True is not false : DRAFT"),
+    Control("write-back-at-level-two", "Control levels 0 to 2 take no write-back",
+            "integration/v2/authority.py", "    if control_level <= 2 or autonomous:", "    if control_level <= 1 or autonomous:",
+            f"{APPROVAL}.test_no_write_back_reaches_control_levels_0_to_2", "'ALLOW' != 'DENY'"),
+    Control("recycled-login-resolves-in-the-gap", "A login between its two holders names nobody",
+            "integration/v2/authority.py", "        if record_in_force(identity, at):\n            found.add",
+            "        if True:\n            found.add",
+            f"{SUITE}.IdentityAndHistoryTests.test_a_handle_resolves_only_when_exactly_one_mapping_is_in_force",
+            "!= 'PER-101'"),
+    Control("comma-joined-roles-accepted", "A visibility list names one role per entry",
+            "integration/v2/authority.py", '        if not isinstance(name, str) or "," in name:',
+            "        if not isinstance(name, str):",
+            f"{SUITE}.IdentityAndHistoryTests.test_visibility_is_one_row_per_role_and_never_comma_joined",
+            "an entry joins several roles"),
+    Control("reading-counts-as-reliance", "A read receipt is not reliance on the evidence",
+            "integration/v2/authority.py", 'if record["record_type"] == "relied_on_evidence"',
+            'if record["record_type"] in ("relied_on_evidence", "read_receipt")',
+            f"{SUITE}.IdentityAndHistoryTests.test_a_sound_decision_history_has_no_problem_and_reading_is_not_reliance",
+            "EV-9.r1"),
+    Control("naive-local-hourly-rollup", "The repeated hour of a 25-hour day stays two buckets",
+            "integration/v2/world_calendar.py", "            totals[hour_bucket_micros(start, at)] += amount\n",
+            "            totals[start + int(project_chicago(ts_utc).local[11:13]) * HOUR_MICROS] += amount\n",
+            f"{SUITE}.CalendarTests.test_an_hourly_rollup_keeps_the_repeated_hour_as_two_buckets",
+            "AssertionError: 1110 != 10"),
+    Control("night-shift-always-twelve-hours", "The night shift is 13 or 11 hours when the clock changes",
+            "integration/v2/world_calendar.py",
+            "            chicago_wall_hour_to_micros(start_day + timedelta(days=1), DAY_SHIFT_START_HOUR),\n",
+            "            chicago_wall_hour_to_micros(start_day, NIGHT_SHIFT_START_HOUR) + 12 * HOUR_MICROS,\n",
+            f"{SUITE}.CalendarTests.test_the_six_clock_changes_match_the_hand_built_table",
+            "'2025-11-02T11:00:00.000000Z') != "),
+    Control("business-day-fixed-utc-offset", "A business day starts at Chicago midnight in winter too",
+            "integration/v2/world_calendar.py",
+            "    return chicago_wall_hour_to_micros(day, 0), chicago_wall_hour_to_micros(day + timedelta(days=1), 0)",
+            "    return chicago_wall_hour_to_micros(day, 0), chicago_wall_hour_to_micros(day, 0) + 24 * HOUR_MICROS",
+            f"{SUITE}.CalendarTests.test_the_world_has_1096_business_days_that_join_without_a_gap",
+            "'2025-11-03T06:00:00.000000Z' != '2025-11-03T05:00:00.000000Z'"),
+    Control("spur-outside-the-tank-ledger", "Both ULSD lines draw on the one TK-301 ledger",
+            "integration/v2/design_basis.py", "for line_id in sorted(allowed)))", "for line_id in sorted(allowed)[:1]))",
+            f"{SUITE}.DesignBasisTests.test_both_lines_draw_on_one_tank_ledger", "40000.0 != 52000.0"),
+    Control("spur-undersized-pump", "The spur pumps can move the contracted volume",
+            "fixtures/golden/refinery_a_design_basis_v2_additions.yaml",
+            'role: "primary", h0_m: 75.0', 'role: "primary", h0_m: 30.0',
+            f"{SUITE}.DesignBasisTests.test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump",
+            "('LINE-ULSD-DISP-T3', 'P-303A')"),
+    Control("owner-pending-governance-overwritable", "Real-repository governance stays OWNER_PENDING",
+            "schemas/v2/workforce_v2.schema.json",
+            '"real_repository_identity_steward": {\n          "const": "OWNER_PENDING"\n        }',
+            '"real_repository_identity_steward": {\n          "type": "string"\n        }',
+            f"{SUITE}.WorkforceSliceTests.test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic",
+            "[] == []"),
+    Control("authority-records-interchangeable", "An Access Grant is not a valid Release Authorization",
+            "schemas/v2/release_authorization.schema.json",
+            '"record_kind": {\n      "const": "RELEASE_AUTHORIZATION"\n    }', '"record_kind": {\n      "type": "string"\n    }',
+            f"{SEPARATE}.test_the_three_record_schemas_are_closed_and_do_not_overlap", "[] == []"),
+    Control("contractor-deny-removed", "A contractor's unauthorized attempt on finance data is denied",
+            "fixtures/golden/workforce_v2.json", '   "effect": "DENY",', '   "effect": "ALLOW",',
+            f"{SUITE}.MessinessTests.test_case_4_every_unauthorized_attempt_is_denied", "('ALLOW', 'DENY') != ('DENY', 'DENY')"),
+    Control("slice-drifts-from-its-generator", "The committed slice is what the generator writes",
+            "generators/workforce_v2.py", 'SEED = "ppc-workforce-v2/1"', 'SEED = "ppc-workforce-v2/2"',
+            f"{SUITE}.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes", "ppc-workforce-v2/2"),
+    Control("vacant-seat-filled-by-an-outsider", "A manager outside the lab never issues a release",
+            "integration/v2/workforce.py", 'for row in slice_data["positions"] if row["role_name"] in same_authority\n',
+            'for row in slice_data["positions"]\n',
+            f"{SUITE}.MessinessTests.test_case_6_a_manager_outside_the_lab_never_issues_a_release_during_the_vacancy",
+            "a manager outside Lab and Quality is on the release route"),
+    Control("crosshair-allow-wins-over-deny", "CrossHair finds the request where an ALLOW beats a DENY",
+            "integration/v2/authority.py", "    if any_deny:\n        return DENY\n    return ALLOW if any_allow else DENY",
+            "    return ALLOW if any_allow else DENY",
+            "prop_deny_wins_and_default_is_deny", "prop_deny_wins_and_default_is_deny(", "check_wm2_authority"),
+    Control("crosshair-expired-grant-accepted", "CrossHair finds the cutoff equal to valid_until",
+            "integration/v2/authority.py", "(valid_until is None or at < valid_until)",
+            "(valid_until is None or at <= valid_until)",
+            "prop_expiry_boundary", "prop_expiry_boundary(", "check_wm2_authority"),
+    Control("crosshair-retroactive-revocation", "CrossHair finds the cutoff between the effective time and the recording",
+            "integration/v2/authority.py", "    return recorded_at if recorded_at >= effective_at else effective_at",
+            "    return effective_at",
+            "prop_revocation_is_never_retroactive", "prop_revocation_is_never_retroactive(", "check_wm2_authority"),
+    Control("crosshair-proposer-approves-own-action", "CrossHair finds the approver who is the proposer",
+            "integration/v2/authority.py", "    if not found and proposer_person_id == approver_person_id:", "    if False:",
+            "prop_maker_checker_boundary", "prop_maker_checker_boundary(", "check_wm2_authority"),
+    Control("crosshair-write-back-at-level-two", "CrossHair finds the write-back at level 2",
+            "integration/v2/authority.py", "    if control_level <= 2 or autonomous:", "    if control_level <= 1 or autonomous:",
+            "prop_no_write_below_level_three_boundary", "prop_no_write_below_level_three_boundary(", "check_wm2_authority"),
+    Control("crosshair-wall-clock-hour-bucket", "CrossHair finds the instant whose bucket does not hold it",
+            "integration/v2/world_calendar.py",
+            "    return day_start + ((at - day_start) // HOUR_MICROS) * HOUR_MICROS",
+            "    return day_start + ((at - day_start) // HOUR_MICROS % 24) * HOUR_MICROS",
+            "prop_hour_bucket_holds_its_instant", "prop_hour_bucket_holds_its_instant(", "check_wm2_calendar"),
+)
+
+
+def make_copy(target: Path, root: Path = ROOT) -> None:
+    for name in COPIED:
+        source, destination = root / name, target / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, destination, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            shutil.copy2(source, destination)
+    subprocess.run(["git", "init", "--quiet", str(target)], check=True, capture_output=True)
+
+
+def run_all(controls=CONTROLS, root: Path = ROOT, evidence: Path | None = None) -> dict[str, str]:
+    results = {}
+    with tempfile.TemporaryDirectory(prefix="ppc-wm2-02-controls-") as tmp:
+        copy = Path(tmp)
+        make_copy(copy, root)
+        for control in controls:
+            results[control.name] = run_control(control, copy, evidence)
+    return results
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    evidence = None
+    if args[:1] == ["--evidence"] and len(args) == 2:
+        evidence = Path(args[1])
+        evidence.mkdir(parents=True, exist_ok=True)
+    elif args:
+        print(__doc__, file=sys.stderr)
+        return 2
+    results = run_all(evidence=evidence)
+    for control in CONTROLS:
+        problem = results[control.name]
+        print(f"  {'FAIL' if problem else 'ok  '}  {control.name} · {control.claim}" + (f" · {problem}" if problem else ""))
+    failed = sum(bool(problem) for problem in results.values())
+    print(f"{len(results) - failed} of {len(results)} negative controls failed before the change was undone "
+          "and passed after it.")
+    return int(bool(failed))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

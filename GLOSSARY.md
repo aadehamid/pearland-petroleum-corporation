@@ -44,6 +44,14 @@ _Avoid_: Effective time, availability time
 The instant a specific recipient or role can access a published revision through a named channel under historical authorization grants.
 _Avoid_: Published time, current permission
 
+**Business Day**:
+The half-open interval from `00:00 America/Chicago` to the next `00:00 America/Chicago`, named by its local date; it lasts 23 hours when daylight time starts and 25 hours when it ends.
+_Avoid_: UTC day, calendar day, 24-hour day
+
+**Shift**:
+One of the two crew periods of a **Business Day**, starting at `06:00` (day) and `18:00` (night) `America/Chicago` and named by the local date it starts on; the night shift lasts 11 or 13 hours when the clock changes.
+_Avoid_: Tour, 12-hour bucket
+
 **UNRESOLVED**:
 The nondisclosing access-check result returned when no publication satisfies reader authorization, channel, delivery receipt, and cutoff rules, or when a required identity mapping resolves to zero or multiple unresolved targets.
 _Avoid_: Unknown, access denied error

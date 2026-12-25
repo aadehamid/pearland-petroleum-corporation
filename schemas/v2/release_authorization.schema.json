@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/release_authorization.schema.json",
+  "title": "PPC Release Authorization 2.0.0",
+  "description": "A Lab and Quality clearance for one lot to leave QUALITY_HOLD (ADR-0093, ADR-0097). A passing assay result does not replace it, and it gives no data access and no work clearance. The issuer and the person who asked for the release are two people; integration/v2/authority.py checks that.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record_kind",
+    "release_authorization_id",
+    "lot_id",
+    "disposition",
+    "assay_result_id",
+    "requested_by_person_id",
+    "issuer_person_id",
+    "issuer_role",
+    "valid_from_utc",
+    "valid_until_utc",
+    "recorded_at_utc",
+    "revocation",
+    "provenance_class"
+  ],
+  "properties": {
+    "record_kind": {
+      "const": "RELEASE_AUTHORIZATION"
+    },
+    "release_authorization_id": {
+      "type": "string",
+      "pattern": "^RA-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+    },
+    "lot_id": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "BLENDING",
+        "COMMERCIAL_AVAILABILITY",
+        "DISPATCH"
+      ]
+    },
+    "assay_result_id": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+    },
+    "requested_by_person_id": {
+      "type": "string",
+      "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+    },
+    "issuer_person_id": {
+      "type": "string",
+      "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+    },
+    "issuer_role": {
+      "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
+    },
+    "valid_from_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "valid_until_utc": {
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recorded_at_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "revocation": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recorded_at_utc",
+            "effective_at_utc"
+          ],
+          "properties": {
+            "recorded_at_utc": {
+              "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+            },
+            "effective_at_utc": {
+              "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+            }
+          }
+        }
+      ]
+    },
+    "provenance_class": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+    }
+  }
+}

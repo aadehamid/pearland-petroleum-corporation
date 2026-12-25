@@ -1,0 +1,37 @@
+# PPC World Model v2: additions to the Refinery A design basis (ADR-0092, issue 265).
+#
+# This file adds to the frozen v1 design basis and changes none of it. The loader
+# integration/v2/design_basis.py reads the v1 file, checks its SHA-256 against `extends`,
+# and refuses an addition whose id already exists in v1.
+#
+# LINE-ULSD-DISP-T3 is a direct spur from TK-301 to TERM-03, parallel to LINE-ULSD-DISP.
+# It has its own pump pair, so a derate or a hold on the TERM-01 line does not change its
+# hydraulics. Both lines draw from the one Control Volume of TK-301.
+#
+# Every value below is SYNTHETIC. The nominal flow covers the two ULSD contracts at TERM-03
+# (CUST-07 at 6,500 bbl/day and CUST-11 at 5,500 bbl/day) with a 25 percent margin.
+schema_version: "2.0.0"
+design_basis_version: "2.0.0"
+provenance_class: "SYNTHETIC"
+facility_id: "SITE-REF-A"
+extends:
+  path: "fixtures/golden/refinery_a_design_basis.yaml"
+  design_basis_version: "1.0.0"
+  sha256: "9b368f9e160b23a67d315de12299f79f516a389d2933747f4456111ee2e27e54"
+
+pumps:
+  - {id: "P-303A", doc_pair_label: "P-303A/B", line_id: "LINE-ULSD-DISP-T3", role: "primary", h0_m: 75.0, cp_s2_per_m5: 2200.0, n0_rpm: 1780.0, viscous_service: false, provenance_class: "SYNTHETIC"}
+  - {id: "P-303B", doc_pair_label: "P-303A/B", line_id: "LINE-ULSD-DISP-T3", role: "standby", h0_m: 75.0, cp_s2_per_m5: 2200.0, n0_rpm: 1780.0, viscous_service: false, provenance_class: "SYNTHETIC"}
+
+transfer_lines:
+  - {id: "LINE-ULSD-DISP-T3", source: "TK-301", destination: "TERM-03", phase: "liquid", mass_unit: "t/day", volume_unit: "bbl_60F/day", diameter_m: 0.2032, length_m: 3800.0, roughness_m: 0.000046, k_fittings: 18.0, delta_z_m: 3.0, delta_p_pa: 200000.0, nominal_flow_bbl_per_day: 15000.0, fluid_sg: 0.840, fluid_viscosity_pa_s: 0.0032, provenance_class: "SYNTHETIC"}
+
+# One Control Volume per tank that feeds more than one line. A barrel that leaves on either
+# line leaves the same tank ledger.
+control_volumes:
+  - {id: "CV-TK-301", tank_id: "TK-301", outflow_line_ids: ["LINE-ULSD-DISP", "LINE-ULSD-DISP-T3"], provenance_class: "SYNTHETIC"}
+
+# The customer whose v2 split diesel delivery uses the spur (ADR-0092). The customer record
+# itself stays in the v1 file.
+spur_customers:
+  - {customer_id: "CUST-07", terminal_id: "TERM-03", line_id: "LINE-ULSD-DISP-T3", provenance_class: "SYNTHETIC"}

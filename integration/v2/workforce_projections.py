@@ -1,0 +1,209 @@
+"""Read-only consumer views of the ``workforce_v2`` slice.
+
+Decision: ADR-0093. Each consumer kept its own role list before version 2: fourteen
+``PPC-018`` personas, seven Unit 5A roles and seven Unit 5A authorities, and three lowercase
+Backcasting roles. The views here are computed from the one slice, so no consumer needs a list
+of its own. The frozen files those consumers already hold are not changed. Each view is a new
+object, so a caller that edits one changes nothing in the slice.
+
+The crosswalks below say which canonical role a consumer's own role name means. They are part
+of the workforce slice's contract, not of any consumer.
+"""
+from __future__ import annotations
+
+from typing import Any, Mapping
+
+from integration.v2 import authority, workforce
+from integration.v2.clocks import utc_z_to_micros
+
+# PPC-018 persona role -> canonical role. Thirteen names are unchanged.
+PPC018_ROLE_CROSSWALK: Mapping[str, str] = {
+    "Refinery Operator": "Lead Operator",
+    "Shift Supervisor": "Shift Supervisor",
+    "Maintenance Engineer": "Maintenance Engineer",
+    "Reliability Engineer": "Reliability Engineer",
+    "Supply Planner": "Supply Planner",
+    "Product Scheduler": "Product Scheduler",
+    "Physical Trader": "Physical Trader",
+    "Commercial Manager": "Commercial Manager",
+    "Risk Analyst": "Risk Analyst",
+    "Credit Analyst": "Credit Analyst",
+    "Data Engineer": "Data Engineer",
+    "VCO CI Manager": "VCO CI Manager",
+    "Refinery Operations Manager": "Refinery Operations Manager",
+    "Lab Coordinator": "Lab Coordinator",
+}
+# Unit 5A review role -> the canonical roles that fill it.
+UNIT5A_ROLE_CROSSWALK: Mapping[str, tuple[str, ...]] = {
+    "Planner": ("Lead Scheduler", "Materials and Logistics Lead"),
+    "Operator": ("Lead Operator", "Area Operations Authority"),
+    "Shift Supervisor": ("Shift Supervisor",),
+    "Risk Analyst": ("Risk Analyst", "Process Safety Lead", "Lead Inspection Engineer"),
+    "Auditor": ("Internal Auditor", "Finance Controller"),
+    "TAR Manager": ("TAR Manager",),
+    "Contractor Reviewer": ("Contractor Reviewer",),
+}
+# Unit 5A named authority -> canonical role.
+UNIT5A_AUTHORITY_CROSSWALK: Mapping[str, str] = {
+    "TAR Manager": "TAR Manager",
+    "Area Operations Authority": "Area Operations Authority",
+    "Process Safety Lead": "Process Safety Lead",
+    "Lead Inspection Engineer": "Lead Inspection Engineer",
+    "Materials & Logistics Lead": "Materials and Logistics Lead",
+    "Lead Scheduler": "Lead Scheduler",
+    "Finance Controller": "Finance Controller",
+}
+# Backcasting role -> the canonical roles that fill it.
+BACKCASTING_ROLE_CROSSWALK: Mapping[str, tuple[str, ...]] = {
+    "planner": ("Supply Planner", "Product Scheduler", "Lead Scheduler"),
+    "controller": ("Finance Controller", "Credit Manager"),
+    "assurance": ("Risk Analyst", "Internal Auditor"),
+}
+NATIVE_SYSTEMS: tuple[str, ...] = ("erpnext", "cmms", "tar_p6")
+
+
+def _people_by_role(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, list[str]]:
+    """Return role name -> the sorted identifiers of the people who hold it at the instant."""
+    positions = {row["position_id"]: row["role_name"] for row in slice_data["positions"]}
+    held: dict[str, set[str]] = {row["role_name"]: set() for row in slice_data["roles"]}
+    for assignment in workforce.assignments_at(slice_data, at_utc):
+        held[positions[assignment["position_id"]]].add(assignment["person_id"])
+    return {role: sorted(people) for role, people in held.items()}
+
+
+def _names(slice_data: Mapping[str, Any]) -> dict[str, str]:
+    return {row["person_id"]: row["display_name"] for row in slice_data["persons"]}
+
+
+def _header(view: str, at_utc: str, slice_data: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "view": view, "source_slice": slice_data["slice_id"], "source_slice_version": slice_data["slice_version"],
+        "as_of_utc": at_utc, "read_only": True, "provenance_class": "DERIVED",
+    }
+
+
+def _filled_by(
+    crosswalk: Mapping[str, tuple[str, ...]], by_role: Mapping[str, list[str]]
+) -> list[dict[str, Any]]:
+    """One row per consumer role: the canonical roles it stands for and the people who hold them."""
+    return [
+        {"role": role, "canonical_roles": list(canonical),
+         "person_ids": sorted({person for name in canonical for person in by_role[name]})}
+        for role, canonical in crosswalk.items()
+    ]
+
+
+def unit5a_tar_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
+    """The Unit 5A and turnaround view: review roles, named authorities, contractors and craft caps."""
+    by_role = _people_by_role(slice_data, at_utc)
+    names = _names(slice_data)
+    contractor_people = {
+        row["organization_id"]: [] for row in slice_data["organizations"] if row["kind"] == "CONTRACTOR"
+    }
+    positions = {row["position_id"]: row for row in slice_data["positions"]}
+    for assignment in workforce.assignments_at(slice_data, at_utc):
+        organization = positions[assignment["position_id"]]["organization_id"]
+        if organization in contractor_people:
+            contractor_people[organization].append(assignment["person_id"])
+    return {
+        **_header("unit5a_tar", at_utc, slice_data),
+        "allowed_roles": _filled_by(UNIT5A_ROLE_CROSSWALK, by_role),
+        "authorities": [
+            {"role": role, "canonical_role": canonical,
+             "holders": [{"person_id": person, "display_name": names[person]} for person in by_role[canonical]]}
+            for role, canonical in UNIT5A_AUTHORITY_CROSSWALK.items()
+        ],
+        "contractors": [
+            {"contractor_id": row["organization_id"], "name": row["name"],
+             "review_lane_role": "Contractor Reviewer", "reviewer_person_ids": sorted(contractor_people[row["organization_id"]])}
+            for row in slice_data["organizations"] if row["kind"] == "CONTRACTOR"
+        ],
+        "craft_daily_caps": dict(slice_data["craft_daily_caps"]),
+    }
+
+
+def backcasting_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
+    """The Backcasting view: its three lowercase roles and the people who fill them."""
+    by_role = _people_by_role(slice_data, at_utc)
+    return {
+        **_header("backcasting", at_utc, slice_data),
+        "roles": _filled_by(BACKCASTING_ROLE_CROSSWALK, by_role),
+    }
+
+
+def ece_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
+    """The ECE view: every role, the people who may author under it and their PER identifiers.
+
+    ``visibility`` turns a list of role names into one row per role. Version 2 never joins
+    role names with commas.
+    """
+    by_role = _people_by_role(slice_data, at_utc)
+    names = _names(slice_data)
+    return {
+        **_header("ece", at_utc, slice_data),
+        "roles": [
+            {"role_id": row["role_id"], "role_name": row["role_name"], "role_group": row["role_group"],
+             "author_person_ids": by_role[row["role_name"]]}
+            for row in slice_data["roles"]
+        ],
+        "authors": [
+            {"person_id": person, "display_name": names[person]}
+            for person in sorted({person for people in by_role.values() for person in people})
+        ],
+    }
+
+
+def ece_visibility(slice_data: Mapping[str, Any], visible_role_names: list[str]) -> list[dict[str, Any]]:
+    """Return one visibility row per role of the catalog for a record that these roles may see."""
+    return authority.visibility_rows(visible_role_names, [row["role_name"] for row in slice_data["roles"]])
+
+
+def native_systems_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
+    """The ERP, CMMS and P6 view: the login each person has in each of those systems.
+
+    A login that no mapping covers at the instant is not listed, so a consumer that looks one
+    up and does not find it treats it as ``UNRESOLVED``.
+    """
+    at = utc_z_to_micros(at_utc)
+    at_rows = [
+        row for row in slice_data["source_user_identities"]
+        if row["source_system"] in NATIVE_SYSTEMS and authority.record_in_force(row, at)
+    ]
+    systems: dict[str, list[dict[str, str]]] = {system: [] for system in NATIVE_SYSTEMS}
+    for row in sorted(at_rows, key=lambda item: (item["source_system"], item["native_handle"].casefold())):
+        systems[row["source_system"]].append({"native_handle": row["native_handle"], "person_id": row["person_id"]})
+    return {**_header("native_systems", at_utc, slice_data), "systems": systems}
+
+
+VIEWS = {
+    "unit5a_tar": unit5a_tar_view,
+    "backcasting": backcasting_view,
+    "ece": ece_view,
+    "native_systems": native_systems_view,
+}
+
+
+def view_problems(slice_data: Mapping[str, Any], view: Mapping[str, Any]) -> list[str]:
+    """Check a view against the slice it came from. An empty list means they agree.
+
+    Every person identifier in the view is a person of the slice, and no two people share one.
+    """
+    people = {row["person_id"] for row in slice_data["persons"]}
+    roles = {row["role_name"] for row in slice_data["roles"]}
+    found: list[str] = []
+
+    def walk(value: Any, key: str) -> None:
+        if isinstance(value, Mapping):
+            for name in value:
+                walk(value[name], str(name))
+        elif isinstance(value, list):
+            for item in value:
+                walk(item, key)
+        elif isinstance(value, str):
+            if key in ("person_id", "person_ids", "author_person_ids", "reviewer_person_ids") and value not in people:
+                found.append(f"{key}: {value} is not a person of the slice")
+            if key in ("canonical_role", "canonical_roles", "role_name") and value not in roles:
+                found.append(f"{key}: {value} is not a role of the slice")
+
+    walk(view, "")
+    return found

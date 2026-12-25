@@ -253,10 +253,11 @@ class CrossHairInventoryTests(unittest.TestCase):
 
     def test_repository_inventory_matches_all_modules(self):
         specs = report.load_inventory()
-        self.assertEqual(len(specs), 21)
-        self.assertEqual(sum(len(s.functions) for s in specs), 237)
-        self.assertEqual(sum(len(s.expected_posts) for s in specs), 239)
-        for stem in ("check_wm2_contracts", "check_wm2_verification_outcomes"):
+        self.assertEqual(len(specs), 23)
+        self.assertEqual(sum(len(s.functions) for s in specs), 258)
+        self.assertEqual(sum(len(s.expected_posts) for s in specs), 265)
+        for stem in ("check_wm2_contracts", "check_wm2_verification_outcomes", "check_wm2_authority",
+                     "check_wm2_calendar"):
             spec = next(s for s in specs if s.stem == stem)
             self.assertEqual((spec.allow_inconclusive, spec.discharge), (frozenset(), ()))
         j24 = next(s for s in specs if s.stem == "check_j24_equipment_history")

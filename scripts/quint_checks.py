@@ -27,6 +27,7 @@ MODELS = {
     "po15_sparkplug_lifecycle": ("safety_all", 10),
     "po19_tank_cert_and_crude_switch": ("safety_all", 12),
     "j29_delivery_isolation": ("safety_all", 10),
+    "wm2_authority": ("safety_all", 10),
 }
 
 # Model, violated invariant, search limit, and exact source substitutions.
@@ -77,6 +78,29 @@ MUTANTS = {
     "j29_mutant_late_leak": ("j29_delivery_isolation", "decision_immutable_after_cutoff", 4, (
         ("action late_credit_or_objection = all {\n    cutoff_locked,\n    snapshot_version' = snapshot_version,",
          "action late_credit_or_objection = all {\n    cutoff_locked,\n    snapshot_version' = snapshot_version + 1,"),)),
+    "wm2_mutant_allow_over_deny": ("wm2_authority", "deny_wins", 6, (
+        ("\n      and not(denied)\n", "\n      and true\n"),)),
+    "wm2_mutant_expired_grant": ("wm2_authority", "grant_window", 8, (
+        ("      and cutoff < grantUntil\n", "      and cutoff <= grantUntil\n"),)),
+    "wm2_mutant_backdated_grant": ("wm2_authority", "grant_window", 4, (
+        ("      and grantRecorded <= cutoff\n", ""),)),
+    "wm2_mutant_revoked_grant": ("wm2_authority", "revoked_grant_gives_nothing_later", 8, (
+        ("\n      and not(revoked)\n", "\n      and true\n"),)),
+    "wm2_mutant_retroactive_revocation": ("wm2_authority", "revocation_not_retroactive", 8, (
+        ("cutoff >= later(revocationRecorded, revocationEffective)", "cutoff >= revocationEffective"),)),
+    "wm2_mutant_session_cutoff": ("wm2_authority", "cutoff_bound", 4, (
+        ("val cutoff = earlier(requested, sessionCutoff)", "val cutoff = requested"),)),
+    "wm2_mutant_permit_as_release": ("wm2_authority", "dispatch_needs_release", 6, (
+        ("if (access.allowed and release.exists)", "if (access.allowed and (release.exists or permitIssued))"),)),
+    "wm2_mutant_access_as_permit": ("wm2_authority", "work_needs_permit", 6, (
+        ("if (access.allowed and permitIssued)", "if (access.allowed)"),)),
+    "wm2_mutant_release_by_requester": ("wm2_authority", "release_from_lab_only", 4, (
+        ('if (lab and issuer != "op1")', "if (lab)"),)),
+    "wm2_mutant_self_approval": ("wm2_authority", "separation_of_duties", 4, (
+        ('if (human and approver != "agent1")', "if (human)"),)),
+    "wm2_mutant_level_two_write": ("wm2_authority", "no_write_below_level_three", 4, (
+        ("if (level >= 3 and level <= 4 and approved and not(autonomous))",
+         "if (level >= 2 and level <= 4 and approved and not(autonomous))"),)),
 }
 
 
