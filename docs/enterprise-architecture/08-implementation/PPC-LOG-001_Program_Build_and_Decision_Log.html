@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (1bd0a88354ef)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (3b8d640c82b6)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -333,7 +333,7 @@ a:hover { text-decoration: underline; }
           <td><strong>World Model v2 (<code>WM2-01</code>..<code>WM2-10</code>)</strong></td>
           <td>Shared synthetic data and headless integration: v2 clocks and schemas, workforce, generation, runtime, storage, observable projections and write-back (<a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a>)</td>
           <td><span class="badge warn"><code>IN PROGRESS (WM2-01 OF 10 PPC TICKETS)</code></span></td>
-          <td class="mono"><code>ADR-0092</code>..<code>ADR-0098</code></td>
+          <td class="mono"><code>ADR-0092</code>..<code>ADR-0098</code>, <code>ADR-0102</code></td>
           <td><code>WM2-01</code> (<a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/264">#264</a>) supplies the contracts only. No v2 data is generated, no v2 runtime starts and no sibling repository changes until tickets <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/265">#265</a> through <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/273">#273</a> land.</td>
         </tr></tbody>
       </table>
@@ -1098,8 +1098,8 @@ a:hover { text-decoration: underline; }
 <tr data-track="world-model">
           <td class="mono">2026-12-25</td>
           <td><span class="badge muted-badge">Governance / World Model v2 authoring model</span></td>
-          <td class="mono"><a href="../../adr/0102-wm2-unstructured-authoring-by-kimi-k3-1-pro.md">ADR-0102</a>, <code>docs/adr-0102-wm2-authoring-model</code></td>
-          <td>Recorded <code>ADR-0102</code>, which amends <code>ADR-0095</code> for the authoring model and its fallback only. Kimi K3.1 Pro (<code>kimi-code/k3.1-pro</code>) authors published v2 unstructured artifacts in place of Kimi K 2.8 preview. The owner had moved the authoring to Claude Fable 5.2 on 2026-12-24 and switched back to Kimi on 2026-12-25, and no generation run took place in between. Code creates all structured data, and the data obeys the governing equations: plant values come from the PPC physics code (<code>ADR-0086</code>, unchanged) and non-physics records from deterministic generator code. Structured and unstructured data together describe one realistic enterprise. Two points stay open: the cost cap for a full run on this model, where the <code>$22.00</code> cap of <code>ADR-0095</code> stands until the owner raises it, and a fallback model. Saved verbatim owner words in <code>docs/adr/answers/2026-12-24-wm2-authoring-model.md</code>.</td>
+          <td class="mono"><a href="../../adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md">ADR-0102</a>, <code>docs/adr-0102-wm2-authoring-model</code></td>
+          <td>Recorded <code>ADR-0102</code>, which amends <code>ADR-0095</code> for the authoring model and its fallback only. Kimi 3.1 Pro (<code>kimi-code/k3.1-pro</code>) authors published v2 unstructured artifacts in place of Kimi K 2.8 preview. The owner had moved the authoring to Claude Fable 5.2 on 2026-12-24 and switched back to Kimi on 2026-12-25, and no generation run took place in between. Code creates all structured data, and the data obeys the governing equations: plant values come from the PPC physics code (<code>ADR-0086</code>, unchanged) and non-physics records from deterministic generator code. Structured and unstructured data together describe one realistic enterprise. Three points stay open. The owner&#x27;s sentence names version 3.1 and also says &quot;as originally planned&quot;, while the plan named Kimi K 2.8 preview: the record follows the named version, and the owner confirms it before the full run. The cost caps of <code>ADR-0095</code>, sized for K 2.8 preview, stand until the owner raises them. No fallback model is named. Saved verbatim owner words in <code>docs/adr/answers/2026-12-24-wm2-authoring-model.md</code>.</td>
           <td>Verified <code>scripts/adr_graph.py check</code>, <code>scripts/build_program_build_log.py --check</code> and <code>tests/test_r4_r5_owner_closure.py</code> (<code>ADR-0069</code> SHA-256 intact); <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
         </tr></tbody>
       </table>
@@ -1113,7 +1113,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">1bd0a88354ef</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">3b8d640c82b6</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">052162bae8c8</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

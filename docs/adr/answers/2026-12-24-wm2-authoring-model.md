@@ -1,6 +1,6 @@
 # Owner answers — World Model v2 authoring model (2026-12-24 and 2026-12-25)
 
-Source: interactive session on 2026-12-24 (America/Chicago) during the implementation of `WM2-01` ([#264](https://github.com/aadehamid/pearland-petroleum-corporation/issues/264)). The owner's words are saved as typed.
+Source: one interactive session, on 2026-12-24 (Turns 1 to 4) and 2026-12-25 (Turn 5), America/Chicago, during the implementation of `WM2-01` ([#264](https://github.com/aadehamid/pearland-petroleum-corporation/issues/264)). The owner's words are saved as typed.
 
 ## Turn 1 — Owner instruction
 
@@ -22,8 +22,10 @@ The agent pointed out that `ADR-0086` quotes the owner saying structured data mu
 
 > i swithced model. can you update the record to use Kimi 3.1 to create the ubstructured data as originally planned
 
-The message as typed holds a row of line-drawing characters between "Kimi" and "3.1". They are left out here and change no word.
+Between "Kimi" and "3.1" the message holds a row of line-drawing characters, which look like a terminal border caught in a paste. They are left out here because they are not words. No word or number is changed.
 
 ## Agent note on Turn 5
 
-The original plan (`ADR-0095`) named Kimi K 2.8 preview as the author and `kimi-code/k3.1-pro` as the opt-in fallback. The agent recorded the version the owner named, 3.1, which the Kimi CLI lists as K3.1 Pro under the alias `kimi-code/k3.1-pro`.
+The sentence names version 3.1 and also says "as originally planned". The original plan (`ADR-0095`) named Kimi K 2.8 preview as the author and `kimi-code/k3.1-pro` as the opt-in fallback. The agent recorded the version the owner named. On 2026-12-25 it told the owner about the difference and the cost caps, and asked for a correction if K 2.8 preview was meant. The owner had not answered that point when this record was written.
+
+The alias was read on 2026-12-25 from the model list in the configuration of Kimi CLI 2.11.0, which shows `kimi-code/k3.1-pro` with the display name "K3.1 Pro". This repository already calls that model Kimi 3.1 Pro, and the record keeps that name.
