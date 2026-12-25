@@ -1,0 +1,27 @@
+check: WM2-VER-01/negative-controls
+revision: e30efa6bd23d731f1894087fa63e7bf419a149fd
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_mutation_controls --evidence verification/evidence/wm2-01/controls
+exit code: 0
+--- stdout ---
+  ok    cutoff-strict-comparison · A record ingested exactly at the cutoff is visible
+  ok    cutoff-window-opens-late · The excluded window starts at delivery
+  ok    fold-dropped · The repeated hour carries fold 1
+  ok    offset-check-dropped · A Chicago value must carry the offset in force
+  ok    hidden-prefix-moved · Every v2 hidden prefix is under evaluation/hidden/v2/
+  ok    hidden-prefix-rule-widened · The prefix rule rejects a path outside evaluation/hidden/v2/
+  ok    unknown-key-injected · A record with an unlisted key is not a valid record
+  ok    additional-properties-leak · The scope accepts no unlisted key
+  ok    naive-timestamp-accepted · A timestamp without the Z suffix is rejected
+  ok    self-approval-allowed · The approver is never the proposer
+  ok    unfinished-check-passes-gate · A gate with an unfinished check never passes
+  ok    timeout-accepted-as-pass · A TIMEOUT row is never accepted
+  ok    quint-timeout-recorded-as-failure · A solver time limit is recorded as TIMEOUT
+  ok    crosshair-timeout-recorded-as-pass · A CrossHair time limit is recorded as TIMEOUT
+  ok    undischarged-exception-allowed · A new CrossHair exception needs a discharge row
+  ok    crosshair-cutoff-strict-comparison · CrossHair finds the input where ingest equals the cutoff
+  ok    crosshair-hidden-prefix-rule-widened · CrossHair finds the prefix outside evaluation/hidden/v2/
+  ok    crosshair-unfinished-check-passes-gate · CrossHair finds the gate that passes with an unfinished check
+18 of 18 negative controls failed before the change was undone and passed after it.
+
+--- stderr ---
+

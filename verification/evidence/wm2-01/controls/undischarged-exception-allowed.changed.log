@@ -1,0 +1,22 @@
+control: undischarged-exception-allowed
+claim: A new CrossHair exception needs a discharge row
+file: verification/crosshair/report.py
+stage: changed
+detector: tests.test_crosshair_report.InconclusiveDischargeTests.test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason) ... FAIL
+
+======================================================================
+FAIL: test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_crosshair_report.py", line 303, in test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason
+    with self.assertRaisesRegex(ValueError, "without a discharge row"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.007s
+
+FAILED (failures=1)
