@@ -45,8 +45,6 @@ CYPHER_DIR = GATES_DIR / "cypher"
 BRIDGE = "https://ppc.local/ontology/bridge#"
 RECORDS = "https://ppc.local/id/"
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
-RDFS_SUBCLASS = "http://www.w3.org/2000/01/rdf-schema#subClassOf"
-OWL_SAME_AS = "http://www.w3.org/2002/07/owl#sameAs"
 XSD = "http://www.w3.org/2001/XMLSchema#"
 REASONING_PROFILE = "rdfs:subClassOf closure of rdf:type over the bridge ontology, and nothing else"
 
@@ -110,22 +108,22 @@ def _instant(text: str):
     return rdflib.Literal(clocks.parse_utc_z(text))
 
 
-def load_scenario(path: Path = SCENARIO_PATH):
-    """Read the hand-written gate scenario."""
+def _load_turtle(path: Path):
     import rdflib
 
     graph = rdflib.Graph()
     graph.parse(path, format="turtle")
     return graph
+
+
+def load_scenario(path: Path = SCENARIO_PATH):
+    """Read the hand-written gate scenario."""
+    return _load_turtle(path)
 
 
 def load_ontology(path: Path = ONTOLOGY_PATH):
     """Read the bridge ontology."""
-    import rdflib
-
-    graph = rdflib.Graph()
-    graph.parse(path, format="turtle")
-    return graph
+    return _load_turtle(path)
 
 
 def add_assertions(graph: Any, seed: Mapping[str, Any]) -> None:
@@ -322,8 +320,7 @@ def canonical_triples(graph: Any) -> list[tuple[str, str, str, str]]:
 
 def graph_digest(graph: Any) -> str:
     """SHA-256 over :func:`canonical_triples`, one JSON line for each triple."""
-    text = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in canonical_triples(graph))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return _sha256_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in canonical_triples(graph)))
 
 
 # ---------------------------------------------------------------------------------------
@@ -438,8 +435,7 @@ def shacl_violations(graph: Any, shapes_path: Path = SHAPES_PATH) -> list[tuple[
     import pyshacl
     import rdflib
 
-    shapes = rdflib.Graph()
-    shapes.parse(shapes_path, format="turtle")
+    shapes = _load_turtle(shapes_path)
     _, report, _ = pyshacl.validate(graph, shacl_graph=shapes, inference="none", advanced=True, allow_warnings=False)
     sh = rdflib.Namespace("http://www.w3.org/ns/shacl#")
     found = []
@@ -597,8 +593,7 @@ def project_lpg(graph: Any) -> dict[str, Any]:
 
 def lpg_digest(lpg: Mapping[str, Any]) -> str:
     """SHA-256 over the projection as JSON with sorted keys."""
-    text = json.dumps(lpg, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return _sha256_text(json.dumps(lpg, sort_keys=True, ensure_ascii=False, separators=(",", ":")))
 
 
 def rebuild_triples(lpg: Mapping[str, Any]) -> list[tuple[str, str, str, str]]:
@@ -639,7 +634,7 @@ def loss_report(graph: Any, ontology: Any, lpg: Optional[Mapping[str, Any]] = No
             by_datatype[properties[name]["datatype"]] = by_datatype.get(properties[name]["datatype"], 0) + count
     language_tagged = sum(1 for _, _, kind, _ in source if kind.startswith("@"))
     return {
-        "schema_version": "2.0.0",
+        "schema_version": SEMANTIC_RELEASE_VERSION,
         "reasoning_profile": REASONING_PROFILE,
         "source": {
             "triples": len(source),
@@ -761,37 +756,10 @@ def _cypher_value(value: Any, datatype: str) -> Any:
     return value
 
 
-def relate_rows(binary: str, database: Path, query_text: str, query: Mapping[str, Any]) -> list[tuple[Any, ...]]:
-    """Run one read-only Cypher query and return its rows as typed tuples in column order."""
-    output = subprocess.run(
-        [binary, "query", "--database", str(database), "--read-only", "--mode", "jsonl", "--max-rows", "0",
-         "--command", query_text],
-        capture_output=True, text=True, check=True, timeout=300,
-    ).stdout
-    rows = []
-    for line in output.splitlines():
-        if not line.strip():
-            continue
-        record = json.loads(line)
-        if list(record) != list(query["columns"]):
-            raise ValueError(f"The query returns {list(record)} and the expected columns are {query['columns']}")
-        rows.append(tuple(_cypher_value(record[name], datatype) for name, datatype in zip(query["columns"], query["datatypes"])))
-    return rows
-
-
 def cypher_query_text(name: str) -> str:
     """Return one Cypher gate query without its comment lines, as one command for Relate."""
     lines = (CYPHER_DIR / f"{name}.cypher").read_text(encoding="utf-8").splitlines()
     return "\n".join(line for line in lines if not line.lstrip().startswith("//")).strip()
-
-
-def relate_gate_rows(binary: str, lpg: Mapping[str, Any], work_dir: Path,
-                     expected: Optional[Mapping[str, Mapping[str, Any]]] = None) -> dict[str, list[tuple[Any, ...]]]:
-    """Load the projection into a new Relate database under ``work_dir`` and run every Cypher gate query."""
-    expected = load_expected() if expected is None else expected
-    database = work_dir / "relate-db"
-    relate_load(binary, database, cypher_seed(lpg))
-    return {name: relate_rows(binary, database, cypher_query_text(name), query) for name, query in expected.items()}
 
 
 # ---------------------------------------------------------------------------------------
@@ -1015,19 +983,7 @@ def release_manifest(
 
 def manifest_problems(manifest: Any) -> list[str]:
     """Return every way a manifest breaks ``schemas/v2/semantic_release.schema.json``."""
-    from jsonschema import Draft202012Validator
-    from referencing import Registry, Resource
-
-    schema = json.loads(MANIFEST_SCHEMA_PATH.read_text(encoding="utf-8"))
-    common = json.loads(crosswalks.COMMON_SCHEMA_PATH.read_text(encoding="utf-8"))
-    for item in (schema, common):
-        Draft202012Validator.check_schema(item)
-    registry = Registry().with_resources([(common["$id"], Resource.from_contents(common))])
-    validator = Draft202012Validator(schema, registry=registry)
-    return sorted(
-        f"{'/'.join(str(part) for part in error.absolute_path) or '<manifest>'}: {error.message}"
-        for error in validator.iter_errors(manifest)
-    )
+    return crosswalks.schema_problems(manifest, MANIFEST_SCHEMA_PATH, "<manifest>")
 
 
 def build_release(relate_evidence: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:

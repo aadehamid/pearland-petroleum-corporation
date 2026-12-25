@@ -20,7 +20,7 @@ import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Collection, Iterable, Mapping, Optional, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from integration.v2 import authority, clocks
 
@@ -66,16 +66,27 @@ def load_seed(path: Path = SEED_PATH) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=None)
-def _validator():
+def _validator(schema_path: Path):
     from jsonschema import Draft202012Validator
     from referencing import Registry, Resource
 
-    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
     common = json.loads(COMMON_SCHEMA_PATH.read_text(encoding="utf-8"))
     for item in (schema, common):
         Draft202012Validator.check_schema(item)
     registry = Registry().with_resources([(common["$id"], Resource.from_contents(common))])
     return Draft202012Validator(schema, registry=registry)
+
+
+def schema_problems(document: Any, schema_path: Path, label: str) -> list[str]:
+    """Return every way a document breaks a v2 schema, as sorted ``path: message`` lines.
+
+    ``label`` stands for the path of a problem that concerns the whole document.
+    """
+    return sorted(
+        f"{'/'.join(str(part) for part in error.absolute_path) or label}: {error.message}"
+        for error in _validator(schema_path).iter_errors(document)
+    )
 
 
 def _named(value: Any) -> bool:
@@ -88,10 +99,7 @@ def _micros(value: Any) -> Optional[int]:
 
 def assertion_problems(assertion: Any) -> list[str]:
     """Return every reason one assertion is not a valid Crosswalk Assertion."""
-    found = sorted(
-        f"{'/'.join(str(part) for part in error.absolute_path) or '<assertion>'}: {error.message}"
-        for error in _validator().iter_errors(assertion)
-    )
+    found = schema_problems(assertion, SCHEMA_PATH, "<assertion>")
     if found or not isinstance(assertion, Mapping):
         return found
     try:
@@ -135,21 +143,6 @@ def seed_problems(seed: Any) -> list[str]:
         found.append("assertions: an assertion_id is used twice")
     if identifiers != sorted(identifiers):
         found.append("assertions: not in ascending order of assertion_id")
-    return found
-
-
-def reference_problems(seed: Mapping[str, Any], known: Mapping[str, Collection[str]]) -> list[str]:
-    """Return each assertion whose canonical reference names nothing that exists.
-
-    ``known`` maps a kind of thing, such as ``unit`` or ``tag``, to the identifiers that exist.
-    A reference of a kind that ``known`` does not list is not checked: PPC has no register of
-    that kind yet.
-    """
-    found = []
-    for assertion in seed["assertions"]:
-        kind, _, identifier = assertion["canonical_ref"].removeprefix("ppc:").partition("/")
-        if kind in known and identifier not in known[kind]:
-            found.append(f"{assertion['assertion_id']}: {assertion['canonical_ref']} names no known {kind}")
     return found
 
 

@@ -56,8 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         if binary is None:
             print("FAIL  Relate is not installed, so no run can be recorded.", file=sys.stderr)
             return 1
-        ontology = sr.load_ontology()
-        evidence = sr.record_relate_evidence(binary, sr.project_lpg(sr.release_graph(ontology=ontology)))
+        evidence = sr.record_relate_evidence(binary, sr.project_lpg(sr.release_graph()))
     built = sr.build_release(evidence)
     failures = list(built["failures"])
     if mode == "--check":
