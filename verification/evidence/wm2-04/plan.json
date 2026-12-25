@@ -256,7 +256,7 @@
           "method": "test",
           "required": true,
           "tool": "Python unittest",
-          "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0",
+          "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0, jsonschema 4.26.0, referencing 0.37.0, tzdata 2026.6",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_j34_model_conformance",
           "scope": "10 tests over the eleven registered Quint models. For wm2_runtime the harness replays twelve steps of the model through the Python runtime and compares each state, and its mutation probe must diverge at step 7 on unknown_cost_blocks_the_close. The tests also pin the lists of models and of 43 mutants against scripts/quint_checks.py.",

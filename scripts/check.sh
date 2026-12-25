@@ -39,8 +39,8 @@ echo
 echo "== check guard and pre-push hook =="
 (cd scripts && python3 -m unittest test_tree_state test_pre_push_hook test_check_env)
 python3 -m unittest tests/test_verification_reports.py
-uv run --no-project --with pyyaml --with numpy --with scipy --with deltalake --with duckdb --with pyarrow \
-  python3 -m unittest tests/test_j34_model_conformance.py
+uv run --no-project --with pyyaml --with numpy --with scipy --with deltalake --with duckdb --with pyarrow --with jsonschema --with referencing \
+  --with tzdata python3 -m unittest tests/test_j34_model_conformance.py
 python3 -m unittest tests/test_j36_empirical_readiness.py
 uv run --no-project --with jsonschema --with pyyaml python3 -m unittest tests/test_j36_empirical_readiness.py
 
