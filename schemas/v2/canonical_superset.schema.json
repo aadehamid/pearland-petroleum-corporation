@@ -1,0 +1,490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/canonical_superset.schema.json",
+  "title": "PPC v2 canonical superset record",
+  "description": "The single closed-key source for Scope, Contract and event fields shared with consuming repositories (ADR-0097). Consumer key sets and read-only views are derived from x-ppc-projections. Quantities are exact integers in the unit named by scope.basis and scope.currency.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "canonical_event_id",
+    "provenance_class",
+    "scope",
+    "event"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "canonical_event_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$(?![\\s\\S])"
+    },
+    "provenance_class": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+    },
+    "scope": {
+      "$ref": "#/$defs/scope"
+    },
+    "contract": {
+      "$ref": "#/$defs/contract"
+    },
+    "event": {
+      "$ref": "#/$defs/event"
+    },
+    "artifact": {
+      "$ref": "#/$defs/artifact"
+    },
+    "authority": {
+      "$ref": "#/$defs/authority"
+    },
+    "site_projection": {
+      "$ref": "#/$defs/site_projection"
+    }
+  },
+  "$defs": {
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "classification",
+        "world",
+        "site",
+        "branch",
+        "period",
+        "purpose",
+        "order",
+        "commodity",
+        "terminal",
+        "customer",
+        "basis",
+        "currency",
+        "producer_commit",
+        "evidence_commit"
+      ],
+      "properties": {
+        "contract": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "classification": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+        },
+        "world": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "site": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "period": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$(?![\\s\\S])"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "order": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "commodity": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "terminal": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "customer": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "basis": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "producer_commit": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/git_commit"
+        },
+        "evidence_commit": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/git_commit"
+        }
+      }
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "effective_at_utc",
+        "recorded_at_utc",
+        "delivered_at_utc",
+        "due_at_utc",
+        "bbl",
+        "agreed_cents_bbl",
+        "cost_cents_bbl",
+        "planned_freight_cents",
+        "shortfall_penalty_cents_bbl",
+        "title",
+        "seller"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "effective_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "delivered_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "due_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "bbl": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "agreed_cents_bbl": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cost_cents_bbl": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "planned_freight_cents": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shortfall_penalty_cents_bbl": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "seller": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "event_type",
+        "source_system",
+        "effective_at_utc",
+        "recorded_at_utc"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "event_type": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "source_system": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/source_system"
+        },
+        "effective_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "observed_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "published_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "delivered_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "ingested_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "cutoff_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision",
+        "revision_status",
+        "authored_at_utc",
+        "effective_from_utc",
+        "effective_to_utc",
+        "recorded_at_utc"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "revision_status": {
+          "type": "string",
+          "enum": [
+            "CURRENT",
+            "SUPERSEDED",
+            "RETRACTED"
+          ]
+        },
+        "authored_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "effective_from_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "effective_to_utc": {
+          "oneOf": [
+            {
+              "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recorded_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "published_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "delivered_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        "ingested_at_utc": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "revision_status": {
+                "enum": [
+                  "SUPERSEDED",
+                  "RETRACTED"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "effective_to_utc": {
+                "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "authority": {
+      "description": "Access Grant, Release Authorization and Operational Permit references stay in three separate lists (ADR-0093).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "access_grant_ids",
+        "release_authorization_ids",
+        "operational_permit_ids"
+      ],
+      "properties": {
+        "access_grant_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+          },
+          "uniqueItems": true
+        },
+        "release_authorization_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+          },
+          "uniqueItems": true
+        },
+        "operational_permit_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "site_projection": {
+      "description": "Derived America/Chicago wall-clock values for UTC clocks in this record. Each key is section.clock with _utc replaced by _chicago.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "time_zone",
+        "clocks"
+      ],
+      "properties": {
+        "time_zone": {
+          "const": "America/Chicago"
+        },
+        "clocks": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^(contract|event|artifact)\\.[a-z_]+_chicago$(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "local",
+              "fold"
+            ],
+            "properties": {
+              "local": {
+                "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/chicago_timestamp"
+              },
+              "fold": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-ppc-projections": {
+    "backcasting_scope": {
+      "source": "scope",
+      "time": "none",
+      "keys": {
+        "contract": "contract",
+        "classification": "classification",
+        "world": "world",
+        "site": "site",
+        "branch": "branch",
+        "period": "period",
+        "purpose": "purpose",
+        "order": "order",
+        "commodity": "commodity",
+        "terminal": "terminal",
+        "customer": "customer",
+        "basis": "basis",
+        "currency": "currency",
+        "producer_commit": "producer_commit",
+        "evidence_commit": "evidence_commit"
+      }
+    },
+    "j29_scope": {
+      "source": "scope",
+      "time": "none",
+      "keys": {
+        "contract": "contract",
+        "classification": "classification",
+        "world": "world",
+        "site": "site",
+        "branch": "branch",
+        "period": "period",
+        "purpose": "purpose",
+        "order": "order",
+        "commodity": "commodity",
+        "terminal": "terminal",
+        "customer": "customer",
+        "basis": "basis",
+        "currency": "currency"
+      }
+    },
+    "backcasting_contract": {
+      "source": "contract",
+      "time": "chicago_offset_seconds",
+      "keys": {
+        "id": "id",
+        "at": "effective_at_utc",
+        "recorded": "recorded_at_utc",
+        "delivered": "delivered_at_utc",
+        "due": "due_at_utc",
+        "bbl": "bbl",
+        "agreed_cents_bbl": "agreed_cents_bbl",
+        "cost_cents_bbl": "cost_cents_bbl",
+        "planned_freight_cents": "planned_freight_cents",
+        "title": "title",
+        "seller": "seller"
+      }
+    },
+    "j29_contract": {
+      "source": "contract",
+      "time": "chicago_offset_seconds",
+      "keys": {
+        "id": "id",
+        "at": "effective_at_utc",
+        "recorded": "recorded_at_utc",
+        "delivered": "delivered_at_utc",
+        "due": "due_at_utc",
+        "bbl": "bbl",
+        "agreed_cents_bbl": "agreed_cents_bbl",
+        "cost_cents_bbl": "cost_cents_bbl",
+        "planned_freight_cents": "planned_freight_cents",
+        "shortfall_penalty_cents_bbl": "shortfall_penalty_cents_bbl",
+        "title": "title",
+        "seller": "seller"
+      }
+    }
+  }
+}

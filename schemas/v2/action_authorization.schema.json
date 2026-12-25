@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/action_authorization.schema.json",
+  "title": "PPC ActionAuthorization 2.0.0",
+  "description": "Additive 2.0.0 human authorization decision (ADR-0093, ADR-0098). It carries the proposer so the server can refuse a record where the proposer and the approver are the same actor. JSON Schema cannot compare two properties, so integration/v2/contracts.py enforces that rule.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "authorization_id",
+    "authorized_at_utc",
+    "proposal_id",
+    "proposal_payload_digest",
+    "branch_id",
+    "authorization_expiry_utc",
+    "proposer_actor_id",
+    "approver_actor_id",
+    "approver_role",
+    "approver_is_human",
+    "scope",
+    "policy_version",
+    "policy_check_id",
+    "decision",
+    "denial_reason",
+    "audit_evidence"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "authorization_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "authorized_at_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "proposal_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "proposal_payload_digest": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/sha256"
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "authorization_expiry_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "proposer_actor_id": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/actor_id"
+    },
+    "approver_actor_id": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/actor_id"
+    },
+    "approver_role": {
+      "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
+    },
+    "approver_is_human": {
+      "const": true
+    },
+    "acting_for_assignment_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "policy_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
+    },
+    "policy_check_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "APPROVED",
+        "DENIED"
+      ]
+    },
+    "denial_reason": {
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "audit_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signature_kind",
+        "signature_digest",
+        "session_id"
+      ],
+      "properties": {
+        "signature_kind": {
+          "type": "string",
+          "enum": [
+            "HMAC_SESSION_SIG",
+            "ED25519",
+            "PG_TXN_AUDIT"
+          ]
+        },
+        "signature_digest": {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/sha256"
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "DENIED"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "properties": {
+          "denial_reason": {
+            "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "denial_reason": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

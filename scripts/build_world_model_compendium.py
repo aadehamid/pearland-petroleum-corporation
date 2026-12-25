@@ -60,6 +60,8 @@ def _scope_rows() -> str:
 
     for key, suite in SUITES.items():
         add(key, suite.claims, ", ".join(["Python", *suite.packages]), suite.tests)
+    add("crosshair", "Pure-Python contracts · bounded symbolic checks (ADR-0090)", "CrossHair and Z3",
+        ["verification/crosshair/contracts.toml", "verification/crosshair/report.py"])
     for case, (key, filename) in ARCHIVES.items():
         add(key, "Archived evidence", "Python", (*case_path(case), f"fixtures/golden/{filename}"))
     for case, key in OPTIONAL.items():

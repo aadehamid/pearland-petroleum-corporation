@@ -1,0 +1,15 @@
+check: WM2-VER-01/gate-rule-symbolic
+revision: 7b792d86a72bed1abef9ab614aea30ebafe5d64a
+command: uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_verification_outcomes
+exit code: 0
+--- stdout ---
+Checking verification.crosshair.check_wm2_verification_outcomes (4 postconditions, timeout=30s)
+<repo>/verification/crosshair/check_wm2_verification_outcomes.py:20: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_verification_outcomes.py:29: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_verification_outcomes.py:38: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_verification_outcomes.py:46: info: Confirmed over all paths.
+  ok  check_wm2_verification_outcomes: 4 confirmed, 0 allowed inconclusive
+CrossHair total: 4 confirmed, 0 allowed inconclusive across 1 modules.
+
+--- stderr ---
+

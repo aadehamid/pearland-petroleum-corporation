@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json",
+  "title": "PPC workforce_v2 role name",
+  "description": "Role names that may approve an action in the 2.0.0 contracts (ADR-0093, ADR-0098). This file seeds the four v1 approver roles and the five roles that the recorded decision on issue 226 names. Issue 265 completes the workforce_v2 catalog by adding names here.",
+  "type": "string",
+  "enum": [
+    "Shift Supervisor",
+    "Refinery Operations Manager",
+    "Commercial Manager",
+    "VP Supply and Operations",
+    "Credit Manager",
+    "TAR Manager",
+    "Laboratory Supervisor",
+    "Product Scheduler",
+    "IDENTITY_STEWARD"
+  ]
+}

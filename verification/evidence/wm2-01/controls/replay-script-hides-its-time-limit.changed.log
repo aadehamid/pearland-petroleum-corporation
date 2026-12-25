@@ -1,0 +1,22 @@
+control: replay-script-hides-its-time-limit
+claim: The replay script reports its time limit by exit status
+file: verification/quint/po09_trace.py
+stage: changed
+detector: tests.test_checkpoint_recovery.TestCheckpointRecovery.test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status (tests.test_checkpoint_recovery.TestCheckpointRecovery.test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status) ... The Quint simulation reached its time limit: Command '['<python>', '-c', 'import time; time.sleep(30)', 'run', '--backend=typescript', '--seed=42', '--max-steps=10', '--max-samples=32', '--n-traces=32', '--mbt', '--verbosity=0', '--invariant=safety_all', '--out-itf=path-{seq}.json', '<copy>/verification/quint/po09_branch_isolation.qnt']' timed out after 0.499932999999146 seconds
+FAIL
+
+======================================================================
+FAIL: test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status (tests.test_checkpoint_recovery.TestCheckpointRecovery.test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_checkpoint_recovery.py", line 51, in test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status
+    self.assertEqual(po09_trace.main(sleeper, timeout=0.5), TIMEOUT_EXIT, "time limit not reported")
+AssertionError: 1 != 124 : time limit not reported
+
+----------------------------------------------------------------------
+Ran 1 test in 0.506s
+
+FAILED (failures=1)

@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/writeback_step_receipt.schema.json",
+  "title": "PPC WritebackStepReceipt 2.0.0",
+  "description": "One step of a multi-system write-back, kept as a child of an ActionReceipt (ADR-0098). The ledger is append-only: a retry, a compensation or a stale-revision conflict is a new row, and no row changes a proposal or an authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "step_receipt_id",
+    "receipt_id",
+    "proposal_id",
+    "branch_id",
+    "step_index",
+    "target_system",
+    "idempotency_key",
+    "payload_digest",
+    "expected_source_revision",
+    "observed_source_revision",
+    "step_status",
+    "attempt_count",
+    "recorded_at_utc",
+    "business_effect_id",
+    "blocked_reason",
+    "compensates_step_receipt_id"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "step_receipt_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "receipt_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "proposal_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "step_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "target_system": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/source_system"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "payload_digest": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/sha256"
+    },
+    "expected_source_revision": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "observed_source_revision": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "step_status": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/execution_status"
+    },
+    "attempt_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "recorded_at_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "business_effect_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "blocked_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "compensates_step_receipt_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "step_status": {
+            "enum": [
+              "EXECUTED",
+              "AUTO_EXECUTED"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "business_effect_id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+          },
+          "blocked_reason": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step_status": {
+            "enum": [
+              "BLOCKED",
+              "FAILED",
+              "RETRYING",
+              "PARTIAL",
+              "COMPENSATED",
+              "CONFLICT_STALE_REVISION",
+              "DEAD_LETTERED"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "business_effect_id": {
+            "type": "null"
+          },
+          "blocked_reason": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step_status": {
+            "const": "COMPENSATED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "compensates_step_receipt_id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "compensates_step_receipt_id": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

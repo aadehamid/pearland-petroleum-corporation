@@ -1,0 +1,29 @@
+control: replay-timeout-recorded-as-failure
+claim: A replay time limit is recorded as TIMEOUT
+file: scripts/quint_checks.py
+stage: changed
+detector: tests.test_wm2_01_verification_states.QuintTimeout.test_a_replay_time_limit_is_recorded_as_timeout
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_replay_time_limit_is_recorded_as_timeout (tests.test_wm2_01_verification_states.QuintTimeout.test_a_replay_time_limit_is_recorded_as_timeout) ... 
+  test_a_replay_time_limit_is_recorded_as_timeout (tests.test_wm2_01_verification_states.QuintTimeout.test_a_replay_time_limit_is_recorded_as_timeout) (after='the outer time limit') ... FAIL
+
+======================================================================
+FAIL: test_a_replay_time_limit_is_recorded_as_timeout (tests.test_wm2_01_verification_states.QuintTimeout.test_a_replay_time_limit_is_recorded_as_timeout) (after='the outer time limit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 177, in test_a_replay_time_limit_is_recorded_as_timeout
+    self.assertEqual((record.call_args.args[1], record.call_args.kwargs["status"]),
+AssertionError: Tuples differ: ('po09-traces', 'failed') != ('po09-traces', 'TIMEOUT')
+
+First differing element 1:
+'failed'
+'TIMEOUT'
+
+- ('po09-traces', 'failed')
++ ('po09-traces', 'TIMEOUT') : replay outcome after the outer time limit
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

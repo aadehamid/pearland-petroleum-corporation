@@ -49,3 +49,7 @@ mlruns/
 # Shared agent memory (scripts/memory.sh, ADR-0058). Git ignores it; Dropbox syncs it.
 .relate-memory/
 .relate-memory.*
+
+# World Model v2 Hidden Truth stays in the pearland-petroleum-hidden bucket (ADR-0096).
+# A local mount of that bucket lives here and is never committed.
+evaluation/hidden/v2/

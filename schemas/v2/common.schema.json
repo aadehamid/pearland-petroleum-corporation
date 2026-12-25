@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/common.schema.json",
+  "title": "PPC v2 shared definitions",
+  "description": "Definitions shared by the additive PPC World Model v2 schemas (ADR-0092, ADR-0097, ADR-0098). Every timestamp of record is UTC with a Z suffix and six fractional digits, in a property whose name ends in _utc. The only other timestamps are the derived America/Chicago values in the local field under site_projection.",
+  "$defs": {
+    "utc_z_timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}Z$(?![\\s\\S])"
+    },
+    "chicago_timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}-0[56]:00$(?![\\s\\S])"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$(?![\\s\\S])"
+    },
+    "git_commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$(?![\\s\\S])"
+    },
+    "text": {
+      "description": "One line of text with no space at either end.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+    },
+    "actor_id": {
+      "description": "Canonical workforce_v2 identifier of a person or an agent. Native source-system handles are resolved to this identifier before a record is written (ADR-0093). Two identifiers that differ only by letter case are treated as the same actor by integration/v2/contracts.py.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$(?![\\s\\S])"
+    },
+    "provenance_class": {
+      "type": "string",
+      "enum": [
+        "OBSERVED",
+        "DERIVED",
+        "ESTIMATED",
+        "SYNTHETIC",
+        "SCENARIO_ASSUMPTION"
+      ]
+    },
+    "source_system": {
+      "type": "string",
+      "enum": [
+        "ot_historian",
+        "refinery_lims",
+        "commercial_ctrm",
+        "logistics_mysql",
+        "edi_engineering",
+        "erpnext",
+        "twenty_crm",
+        "tar_p6",
+        "cmms",
+        "finance_gl",
+        "access_grants"
+      ]
+    },
+    "execution_status": {
+      "type": "string",
+      "enum": [
+        "EXECUTED",
+        "AUTO_EXECUTED",
+        "BLOCKED",
+        "FAILED",
+        "RETRYING",
+        "PARTIAL",
+        "COMPENSATED",
+        "CONFLICT_STALE_REVISION",
+        "DEAD_LETTERED"
+      ]
+    }
+  }
+}

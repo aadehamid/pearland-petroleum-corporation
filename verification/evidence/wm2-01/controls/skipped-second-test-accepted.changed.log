@@ -1,0 +1,43 @@
+control: skipped-second-test-accepted
+claim: A skipped test discharges no exception
+file: verification/crosshair/report.py
+stage: changed
+detector: tests.test_crosshair_report.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_second_test_that_is_plainly_not_run_is_refused (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused) ... 
+  test_a_second_test_that_is_plainly_not_run_is_refused (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused) (case='is skipped or expected to fail') ... FAIL
+  test_a_second_test_that_is_plainly_not_run_is_refused (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused) (case='is skipped or expected to fail ') ... FAIL
+  test_a_second_test_that_is_plainly_not_run_is_refused (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused) (case='is skipped or expected to fail  ') ... FAIL
+
+======================================================================
+FAIL: test_a_second_test_that_is_plainly_not_run_is_refused (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused) (case='is skipped or expected to fail')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_crosshair_report.py", line 352, in test_a_second_test_that_is_plainly_not_run_is_refused
+    with self.subTest(case=message), self.assertRaisesRegex(ValueError, message.strip()):
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_a_second_test_that_is_plainly_not_run_is_refused (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused) (case='is skipped or expected to fail ')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_crosshair_report.py", line 352, in test_a_second_test_that_is_plainly_not_run_is_refused
+    with self.subTest(case=message), self.assertRaisesRegex(ValueError, message.strip()):
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_a_second_test_that_is_plainly_not_run_is_refused (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused) (case='is skipped or expected to fail  ')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_crosshair_report.py", line 352, in test_a_second_test_that_is_plainly_not_run_is_refused
+    with self.subTest(case=message), self.assertRaisesRegex(ValueError, message.strip()):
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+FAILED (failures=3)

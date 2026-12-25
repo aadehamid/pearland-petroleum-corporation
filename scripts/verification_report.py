@@ -16,6 +16,12 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "ppc-verification/1"
 DREAL_ARCHIVE = "po18_dreal4_verification_evidence.json"
+# A check that did not reach a conclusion supports no claim (ADR-0098). These three results
+# stay distinct in the report, and each one keeps the gate from passing.
+INCONCLUSIVE, TIMEOUT, UNSUPPORTED = "INCONCLUSIVE", "TIMEOUT", "UNSUPPORTED"
+BLOCKING = frozenset({INCONCLUSIVE, TIMEOUT, UNSUPPORTED})
+# Exit status of a helper script whose own tool reached its time limit. The caller records TIMEOUT.
+TIMEOUT_EXIT = 124
 # Only these cases can satisfy a requirement with an archived or omitted run.
 ARCHIVES = {
     "tests.test_po18_dreal4.TestPO18DReal4Verification.test_committed_po18_dreal4_evidence_digest_and_formula_pins":
@@ -203,6 +209,8 @@ def record(path: Path, key: str, *, status: str, tool: str, version: str | None,
         status, reason = "failed", "Live J29 oracle evidence is incomplete"
     if status in {"passed", "counterexample", "cached"} and not (tool and version and command and inputs):
         raise ValueError(f"Missing execution evidence for {key}")
+    if status in BLOCKING and not (isinstance(reason, str) and reason.strip()):
+        raise ValueError(f"{status} needs a reason for {key}")
     data["results"][key] = {
         "status": status, "tool": tool, "version": version, "command": command,
         "input_sha256": inputs, "duration_ms": (time.monotonic_ns() - started_ns) // 1_000_000,
@@ -234,7 +242,10 @@ def stale(data: dict) -> bool:
             status = row.get("status")
             if status not in {"passed", "cached"}:
                 continue
-            if status == "cached" and row.get("recorded_status") in {"unavailable", "skipped", "failed", "counterexample"}:
+            # A saved row that never passed has no completeness to recheck. That includes the three
+            # unfinished results, which the gate rule reports on their own.
+            if status == "cached" and row.get("recorded_status") in {"unavailable", "skipped", "failed",
+                                                                     "counterexample", *BLOCKING}:
                 continue
             if (data.get("gate") == "checks" and key == "dreal"
                     and (row.get("tool") != "dReal" or not complete_dreal(row.get("version"), row))):
@@ -288,6 +299,9 @@ def summary(data: dict) -> str:
             detail = f"Recorded {row['recorded_status']}. {detail}"
         lines.append(f"| {key} | {row.get('status', 'not run')} | {tool} | "
                      f"{row.get('depth', '')} | {row.get('duration_ms', '')} | {detail} |")
+    if data.get("blocked_claims"):
+        lines.extend(["", "Claims left open. A check that did not reach a conclusion supports no claim.", ""])
+        lines.extend(f"- {key} · {status}" for key, status in data["blocked_claims"].items())
     if data.get("omissions"):
         lines.extend(["", "Other omitted checks", ""])
         lines.extend(f"- {key} · {reason}" for key, reason in data["omissions"].items())
@@ -304,6 +318,8 @@ def mark_saved(data: dict, status: str) -> dict:
 
 def accepted(gate: str, key: str, row: dict) -> bool:
     status = row["status"]
+    if status in BLOCKING:
+        return False
     if gate == "checks":
         for name, archive in ARCHIVES.values():
             if key == name:
@@ -315,24 +331,40 @@ def accepted(gate: str, key: str, row: dict) -> bool:
     return status == "passed"
 
 
+def gate_outcome(rejected: int, blocked: int, missing: int, exit_code: int,
+                 is_stale: bool, omitted: bool) -> str:
+    """Decide the gate result from counts alone, so the rule can be checked on every input.
+
+    ``rejected`` counts rows with a failure, ``blocked`` counts INCONCLUSIVE, TIMEOUT and
+    UNSUPPORTED rows, and ``missing`` counts expected rows with no result. A blocked row never
+    yields a pass. It yields INCONCLUSIVE when no failure was observed.
+    """
+    if is_stale:
+        return "stale"
+    if rejected:
+        return "failed"
+    if blocked:
+        return INCONCLUSIVE
+    if exit_code or missing:
+        return "failed"
+    return "passed with omissions" if omitted else "passed"
+
+
 def finish(path: Path, exit_code: int) -> int:
     data = json.loads(path.read_text(encoding="utf-8"))
     rows = data["results"]
     if data["status"] != "incomplete":
         raise ValueError("This run is already closed")
     missing = set(data["expected"]) - rows.keys()
-    failed = any(not accepted(data["gate"], key, row) for key, row in rows.items())
-    if stale(data):
-        status = "stale"
+    blocked = {key: row["status"] for key, row in sorted(rows.items()) if row["status"] in BLOCKING}
+    rejected = sum(key not in blocked and not accepted(data["gate"], key, row) for key, row in rows.items())
+    omitted = bool(data["omissions"]) or any(r["status"] in {"skipped", "unavailable"} for r in rows.values())
+    status = gate_outcome(rejected, len(blocked), len(missing), exit_code, stale(data), omitted)
+    if status == "stale":
         mark_saved(data, status)
-    elif exit_code or failed or missing:
-        status = "failed"
-    elif data["omissions"] or any(r["status"] in {"skipped", "unavailable"} for r in rows.values()):
-        status = "passed with omissions"
-    else:
-        status = "passed"
-    result = exit_code or int(status in {"stale", "failed"})
+    result = exit_code or int(status in {"stale", "failed", INCONCLUSIVE})
     data.update(status=status, process_exit=exit_code, gate_exit=result, not_run=sorted(missing),
+                blocked_claims=blocked,
                 duration_ms=(time.monotonic_ns() - data["started_ns"]) // 1_000_000)
     save(path, data)
     report = summary(data)

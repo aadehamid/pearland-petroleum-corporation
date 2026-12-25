@@ -1,9 +1,9 @@
-# PPC Cloudflare R2 Two-Bucket Prefix Map (ADR-0051, ADR-0053, ADR-0055, ADR-0057)
+# PPC Cloudflare R2 Two-Bucket Prefix Map (ADR-0051, ADR-0053, ADR-0055, ADR-0057, ADR-0096)
 # Provenance: OBSERVED infrastructure topology (account endpoint and bucket names verified 2026-11-27).
 # Secrets are never stored in this file; credentials live outside Git in separate bucket-scoped env files.
 
-schema_version: "1.0.0"
-updated_date: "2026-11-28"
+schema_version: "1.1.0"
+updated_date: "2026-12-24"
 provenance_class: "OBSERVED"
 governing_adrs:
   - "ADR-003"
@@ -14,6 +14,7 @@ governing_adrs:
   - "ADR-0055"
   - "ADR-0057"
   - "ADR-0060"
+  - "ADR-0096"
 
 connection:
   provider: "cloudflare_r2"
@@ -44,6 +45,13 @@ buckets:
       world_export_observable: "exports/world_bundle/observable/"
       backups: "backups/{postgres,mysql,sqlite,neo4j}/"
       probe: "_probe/"
+      # World Model v2 additive prefixes (ADR-0096). The v1 prefixes above are unchanged.
+      v2_raw_documents: "raw/documents/sha256/<ab>/<sha256>"
+      v2_kimi_cache: "cache/kimi_v2/"
+      v2_delta_tables: "delta/v2/{development,validation,r25_holdout}/"
+      v2_graph: "graph/v2/{rdf,relate,crosswalks}/"
+      v2_world_export_observable: "exports/world_bundle/v2/observable/<bundle_version>/"
+      v2_backups: "backups/v2/{sqlite,postgres,mariadb,mysql,relate}/"
 
   hidden_truth:
     bucket_name: "pearland-petroleum-hidden"
@@ -66,5 +74,12 @@ buckets:
       world_export_hidden_truth: "evaluation/hidden/world_bundle/"
       evaluation_scoring_keys: "evaluation/hidden/scoring_keys/"
       probe: "evaluation/hidden/_probe/"
+      # World Model v2 additive prefixes (ADR-0096). Every v2 hidden prefix stays under
+      # evaluation/hidden/v2/ and no v2 Hidden Truth file is committed to Git.
+      v2_canonical_world_snapshots: "evaluation/hidden/v2/world_version=.../"
+      v2_priors: "evaluation/hidden/v2/priors/"
+      v2_scoring_keys: "evaluation/hidden/v2/scoring_keys/"
+      v2_kimi_cache: "evaluation/hidden/v2/cache/kimi_v2/"
+      v2_world_export_hidden_truth: "evaluation/hidden/v2/world_bundle/<bundle_version>/"
 
 legacy_inventory_manifest: "infra/r2/legacy_pre_world_model_inventory.json"

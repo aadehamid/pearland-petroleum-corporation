@@ -183,7 +183,9 @@ def run_case(report: Path, work: Path, command: list[str], version: str, label: 
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         if isinstance(exc, subprocess.CalledProcessError):
             metadata["exit_code"] = exc.returncode
-        evidence.record(report, label, status="failed", command=attempted, reason=str(exc), **metadata)
+        # A solver that ran out of time found neither a proof nor a counterexample.
+        outcome = evidence.TIMEOUT if isinstance(exc, subprocess.TimeoutExpired) else "failed"
+        evidence.record(report, label, status=outcome, command=attempted, reason=str(exc), **metadata)
         raise
     evidence.record(report, label, status=status, depth=depth, command=args, apalache=apalache, **metadata)
     print(f"  {status}  {label} ({invariant}, depth {depth}, Apalache {apalache})", flush=True)
@@ -211,8 +213,14 @@ def run_replay(report: Path, command: list[str], version: str) -> None:
                 or not sample["packages"]["numpy"] or sample["simulation_command"][:len(command)+1] != [*command, "run"]):
             raise ValueError("Incomplete PO-09 simulation or branch coverage")
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
-        evidence.record(report, "po09-traces", status="failed", reason=str(exc), **metadata)
-        raise ValueError("PO-09 trace comparison failed") from exc
+        # A simulation that ran out of time compared nothing, so it is not a failed comparison. The time
+        # limit is either the one set here or the shorter one inside the script, which reports it by exit status.
+        timed_out = isinstance(exc, subprocess.TimeoutExpired) or (
+            isinstance(exc, subprocess.CalledProcessError) and exc.returncode == evidence.TIMEOUT_EXIT)
+        outcome = evidence.TIMEOUT if timed_out else "failed"
+        evidence.record(report, "po09-traces", status=outcome, reason=str(exc), **metadata)
+        raise ValueError("PO-09 trace comparison did not finish" if outcome == evidence.TIMEOUT
+                         else "PO-09 trace comparison failed") from exc
     evidence.record(report, "po09-traces", status="passed", reason="32 traces, 320 transitions, seven actions",
                     **metadata, **sample)
 

@@ -1,0 +1,13 @@
+control: parser-accepts-naive-timestamp
+claim: The parser rejects a timestamp without the Z suffix
+file: integration/v2/clocks.py
+stage: restored
+detector: tests.test_wm2_01_contracts.ChicagoCalendar.test_only_utc_z_with_microseconds_is_a_timestamp
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_utc_z_with_microseconds_is_a_timestamp (tests.test_wm2_01_contracts.ChicagoCalendar.test_only_utc_z_with_microseconds_is_a_timestamp) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

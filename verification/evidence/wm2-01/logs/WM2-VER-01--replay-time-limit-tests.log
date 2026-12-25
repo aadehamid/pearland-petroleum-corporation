@@ -1,0 +1,15 @@
+check: WM2-VER-01/replay-time-limit-tests
+revision: 7b792d86a72bed1abef9ab614aea30ebafe5d64a
+command: uv run --quiet --no-project --python 3.12 --with numpy==2.5.5 python3 -m unittest -v tests.test_checkpoint_recovery.TestCheckpointRecovery.test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status
+exit code: 0
+--- stdout ---
+
+--- stderr ---
+test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status (tests.test_checkpoint_recovery.TestCheckpointRecovery.test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status) ... The Quint simulation reached its time limit: Command '['<home>/.cache/uv/builds-v0/.tmp0PtWie/bin/python3', '-c', 'import time; time.sleep(30)', 'run', '--backend=typescript', '--seed=42', '--max-steps=10', '--max-samples=32', '--n-traces=32', '--mbt', '--verbosity=0', '--invariant=safety_all', '--out-itf=path-{seq}.json', '<repo>/verification/quint/po09_branch_isolation.qnt']' timed out after 0.4999721670028521 seconds
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.526s
+
+OK
+
