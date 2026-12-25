@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { RelateWireResult } from "../../lib/relateEngine";
 import type { ExplorerRequest, ExplorerResponse } from "../explorer.worker";
 import { EXPLORER_PRESETS, LANES, neighborhood, shortestPath, type GraphProjection } from "../graph";
+import { queryConsole } from "../appState";
+import type { Snapshot } from "../contracts";
 import { Panel, ProvBadge, RecordCard, UnresolvedBox, Utc, type ViewProps } from "../ui";
 
 export interface ExplorerProps extends ViewProps {
@@ -89,21 +91,42 @@ export function relatedRecords(projection: GraphProjection): Set<string> | null 
   return related.size > 0 ? related : null;
 }
 
+/**
+ * What the Explorer selects for a focus. `selected` is the record whose card shows. `center` is
+ * the node the drawing starts from. The graph projection draws some record types only, so a focus
+ * the reader is admitted to stays selected even when the graph has no node for it. A focus the
+ * reader is not admitted to selects nothing of its own.
+ */
+export function explorerSelection(snapshot: Snapshot, projection: GraphProjection, focus: string | null): { selected: string | null; center: string | null } {
+  const firstEvent = projection.nodes.find((n) => n.label === "Event")?.id ?? projection.nodes[0]?.id ?? null;
+  const admitted = focus !== null && snapshot.records.some((r) => r.record_id === focus);
+  const drawn = focus !== null && projection.nodes.some((n) => n.id === focus);
+  return { selected: admitted ? focus : firstEvent, center: drawn ? focus : firstEvent };
+}
+
 export function Explorer({ snapshot, projection, focus, go, handOff, relatedRequested = false }: ExplorerProps) {
   const ctx = snapshot.context;
-  const firstEvent = projection.nodes.find((n) => n.label === "Event")?.id ?? projection.nodes[0]?.id ?? null;
-  const [center, setCenter] = useState<string | null>(focus ?? firstEvent);
+  const initial = explorerSelection(snapshot, projection, focus);
+  const [center, setCenterNode] = useState<string | null>(initial.center);
+  const [selectedId, setSelectedId] = useState<string | null>(initial.selected);
+  const setCenter = (id: string) => { setCenterNode(id); setSelectedId(id); };
   const [depth, setDepth] = useState(2);
   const [search, setSearch] = useState("");
   const [showPath, setShowPath] = useState(relatedRequested);
   const [cypher, setCypher] = useState(EXPLORER_PRESETS[0].cypher);
   const [answer, setAnswer] = useState<{ result?: RelateWireResult; error?: string } | null>(null);
   const relate = useRelate(projection);
+  // The answer belongs to the query that produced it. An edit clears it, and a reply for a query
+  // that is no longer current is dropped.
+  const answers = useRef(queryConsole(setAnswer)).current;
+  const editQuery = (text: string) => { setCypher(text); answers.edit(); };
 
   useEffect(() => {
-    setCenter(focus && projection.nodes.some((n) => n.id === focus) ? focus : firstEvent);
-    setAnswer(null);
-  }, [focus, firstEvent, projection]);
+    const next = explorerSelection(snapshot, projection, focus);
+    setCenterNode(next.center);
+    setSelectedId(next.selected);
+    answers.edit();
+  }, [focus, snapshot, projection, answers]);
 
   const path = useMemo(() => (showPath ? relatedRecords(projection) : null), [showPath, projection]);
   const visible = useMemo(() => {
@@ -111,9 +134,8 @@ export function Explorer({ snapshot, projection, focus, go, handOff, relatedRequ
     return center ? neighborhood(projection, center, depth) : new Set<string>();
   }, [center, depth, path, projection]);
 
-  if (projection.nodes.length === 0) {
-    return <Panel title="Interactive Enterprise Context Explorer"><UnresolvedBox /></Panel>;
-  }
+  // An empty projection leaves the graph panel UNRESOLVED. The selected record and the console stay.
+  const empty = projection.nodes.length === 0;
 
   const shown = projection.nodes.filter((n) => visible.has(n.id));
   const position = new Map<string, { x: number; y: number }>();
@@ -126,7 +148,8 @@ export function Explorer({ snapshot, projection, focus, go, handOff, relatedRequ
   const height = 60 + rows * ROW_H;
   const edges = projection.edges.filter((e) => visible.has(e.source) && visible.has(e.target));
   const matches = projection.nodes.filter((n) => (n.id + " " + n.name + " " + n.label).toLowerCase().includes(search.toLowerCase()));
-  const selected = snapshot.records.find((r) => r.record_id === center);
+  const selected = snapshot.records.find((r) => r.record_id === selectedId);
+  const notDrawn = selected !== undefined && !projection.nodes.some((n) => n.id === selected.record_id);
 
   return (
     <>
@@ -138,6 +161,8 @@ export function Explorer({ snapshot, projection, focus, go, handOff, relatedRequ
         <p className="standing-note">
           This graph holds only what your role may read on this branch at this cutoff. A chain of links can end where your access ends, and the view does not say where. Links show that records are related. They do not show that one caused another.
         </p>
+        {empty && <div data-graph-state="UNRESOLVED"><UnresolvedBox /></div>}
+        {!empty && <>
         <div className="explorer-controls">
           <label className="control-group">
             <span>Find a start point</span>
@@ -219,18 +244,20 @@ export function Explorer({ snapshot, projection, focus, go, handOff, relatedRequ
             ))}
           </tbody>
         </table>
+        </>}
       </Panel>
 
       <div className="two-col">
         <Panel title="Selected record">
+          {notDrawn && <p className="standing-note" data-not-drawn>The graph does not draw this record type. The card below is the record itself.</p>}
           {selected ? <RecordCard record={selected} ctx={ctx} handOff={handOff} go={go} /> : <UnresolvedBox />}
         </Panel>
         <Panel title="Read-only Cypher console" sub="Queries run in the browser against the filtered graph. Any write is rejected.">
           <div className="chips">
-            {EXPLORER_PRESETS.map((preset) => <button key={preset.label} type="button" className="chip" onClick={() => setCypher(preset.cypher)}>{preset.label}</button>)}
+            {EXPLORER_PRESETS.map((preset) => <button key={preset.label} type="button" className="chip" onClick={() => editQuery(preset.cypher)}>{preset.label}</button>)}
           </div>
-          <textarea className="code-textarea" rows={3} value={cypher} onChange={(e) => setCypher(e.target.value)} aria-label="Cypher query" />
-          <button type="button" className="btn-primary" onClick={() => void relate.query(cypher).then(setAnswer)}>Run query</button>
+          <textarea className="code-textarea" rows={3} value={cypher} onChange={(e) => editQuery(e.target.value)} aria-label="Cypher query" />
+          <button type="button" className="btn-primary" onClick={() => answers.run(() => relate.query(cypher))}>Run query</button>
           {answer?.error && <div className="alert-error" data-cypher-error>{answer.error}</div>}
           {answer?.result && (
             <table className="data-table" data-cypher-result>

@@ -27,6 +27,9 @@ export interface ShellProps {
   decided?: string | null;
   /** A decision request is in flight. Decision controls are disabled until it settles. */
   busy?: boolean;
+  /** A read after a decision request failed. The frame says so and offers the read again. */
+  locked?: boolean;
+  onReread?: () => void;
   comparison: Lookup<BranchComparison> | null;
   compareWith: string;
   onNavigate: (view: ViewId, focus?: string) => void;
@@ -150,10 +153,16 @@ export function Shell(props: ShellProps) {
           <div className="legend">
             <div className="legend-title">Provenance classes</div>
             {PROVENANCE_CLASSES.map((cls) => <span key={cls} className={`prov prov-${cls}`}>{cls}</span>)}
-            <p>Every record in this mock is SYNTHETIC. A badge shows the class the real record will carry. The mock holds no OBSERVED value.</p>
+            <p data-provenance-note>All data in this mock is synthetic. A badge shows the provenance class the mock gives that record or figure. The mock gives no record the OBSERVED class or the ESTIMATED class.</p>
           </div>
         </nav>
         <main className="proto-main" data-view={view}>
+          {props.locked && (
+            <div className="alert-error" role="alert" data-reread>
+              A read of this view failed, so it may be out of date. No decision is offered until a read succeeds.{" "}
+              <button type="button" className="btn-secondary" onClick={props.onReread}>Read the view again</button>
+            </div>
+          )}
           {view === "chain" && <MissionCommand {...viewProps} />}
           {view === "explorer" && <Explorer {...viewProps} projection={projection} focus={focus} />}
           {view === "branches" && <Branches {...viewProps} comparison={props.comparison} compareWith={props.compareWith} onCompare={props.onCompare} onSwitch={(branchId) => switchBranch(ctx, branchId, props.onContext)} />}

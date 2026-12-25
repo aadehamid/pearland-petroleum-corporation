@@ -8,8 +8,8 @@ const STAGE_KEYS: Record<string, string[]> = {
   ot_observation: ["value", "unit", "quality"],
   operational_permit: ["permit_kind", "state", "issued_by_role"],
   asset_availability: ["available_from_utc", "previous_available_from_utc", "exposure_label"],
-  lp_run: ["engine", "solver_status", "lpo_usd_per_day", "lpo_basis"],
-  schedule_revision: ["engine", "solver_status", "optimality", "respects"],
+  lp_run: ["engine", "solver_status", "release_state", "lpo_usd_per_day", "lpo_basis", "margin_effect_action_type", "margin_effect_usd"],
+  schedule_revision: ["engine", "solver_status", "optimality", "release_state", "respects", "revised_delivery_slot_utc", "margin_effect_action_type", "margin_effect_usd"],
   movement: ["volume_bbl", "state"],
   lot: ["product", "volume_bbl", "disposition"],
   assay: ["sulfur_ppmw", "sulfur_p1", "limit_ppmw", "result", "conversion"],
@@ -27,6 +27,7 @@ const TERM_LABELS: Array<[string, string]> = [
   ["release_basis", "release basis"],
   ["supply_basis", "supply basis"],
   ["supply_beyond_atp", "supply beyond Available-to-Promise"],
+  ["commitment_split", "split with the customer commitment"],
 ];
 
 /**
@@ -130,6 +131,7 @@ function OptionsTable({ options, proposals, go }: { options: AdmittedRecord[]; p
               <td>
                 {formatUsd(Number(p.estimated_margin_effect_usd), 0)} <ProvBadge cls={option.provenance_class} />
                 <div className="muted small-meta"><QuotedList items={p.derivation} /></div>
+                {typeof p.estimate_assumes === "string" && <div className="small-meta" data-estimate-assumes>{p.estimate_assumes}</div>}
               </td>
               <td>
                 {String(p.authority_class)}

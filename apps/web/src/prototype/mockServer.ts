@@ -64,19 +64,74 @@ const STAGES: Array<Omit<ChainStage, "records">> = [
   { stage: 5, title: "Options, then Instructions", brief_name: "Option vs Instruction", engine: "Ranked Commercial Options, separate from Instructions" },
 ];
 
-// A subset of schemas/policy_thresholds.yaml, policy_version 1.0.0 (ADR-0056 G3-b): only the
-// actions, limits and required estimates this mock uses. The mock does not run policy/engine.py.
-const ACTION_POLICY: Record<string, { tier: 1 | 2; scope: GrantScope }> = {
-  in_refinery_tank_transfer: { tier: 1, scope: "approve_tier_1_physical" },
-  cdu_vdu_cut_point_shift: { tier: 1, scope: "approve_tier_1_physical" },
-  delivery_reschedule: { tier: 2, scope: "approve_tier_2_commercial" },
-  spot_purchase_or_sale: { tier: 2, scope: "approve_tier_2_commercial" },
+export type PolicyMetric =
+  | "margin_effect_usd" | "volume_bbl_60f" | "notional_usd" | "cut_point_shift_c"
+  | "delivery_reschedule_hours" | "rate_change_pct" | "rate_change_bbl_per_day";
+
+/**
+ * The one policy table of the mock. Every value is copied from schemas/policy_thresholds.yaml,
+ * policy_version 1.0.0 (ADR-0056 G3-b), and governance.test.ts reads that file and compares.
+ * The table covers four actions. The mock does not run policy/engine.py.
+ *
+ * `required` follows REQUIRED_ACTION_METRICS in policy/engine.py. A tier's `limits` hold every
+ * limit the file gives the tier, under the file's own names. `metric_limit` says which limit
+ * applies to which metric at the tier.
+ */
+export const POLICY_TABLE = {
+  policy_version: "1.0.0",
+  measurement_basis: { volume_unit: "bbl_60F", margin_effect_source: "RELEASED_MODEL_RUN_ABSOLUTE_USD" },
+  tiers: {
+    1: {
+      approver_roles: { default: "Shift Supervisor" } as Record<string, string>,
+      limits: { max_rate_change_pct: 10, max_rate_change_bbl_per_day: 4000, max_cut_point_shift_c: 5, max_transfer_volume_bbl_60f: 25_000, max_margin_effect_usd: 250_000 } as Record<string, number>,
+      metric_limit: {
+        margin_effect_usd: "max_margin_effect_usd", volume_bbl_60f: "max_transfer_volume_bbl_60f", cut_point_shift_c: "max_cut_point_shift_c",
+        rate_change_pct: "max_rate_change_pct", rate_change_bbl_per_day: "max_rate_change_bbl_per_day",
+      } as Partial<Record<PolicyMetric, string>>,
+    },
+    2: {
+      approver_roles: { physical: "Refinery Operations Manager", commercial: "Commercial Manager" } as Record<string, string>,
+      limits: { max_cut_point_shift_c: 15, max_volume_bbl_60f: 50_000, max_notional_usd: 5_000_000, max_margin_effect_usd: 1_000_000, max_delivery_reschedule_hours: 72 } as Record<string, number>,
+      metric_limit: {
+        margin_effect_usd: "max_margin_effect_usd", volume_bbl_60f: "max_volume_bbl_60f", notional_usd: "max_notional_usd",
+        cut_point_shift_c: "max_cut_point_shift_c", delivery_reschedule_hours: "max_delivery_reschedule_hours",
+      } as Partial<Record<PolicyMetric, string>>,
+    },
+  },
+  actions: {
+    in_refinery_tank_transfer: { tier: 1, domain: "physical", required: ["margin_effect_usd", "volume_bbl_60f"] },
+    cdu_vdu_cut_point_shift: { tier: 1, domain: "physical", required: ["margin_effect_usd", "cut_point_shift_c"] },
+    delivery_reschedule: { tier: 2, domain: "commercial", required: ["margin_effect_usd", "delivery_reschedule_hours"] },
+    spot_purchase_or_sale: { tier: 2, domain: "commercial", required: ["margin_effect_usd", "volume_bbl_60f", "notional_usd"] },
+  } as Record<string, { tier: 1 | 2; domain: "physical" | "commercial"; required: PolicyMetric[] }>,
+  prohibited_actions: ["release_lot_from_quality_hold", "override_lims_assay", "override_physical_bound_or_envelope", "write_ot_setpoint_interlock_or_alarm_limit"],
 };
-const TIER_1_LIMITS = { max_margin_effect_usd: 250_000, max_transfer_volume_bbl_60f: 25_000, max_cut_point_shift_c: 5 };
-const TIER_2_LIMITS = { max_margin_effect_usd: 1_000_000, max_volume_bbl_60f: 50_000, max_notional_usd: 5_000_000, max_delivery_reschedule_hours: 72 };
-const PROHIBITED_ACTIONS = new Set([
-  "release_lot_from_quality_hold", "override_lims_assay", "override_physical_bound_or_envelope", "write_ot_setpoint_interlock_or_alarm_limit",
-]);
+
+export interface ActionPolicy {
+  tier: 1 | 2;
+  domain: "physical" | "commercial";
+  /** The role the policy file names for this tier and domain. A proposal's own approver_role is never read. */
+  approver_role: string;
+  /** The approval scope an Access Grant must give that role. */
+  grant_scope: GrantScope;
+  required: PolicyMetric[];
+}
+
+/** The policy row for an action type, or undefined for an action outside the table. */
+export function actionPolicy(actionType: unknown): ActionPolicy | undefined {
+  const row = Object.hasOwn(POLICY_TABLE.actions, String(actionType)) ? POLICY_TABLE.actions[String(actionType)] : undefined;
+  if (!row) return undefined;
+  const roles = POLICY_TABLE.tiers[row.tier].approver_roles;
+  return {
+    ...row,
+    approver_role: roles[row.domain] ?? roles.default,
+    grant_scope: `approve_tier_${row.tier}_${row.domain}` as GrantScope,
+  };
+}
+
+const PROHIBITED_ACTIONS = new Set(POLICY_TABLE.prohibited_actions);
+/** Record types that stand for a model run in this mock. */
+const MODEL_RUN_TYPES = new Set(["lp_run", "schedule_revision"]);
 /** Source systems at OT levels 0 to 2. Nothing writes to them. */
 const OT_SYSTEMS = new Set(["ot_historian"]);
 
@@ -246,39 +301,83 @@ function proposalStatus(world: WorldFixture, proposal: Envelope, visible: Envelo
 }
 
 /**
- * ADR-0056 G3-b: a missing required estimate counts as over the limit, and anything over a tier
- * limit escalates. A proposal that escalates cannot be approved at the tier it names.
+ * The margin estimate counts only when the proposal names a released model run as its source
+ * (measurement_basis.margin_effect_source in the policy file, ADR-0056 G3-b). The run must be on
+ * the branch at the cutoff, be RELEASED, and hold this figure for this action. A scenario
+ * assumption, or an estimate with no such run, counts as missing. `onBranch` is the server's view.
  */
-function policyCheck(proposal: Envelope): "WITHIN_TIER" | "ESCALATION_REQUIRED" {
+function estimateFromReleasedRun(proposal: Envelope, onBranch: Envelope[]): boolean {
   const p = proposal.payload;
-  const action = ACTION_POLICY[String(p.action_type)];
-  const within = (value: unknown, limit: number) => typeof value === "number" && Math.abs(value) <= limit;
-  if (!action || action.tier !== p.approval_tier) return "ESCALATION_REQUIRED";
-  const quantity = p.quantity;
-  let ok: boolean;
-  if (action.tier === 1) {
-    ok = within(p.estimated_margin_effect_usd, TIER_1_LIMITS.max_margin_effect_usd)
-      && (p.action_type === "in_refinery_tank_transfer" ? p.unit === "bbl" && within(quantity, TIER_1_LIMITS.max_transfer_volume_bbl_60f) : true)
-      && (p.action_type === "cdu_vdu_cut_point_shift" ? p.unit === "degC" && within(quantity, TIER_1_LIMITS.max_cut_point_shift_c) : true);
-  } else {
-    ok = within(p.estimated_margin_effect_usd, TIER_2_LIMITS.max_margin_effect_usd)
-      && (p.unit === "bbl" ? within(quantity, TIER_2_LIMITS.max_volume_bbl_60f) : true)
-      && (p.action_type === "spot_purchase_or_sale" ? p.unit === "bbl" && within(p.estimated_notional_usd, TIER_2_LIMITS.max_notional_usd) : true)
-      && (p.action_type === "delivery_reschedule" ? within(p.delivery_reschedule_hours, TIER_2_LIMITS.max_delivery_reschedule_hours) : true);
-  }
-  return ok ? "WITHIN_TIER" : "ESCALATION_REQUIRED";
+  if (typeof p.estimated_margin_effect_usd !== "number" || p.estimate_provenance === "SCENARIO_ASSUMPTION") return false;
+  if (p.estimate_source !== POLICY_TABLE.measurement_basis.margin_effect_source) return false;
+  const runId = linkTo(proposal, "ESTIMATE_FROM_MODEL_RUN");
+  const run = onBranch.find((r) => r.record_id === runId && MODEL_RUN_TYPES.has(r.record_type));
+  return run !== undefined && run.payload.release_state === "RELEASED"
+    && run.payload.margin_effect_action_type === p.action_type && run.payload.margin_effect_usd === p.estimated_margin_effect_usd;
 }
 
 /**
- * The action grant a proposal names is in force when it is an ALLOW grant for the approver role and
- * the action's scope, active at the cutoff, and no DENY for that role and scope is active.
+ * The metrics a proposal supplies, in the policy's units. Null means the proposal supplies no
+ * usable value. A quantity counts only in a unit the policy names: bbl_60F for a volume and degC
+ * for a cut point shift. `unusable` is true when a quantity is given in any other unit, or in none.
+ */
+function suppliedMetrics(proposal: Envelope, onBranch: Envelope[]): { metrics: Record<PolicyMetric, number | null>; unusable: boolean } {
+  const p = proposal.payload;
+  const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+  const quantity = num(p.quantity);
+  const inUnit = (unit: string) => (p.unit === unit ? quantity : null);
+  const metrics: Record<PolicyMetric, number | null> = {
+    margin_effect_usd: estimateFromReleasedRun(proposal, onBranch) ? num(p.estimated_margin_effect_usd) : null,
+    volume_bbl_60f: inUnit(POLICY_TABLE.measurement_basis.volume_unit),
+    cut_point_shift_c: inUnit("degC") ?? num(p.cut_point_shift_c),
+    notional_usd: num(p.estimated_notional_usd),
+    delivery_reschedule_hours: num(p.delivery_reschedule_hours),
+    rate_change_pct: num(p.rate_change_pct),
+    rate_change_bbl_per_day: num(p.rate_change_bbl_per_day),
+  };
+  return { metrics, unusable: p.quantity != null && metrics.volume_bbl_60f === null && inUnit("degC") === null };
+}
+
+/**
+ * ADR-0056 G3-b: a missing required estimate counts as over the limit, and anything over a tier
+ * limit escalates. Every metric the proposal supplies is checked against the limit the tier gives
+ * that metric, whatever the action. A proposal that escalates cannot be approved at its tier.
+ */
+function policyCheck(proposal: Envelope, onBranch: Envelope[]): "WITHIN_TIER" | "ESCALATION_REQUIRED" {
+  const policy = actionPolicy(proposal.payload.action_type);
+  if (!policy || policy.tier !== proposal.payload.approval_tier) return "ESCALATION_REQUIRED";
+  const { metrics, unusable } = suppliedMetrics(proposal, onBranch);
+  if (unusable || policy.required.some((metric) => metrics[metric] === null)) return "ESCALATION_REQUIRED";
+  const tier = POLICY_TABLE.tiers[policy.tier];
+  for (const [metric, value] of Object.entries(metrics) as Array<[PolicyMetric, number | null]>) {
+    const limitName = tier.metric_limit[metric];
+    if (value !== null && limitName !== undefined && Math.abs(value) > tier.limits[limitName]) return "ESCALATION_REQUIRED";
+  }
+  return "WITHIN_TIER";
+}
+
+/**
+ * The action grant a proposal names is in force when it is an ALLOW grant for the role the policy
+ * table names and for the action's approval scope, active at the cutoff, and no DENY for that role
+ * and scope is active. The role never comes from the proposal.
  */
 function actionGrantInForce(world: WorldFixture, proposal: Envelope, grantId: string, cutoff: UtcZ): boolean {
-  const action = ACTION_POLICY[String(proposal.payload.action_type)];
-  const role = String(proposal.payload.approver_role);
+  const policy = actionPolicy(proposal.payload.action_type);
   const grant = world.grants.find((g) => g.grant_id === grantId);
-  if (!action || !grant) return false;
-  return grant.effect === "ALLOW" && grant.role === role && grant.scope === action.scope && grantActive(grant, cutoff) && scopeAllowed(world, role, action.scope, cutoff);
+  if (!policy || !grant) return false;
+  const { approver_role: role, grant_scope: scope } = policy;
+  return grant.effect === "ALLOW" && grant.role === role && grant.scope === scope && grantActive(grant, cutoff) && scopeAllowed(world, role, scope, cutoff);
+}
+
+/**
+ * True when the server would pass the grant check for this proposal: the proposal names a grant,
+ * a record of type access_grant with that id is on the branch at the cutoff, and the grant is in
+ * force. The server checks this whether or not the actor may read the grant record.
+ */
+function decisionGrantInForce(world: WorldFixture, proposal: Envelope, onBranch: Envelope[], cutoff: UtcZ): boolean {
+  const grantId = linkTo(proposal, "CHECKS_ACCESS_GRANT");
+  if (!grantId || !onBranch.some((r) => r.record_id === grantId && r.record_type === "access_grant")) return false;
+  return actionGrantInForce(world, proposal, grantId, cutoff);
 }
 
 /** A lot is released only by a Release Authorization that names it with a RELEASES link, and only when the lot itself is in `records`. */
@@ -299,9 +398,10 @@ function authorityChecks(world: WorldFixture, proposal: Envelope, admitted: Enve
     return present(requiredId) ? "PRESENT" : "NOT_ISSUED";
   };
   const seen = (id: string) => admitted.some((r) => r.record_id === id);
+  const seenGrant = (id: string) => admitted.some((r) => r.record_id === id && r.record_type === "access_grant");
   const lotId = linkTo(proposal, "NEEDS_RELEASE_AUTHORIZATION_FOR");
   return {
-    access_grant_check: check(linkTo(proposal, "CHECKS_ACCESS_GRANT"), "access_grants", (id) => seen(id) && actionGrantInForce(world, proposal, id, ctx.cutoff_utc)),
+    access_grant_check: check(linkTo(proposal, "CHECKS_ACCESS_GRANT"), "access_grants", (id) => seenGrant(id) && actionGrantInForce(world, proposal, id, ctx.cutoff_utc)),
     // A reader who may not see the lot learns nothing about its release.
     release_authorization_check: lotId && !seen(lotId) ? "UNRESOLVED" as const : check(lotId, "lab_quality", (id) => isReleased(admitted, id)),
     operational_permit_check: check(linkTo(proposal, "CHECKS_OPERATIONAL_PERMIT"), "maintenance_tar", seen),
@@ -313,31 +413,44 @@ interface Lineaged {
   ctx: ContextBinding;
 }
 
-/** The steward decision that applies to an assertion in this view: the branch's own, or one inherited from an ancestor before the fork. */
-function crosswalkDecisionFor(state: MockState, view: Lineaged, assertionId: string): CrosswalkDecision | undefined {
-  for (const entry of view.line) {
-    const decided = state.crosswalkDecisions[entry.branch_id]?.[assertionId];
-    if (!decided || !isAtOrBefore(decided.decided_at_utc, view.ctx.cutoff_utc)) continue;
-    if (entry.until === null || isAtOrBefore(decided.decided_at_utc, entry.until)) return decided;
-  }
-  return undefined;
-}
-
-function assertionStatus(state: MockState, view: Lineaged, assertion: Envelope): string {
-  return crosswalkDecisionFor(state, view, assertion.record_id)?.status ?? String(assertion.payload.status);
-}
-
 /** Assertions compete when they map one native identifier of one source namespace. */
 function sourceKey(assertion: Envelope): string {
   const p = assertion.payload;
   return [p.source_system, p.source_namespace, p.native_id].map(String).join("|");
 }
 
+/**
+ * The steward decision that applies to an assertion in this view. Assertions that compete for one
+ * native identifier are decided as a group. The nearest branch in the lineage that holds any
+ * decision on the group supplies every decision for the group. A decision counts when it was made
+ * at or before the cutoff and, on an ancestor, at or before the fork. So a branch's own decision
+ * on a group replaces what the branch would inherit for that group, and a later write on a parent
+ * cannot give the child a second ACCEPTED member.
+ */
+function crosswalkDecisionFor(world: WorldFixture, state: MockState, view: Lineaged, assertion: Envelope): CrosswalkDecision | undefined {
+  const key = sourceKey(assertion);
+  const group = world.records.filter((r) => r.record_type === "crosswalk_assertion" && sourceKey(r) === key).map((r) => r.record_id);
+  for (const entry of view.line) {
+    const onBranch = state.crosswalkDecisions[entry.branch_id] ?? {};
+    const inForce = (id: string): CrosswalkDecision | undefined => {
+      const decided = Object.hasOwn(onBranch, id) ? onBranch[id] : undefined;
+      if (!decided || !isAtOrBefore(decided.decided_at_utc, view.ctx.cutoff_utc)) return undefined;
+      return entry.until === null || isAtOrBefore(decided.decided_at_utc, entry.until) ? decided : undefined;
+    };
+    if (group.some((id) => inForce(id) !== undefined)) return inForce(assertion.record_id);
+  }
+  return undefined;
+}
+
+function assertionStatus(world: WorldFixture, state: MockState, view: Lineaged, assertion: Envelope): string {
+  return crosswalkDecisionFor(world, state, view, assertion)?.status ?? String(assertion.payload.status);
+}
+
 /** OPEN until exactly one competing assertion is ACCEPTED and every other one is REJECTED or SUPERSEDED. Null when nothing competes. */
-function conflictState(state: MockState, view: Lineaged, assertion: Envelope, assertions: Envelope[]): "OPEN" | "RESOLVED" | null {
+function conflictState(world: WorldFixture, state: MockState, view: Lineaged, assertion: Envelope, assertions: Envelope[]): "OPEN" | "RESOLVED" | null {
   const group = assertions.filter((a) => sourceKey(a) === sourceKey(assertion));
   if (group.length < 2) return null;
-  const statuses = group.map((a) => assertionStatus(state, view, a));
+  const statuses = group.map((a) => assertionStatus(world, state, view, a));
   const accepted = statuses.filter((s) => s === "ACCEPTED").length;
   return accepted === 1 && statuses.every((s) => s === "ACCEPTED" || s === "REJECTED" || s === "SUPERSEDED") ? "RESOLVED" : "OPEN";
 }
@@ -347,17 +460,30 @@ function toAdmitted(world: WorldFixture, state: MockState, record: Envelope, adm
   const computed: AdmittedRecord["computed"] = {};
   let payload = filterQuoted(record.payload, admittedIds) as Record<string, unknown>;
   if (record.record_type === "action_proposal") {
+    const prohibited = isProhibited(world, record);
+    const policy = prohibited ? undefined : actionPolicy(record.payload.action_type);
     computed.status = proposalStatus(world, record, visible, ctx.cutoff_utc);
-    computed.policy_check = isProhibited(world, record) ? "PROHIBITED" : policyCheck(record);
+    computed.policy_check = prohibited ? "PROHIBITED" : policyCheck(record, visible);
+    // The tier and the approver role come from the policy table. Null for an action outside it.
+    computed.required_tier = policy?.tier ?? null;
+    computed.required_approver_role = policy?.approver_role ?? null;
+    computed.estimate_check = estimateFromReleasedRun(record, visible) ? "COUNTS" : "COUNTS_AS_MISSING";
+    // What the server's own grant check would say, given only to the role that may decide. It
+    // tells that role what an attempt would tell it. Any other role gets NOT_APPLICABLE.
+    computed.own_action_grant = policy?.approver_role !== ctx.persona.role
+      ? "NOT_APPLICABLE"
+      : decisionGrantInForce(world, record, visible, ctx.cutoff_utc) ? "IN_FORCE" : "NOT_IN_FORCE";
     Object.assign(computed, authorityChecks(world, record, admitted, ctx), executionStates(admitted, record.record_id));
   }
   if (record.record_type === "crosswalk_assertion") {
     // A decision shows on the branch where the steward made it and on branches forked after it,
     // and only at a cutoff at or after it. A past view still shows what was known then.
-    const decided = crosswalkDecisionFor(state, view, record.record_id);
+    const decided = crosswalkDecisionFor(world, state, view, record);
     if (decided) payload = { ...payload, status: decided.status, steward_ref: decided.steward_actor_id, decision_ref: "Decided in this prototype session" };
     // The group is counted over assertions this reader may see, so the state tells them nothing new.
-    computed.conflict_state = conflictState(state, view, record, admitted.filter((r) => r.record_type === "crosswalk_assertion"));
+    computed.conflict_state = conflictState(world, state, view, record, admitted.filter((r) => r.record_type === "crosswalk_assertion"));
+    // The server's key for the group, so a screen groups a conflict as the server does.
+    computed.conflict_key = sourceKey(record);
     // ADR-0101, decision 7: the steward sees the canonical identifier, and that field only.
     const raw = record.payload.canonical_ref;
     if (ctx.persona.role === "IDENTITY_STEWARD" && isUnresolved(payload.canonical_ref) && isQuotedFact(raw)) {
@@ -396,12 +522,22 @@ function decisionRecords(records: Envelope[], proposalId: string) {
  */
 function executionStates(admitted: Envelope[], proposalId: string) {
   const { receipt, steps, instruction } = decisionRecords(admitted, proposalId);
+  // A reason code comes from a step the reader may see. The receipt holds none of its own.
   const codes = [...new Set(steps.map((s) => s.payload.blocked_reason_code).filter((c): c is string => typeof c === "string"))].sort();
   return {
     execution_state: receipt ? String(receipt.payload.execution_status) : "NOT_STARTED",
-    instruction_state: instruction ? "ISSUED" : "NOT_ISSUED",
+    // An Instruction counts as issued only together with its executed receipt.
+    instruction_state: instruction && receipt?.payload.execution_status === "EXECUTED" ? "ISSUED" : "NOT_ISSUED",
     blocked_reason_codes: codes.join(", "),
   };
+}
+
+/** The Instructions among `records` that count as issued: each has an executed receipt for the proposal it came from. */
+function issuedInstructions(records: Envelope[]): Envelope[] {
+  const executed = new Set(records
+    .filter((r) => r.record_type === "action_receipt" && r.payload.execution_status === "EXECUTED")
+    .flatMap((r) => r.links.filter((l) => l.rel === "RECEIPT_FOR").map((l) => l.to)));
+  return records.filter((r) => r.record_type === "instruction" && r.links.some((l) => l.rel === "ISSUED_FROM" && executed.has(l.to)));
 }
 
 /** True when links connect a record of one type to a record of the other. Connection shows relation. It does not establish a cause. */
@@ -424,21 +560,30 @@ function hasPath(records: AdmittedRecord[], fromType: string, toType: string): b
 }
 
 /**
- * "What should PPC do" is ANSWERED only by an Instruction, and an Instruction exists only after an
- * executed receipt. Ranked Options alone, or an approval whose execution is blocked, are not an answer.
+ * "What should PPC do" is ANSWERED only by an Instruction the reader may see for a proposal that
+ * carries a visible Option. An Instruction counts only with its executed receipt. Ranked Options
+ * alone, an approval whose execution is blocked, or an Instruction for an action that answers no
+ * visible Option are not an answer. The state and the text are separate: the text follows the
+ * admitted records. It names an Instruction the reader may see, whatever the state, and it never
+ * says that no Instruction exists.
  */
 function whatToDo(records: AdmittedRecord[]): QuestionStatus {
   const base = { key: "what_to_do" as const, label: "What should PPC do" };
   const options = new Set(records.filter((r) => r.record_type === "option").map((r) => r.record_id));
-  if (options.size === 0) return { ...base, state: "UNRESOLVED", answered_in: "Mission Command, stage 5, and the Approvals queue" };
   const proposals = records.filter((r) => r.record_type === "action_proposal" && r.links.some((l) => l.rel === "PROPOSES" && options.has(l.to)));
-  if (proposals.some((p) => p.computed.instruction_state === "ISSUED")) {
-    return { ...base, state: "ANSWERED", answered_in: "An Instruction is issued. See Mission Command, Instructions issued." };
+  const answering = new Set(proposals.map((p) => p.record_id));
+  const instructions = records.filter((r) => r.record_type === "instruction");
+  if (instructions.some((i) => i.links.some((l) => l.rel === "ISSUED_FROM" && answering.has(l.to)))) {
+    return { ...base, state: "ANSWERED", answered_in: "An Instruction is visible to this role at this cutoff. See Mission Command, Instructions issued." };
   }
+  const instruction = instructions.length > 0
+    ? "An Instruction is visible to this role at this cutoff. It is for an action that carries none of the ranked Options this role may see. See Mission Command, Instructions issued."
+    : "No Instruction is visible to this role at this cutoff.";
+  if (options.size === 0) return { ...base, state: "UNRESOLVED", answered_in: instructions.length > 0 ? instruction : "Mission Command, stage 5, and the Approvals queue" };
   if (proposals.some((p) => p.computed.status === "APPROVED" && p.computed.execution_state === "BLOCKED")) {
-    return { ...base, state: "EXECUTION_BLOCKED", answered_in: "A proposal is approved and its execution is blocked. No Instruction is issued. See the Approvals queue." };
+    return { ...base, state: "EXECUTION_BLOCKED", answered_in: `A proposal is approved and its execution is blocked. ${instruction} See the Approvals queue.` };
   }
-  return { ...base, state: "OPTIONS_ONLY", answered_in: "Ranked Options are advisory. No Instruction is issued. See Mission Command, stage 5, and the Approvals queue." };
+  return { ...base, state: "OPTIONS_ONLY", answered_in: `Ranked Options are advisory. ${instruction} See Mission Command, stage 5, and the Approvals queue.` };
 }
 
 function questions(world: WorldFixture, records: AdmittedRecord[], ctx: ContextBinding): QuestionStatus[] {
@@ -468,7 +613,10 @@ function questions(world: WorldFixture, records: AdmittedRecord[], ctx: ContextB
 function snapshotFor(world: WorldFixture, state: MockState, ctx: ContextBinding): Snapshot {
   const view: Lineaged = { line: lineage(world, ctx.branch), ctx };
   const visible = serverView(world, state, ctx);
-  const admitted = visible.filter((r) => admits(world, r, ctx));
+  const granted = visible.filter((r) => admits(world, r, ctx));
+  // The read model returns an Instruction only together with its executed receipt.
+  const issued = new Set(issuedInstructions(granted));
+  const admitted = granted.filter((r) => r.record_type !== "instruction" || issued.has(r));
   const ids = new Set(admitted.map((r) => r.record_id));
   const records = admitted.map((r) => toAdmitted(world, state, r, admitted, ids, visible, view));
   const chain: ChainStage[] = STAGES.map((stage) => {
@@ -541,20 +689,26 @@ export function decideProposal(world: WorldFixture, state: MockState, context: C
     return deny("NOT_AT_BRANCH_HEAD", "This view shows a past cutoff. Decisions are possible only at the branch head.");
   }
   const p = proposal.payload;
-  if (isProhibited(world, proposal)) return deny("PROHIBITED", "PROHIBITED actions have no approval path. Writes to OT levels 0 to 2 are never allowed.");
+  // The message names no target and no reason, so it says nothing about a record the reader may not see.
+  if (isProhibited(world, proposal)) return deny("PROHIBITED", "This proposal is PROHIBITED. It has no approval path.");
   const status = proposalStatus(world, proposal, visible, ctx.cutoff_utc);
   if (status === "APPROVED" || status === "DENIED") return deny("ALREADY_DECIDED", `This proposal is already ${status}. That state is final.`);
   if (status === "EXPIRED") return deny("EXPIRED", "This proposal expired on the branch's logical clock. Expiry is final. A new proposal is needed.");
   if (ctx.persona.is_human !== true) return deny("NOT_HUMAN", "Only a person can approve.");
   if (sameActor(p.proposer_actor_id, ctx.persona.actor_id)) return deny("SELF_APPROVAL", "The proposer cannot approve the same proposal.");
-  if (p.approver_role !== ctx.persona.role) return deny("WRONG_ROLE", `This proposal needs the role ${String(p.approver_role)}.`);
-  // An action outside the tier, a missing estimate or a value over a limit escalates. That is
-  // settled before the grant check, because an unlisted action has no action scope to check.
-  if (decision === "APPROVED" && policyCheck(proposal) !== "WITHIN_TIER") {
+  // The approver role comes from the policy table, never from the proposal. An action outside the
+  // table has no approver role and no approval scope here, so no role can approve or deny it.
+  const policy = actionPolicy(p.action_type);
+  if (!policy) {
+    return deny("ESCALATION_REQUIRED", "This action is outside the policy table of this mock. The proposal escalates, and no role can decide it here.");
+  }
+  if (policy.approver_role !== ctx.persona.role) return deny("WRONG_ROLE", `This proposal needs the role ${policy.approver_role}.`);
+  // A tier that does not match the action, a missing estimate or a value over a limit escalates.
+  if (decision === "APPROVED" && policyCheck(proposal, visible) !== "WITHIN_TIER") {
     return deny("ESCALATION_REQUIRED", "A required estimate is missing or over the limit for this tier. The proposal escalates under a new decision id and cannot be approved here.");
   }
-  const grantId = linkTo(proposal, "CHECKS_ACCESS_GRANT");
-  if (!grantId || !visible.some((r) => r.record_id === grantId) || !actionGrantInForce(world, proposal, grantId, ctx.cutoff_utc)) {
+  // The grant must be a record of type access_grant on the branch. Another record with the same id does not count.
+  if (!decisionGrantInForce(world, proposal, visible, ctx.cutoff_utc)) {
     return deny("ACTION_GRANT_MISSING", "No Access Grant in force lets this role decide this action.");
   }
 
@@ -583,7 +737,8 @@ export function decideProposal(world: WorldFixture, state: MockState, context: C
     const receiptId = `RCPT-${proposalId}`;
     created.push(overlayRecord(ctx, proposal, receiptId, "action_receipt", {
       title: blocked ? "Receipt: BLOCKED, no side effects" : "Receipt: EXECUTED",
-      execution_status: blocked ? "BLOCKED" : "EXECUTED", blocked_reason_codes: [...new Set(Object.values(causes).map((c) => c.code))],
+      // The receipt holds no reason code. A code is a fact of the step that was blocked.
+      execution_status: blocked ? "BLOCKED" : "EXECUTED",
       authorization_basis_kind: "HUMAN_AUTHORIZATION", authorization_basis_id: authId,
     }, [{ rel: "RECEIPT_FOR", to: proposalId }]));
     targets.forEach((target, index) => {
@@ -616,14 +771,16 @@ export function decideCrosswalk(world: WorldFixture, state: MockState, context: 
   if (ctx.persona.role !== "IDENTITY_STEWARD") {
     return deny("NOT_STEWARD", "Only IDENTITY_STEWARD accepts, rejects or supersedes a Crosswalk Assertion. Agents and other roles may propose.");
   }
+  // ADR-0056 G3-a: agents may propose and never accept. The steward who decides is a person.
+  if (ctx.persona.is_human !== true) return deny("NOT_HUMAN", "Only a person can accept or reject a Crosswalk Assertion.");
   if (!ctx.at_branch_head || ctx.branch.kind === "BASELINE") {
     return deny("NOT_AT_BRANCH_HEAD", "This view shows a past cutoff or closed history. Decisions are possible only at the head of a branch that is not the baseline.");
   }
-  const status = assertionStatus(state, view, assertion);
+  const status = assertionStatus(world, state, view, assertion);
   if (status !== "PROPOSED" && status !== "CONFLICT") return deny("ALREADY_DECIDED", `This assertion is ${status}.`);
   if (decision === "ACCEPTED") {
     // ADR-0056 G3-a: an open conflict fails closed. Two targets for one native identifier are never both accepted.
-    const rival = visible.find((r) => r.record_type === "crosswalk_assertion" && r.record_id !== assertionId && sourceKey(r) === sourceKey(assertion) && assertionStatus(state, view, r) === "ACCEPTED");
+    const rival = visible.find((r) => r.record_type === "crosswalk_assertion" && r.record_id !== assertionId && sourceKey(r) === sourceKey(assertion) && assertionStatus(world, state, view, r) === "ACCEPTED");
     if (rival) return deny("CONFLICTING_ACCEPTED_ASSERTION", "Another assertion for the same native identifier is ACCEPTED on this branch. Reject this one, or supersede the other first.");
   }
   const onBranch = (state.crosswalkDecisions[ctx.branch.branch_id] ??= {});

@@ -6,6 +6,8 @@ import { executeReadOnlyQuery, type RelateWireResult } from "../../lib/relateEng
 import { buildDeepLink, erpnextSlug, linksForRecord, siblingTargets } from "../deepLinks";
 import { buildGraphProjection, EXPLORER_PRESETS, neighborhood, shortestPath } from "../graph";
 import { createMockState } from "../mockServer";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Siblings } from "../views/Siblings";
 import { between, bind, HEAD, LIVE, renderView, snap, variant } from "./helpers";
 
 beforeAll(() => {
@@ -19,7 +21,7 @@ describe("deep links to sibling applications", () => {
       const link = buildDeepLink(target.key, ctx, "OPT-0412-1");
       expect(link.carried.map((c) => c.name)).toEqual(["site_id", "branch_id", "cutoff_utc"]);
       const query = new URLSearchParams(link.path.split("?")[1]);
-      expect(query.get("branch_id")).toBe("live-tar5a-early-8h");
+      expect(query.get("branch_id")).toBe("live-forward-01");
       expect(query.get("cutoff_utc")).toBe("2028-04-02T14:00:00.000000Z");
       expect(query.get("site_id")).toBe("REFA");
     }
@@ -33,9 +35,23 @@ describe("deep links to sibling applications", () => {
   it("never puts the role, the actor or a grant in a link", () => {
     const ctx = bind("PER-014");
     for (const target of siblingTargets()) {
-      const link = buildDeepLink(target.key, ctx, "X");
+      const link = buildDeepLink(target.key, ctx, "X", target.path_template.includes("{doctype}") ? "Sales Order" : undefined);
       expect(link.path).not.toMatch(/role|actor|PER-014|Commercial|grant/i);
     }
+  });
+
+  it("returns no link with a placeholder left in its path, and previews a complete example path for every application", () => {
+    const ctx = bind("PER-014");
+    // ERPNext needs a doctype. Without one there is a template and no link.
+    expect(() => buildDeepLink("erpnext", ctx, "example")).toThrow("The link to erpnext needs a value for every placeholder in /app/{doctype}/{subject}");
+    expect(buildDeepLink("erpnext", ctx, "example", "Sales Order").path).toBe("/app/sales-order/example");
+    const html = renderToStaticMarkup(<Siblings snapshot={snap("PER-014")} go={() => undefined} handOff={() => undefined} />);
+    const paths = [...html.matchAll(/data-preview-path="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+    expect(paths).toHaveLength(siblingTargets().length);
+    for (const p of paths) expect(p).not.toMatch(/[{}]|%7B|%7D/i);
+    expect(paths).toContain("/app/sales-order/example");
+    expect(html).not.toMatch(/\{doctype\}|\{subject\}/);
+    expect(html.match(/Preview hand-off with an example record/g)).toHaveLength(siblingTargets().length);
   });
 
   it("gives a real address only where a repository records one", () => {
@@ -44,7 +60,7 @@ describe("deep links to sibling applications", () => {
     expect(known).toEqual(["tar_twin"]);
     expect(buildDeepLink("tar_twin", ctx, "EVT-TAR5A-0001").href).toMatch(/^https:\/\/tar-frozen-work-list\.exe\.xyz\/twin\/\?site_id=REFA&branch_id=/);
     for (const target of siblingTargets().filter((t) => t.status === "NOT_ESTABLISHED")) {
-      expect(buildDeepLink(target.key, ctx, "X").href).toBeNull();
+      expect(buildDeepLink(target.key, ctx, "X", "Sales Order").href).toBeNull();
     }
   });
 

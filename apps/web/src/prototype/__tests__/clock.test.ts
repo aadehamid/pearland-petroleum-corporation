@@ -5,6 +5,28 @@ import { addSeconds, chicagoProjection, compareUtcZ, formatNumber, formatUsd, fo
 import { VIEWS } from "../ui";
 import { between, HEAD, renderView, snap } from "./helpers";
 
+/** Every time element of a page: its opening tag, its attributes and its text with inner markup removed. */
+function timeElements(html: string): Array<{ tag: string; attributes: string; text: string | null }> {
+  return [...html.matchAll(/<time\b([^>]*)>/g)].map((m) => {
+    const from = m.index + m[0].length;
+    const to = html.indexOf("</time>", from);
+    return { tag: m[0], attributes: m[1], text: to < 0 ? null : html.slice(from, to).replace(/<[^>]*>/g, "") };
+  });
+}
+
+/** What is wrong with the time elements of a page. Empty when each has a canonical UTC Z datetime and shows that instant. */
+function timeElementFaults(html: string): string[] {
+  const faults: string[] = [];
+  for (const { tag, attributes, text } of timeElements(html)) {
+    const stamp = /\bdatetime="([^"]+)"/i.exec(attributes)?.[1];
+    if (stamp === undefined) faults.push(`${tag}: no datetime attribute`);
+    else if (!isUtcZ(stamp)) faults.push(`${tag}: datetime is not canonical UTC Z`);
+    else if (text === null) faults.push(`${tag}: not closed`);
+    else if (text !== formatUtcZ(stamp)) faults.push(`${tag}: text is ${text}`);
+  }
+  return faults;
+}
+
 describe("canonical UTC Z grammar", () => {
   it("accepts only YYYY-MM-DDTHH:MM:SS.ffffffZ", () => {
     expect(isUtcZ("2028-04-02T13:04:20.000000Z")).toBe(true);
@@ -118,24 +140,33 @@ describe("clocks on the page", () => {
     for (const actor of ["PER-003", "PER-001", "PER-018"]) {
       for (const view of VIEWS) {
         const html = renderView(snap(actor), view.id, null, { handOffLink: null });
-        // Every opening time tag, with or without attributes.
-        const tags = [...html.matchAll(/<time\b([^>]*)>([^<]*)<\/time>/g)];
-        expect(tags.length, `${actor} ${view.id}`).toBeGreaterThan(0);
-        for (const [tag, attributes, text] of tags) {
-          const stamp = /\bdatetime="([^"]+)"/i.exec(attributes)?.[1];
-          expect(stamp, tag).toBeDefined();
-          expect(isUtcZ(stamp), tag).toBe(true);
-          // The visible text is the same instant, in UTC with Z.
-          expect(text, tag).toBe(formatUtcZ(stamp!));
-        }
+        const found = timeElements(html);
+        expect(found.length, `${actor} ${view.id}`).toBeGreaterThan(0);
+        // The scan counts every opening time tag, so no element is skipped for its content.
+        expect(found.length, `${actor} ${view.id}`).toBe(html.split("<time").length - 1);
+        expect(timeElementFaults(html), `${actor} ${view.id}`).toEqual([]);
       }
     }
   });
 
-  it("the datetime scan fails for a time element that has no datetime attribute", () => {
-    const tags = [...'<p><time>2028-04-02 15:30:00Z</time></p>'.matchAll(/<time\b([^>]*)>([^<]*)<\/time>/g)];
-    expect(tags.length).toBe(1);
-    expect(/\bdatetime="([^"]+)"/i.exec(tags[0][1])).toBeNull();
+  it("the datetime scan reports a time element with no datetime attribute, a wrong one, or other text, whatever its nesting", () => {
+    const good = '<time dateTime="2028-04-02T15:30:00.000000Z">2028-04-02 15:30:00Z</time>';
+    expect(timeElementFaults(`<p>${good}</p>`)).toEqual([]);
+    // The same instant with markup inside the element is read too.
+    expect(timeElementFaults('<time dateTime="2028-04-02T15:30:00.000000Z"><span>2028-04-02</span> <b>15:30:00Z</b></time>')).toEqual([]);
+    const page = (element: string) => `<main><section><p>${good}</p><div><span>${element}</span></div></section></main>`;
+    expect(timeElementFaults(page("<time>2028-04-02 15:30:00Z</time>"))).toEqual(["<time>: no datetime attribute"]);
+    expect(timeElementFaults(page("<time><span>2028-04-02 15:30:00Z</span></time>"))).toEqual(["<time>: no datetime attribute"]);
+    expect(timeElementFaults(page('<time class="utc"><em>10:30</em></time>'))).toEqual(['<time class="utc">: no datetime attribute']);
+    expect(timeElementFaults(page('<time dateTime="2028-04-02T10:30:00-05:00">2028-04-02 15:30:00Z</time>'))).toEqual(['<time dateTime="2028-04-02T10:30:00-05:00">: datetime is not canonical UTC Z']);
+    expect(timeElementFaults(page('<time dateTime="2028-04-02T15:30:00.000000Z"><span>2028-04-02 10:30:00</span></time>'))).toEqual(['<time dateTime="2028-04-02T15:30:00.000000Z">: text is 2028-04-02 10:30:00']);
+    expect(timeElementFaults(page('<time dateTime="2028-04-02T15:30:00.000000Z">2028-04-02 15:30:00Z'))).toEqual(['<time dateTime="2028-04-02T15:30:00.000000Z">: not closed']);
+    // The control on a real page: take the attribute off one element of a rendered screen.
+    const html = renderView(snap("PER-003"), "approvals", null, { handOffLink: null });
+    expect(timeElementFaults(html)).toEqual([]);
+    const stripped = html.replace(/<time dateTime="[^"]+">/, "<time>");
+    expect(stripped).not.toBe(html);
+    expect(timeElementFaults(stripped)).toEqual(["<time>: no datetime attribute"]);
   });
 
   it("shows the server-bound cutoff in the context bar of every screen, for a past and a lowered request", () => {

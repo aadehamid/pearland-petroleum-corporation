@@ -58,7 +58,7 @@ export function Branches({ snapshot, comparison, compareWith, onCompare, onSwitc
               <header>
                 <div>
                   <div className="rcard-title">{String(p.title)}</div>
-                  <div className="rcard-meta"><code>{String(p.about_branch_id)}</code> · checkpoint at <Utc at={String(p.checkpoint_at_utc)} /></div>
+                  <div className="rcard-meta"><code>{s.branch_id}</code> · checkpoint at <Utc at={String(p.checkpoint_at_utc)} /></div>
                 </div>
                 <StatePill state={String(p.state)} />
               </header>

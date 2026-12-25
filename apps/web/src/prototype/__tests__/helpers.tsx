@@ -9,10 +9,10 @@ import { VIEWS, type ViewId } from "../ui";
 import type { Ctx } from "./oracle";
 
 export const WORLD: WorldFixture = buildWorldFixture();
-export const LIVE = "live-tar5a-early-8h";
+export const LIVE = "live-forward-01";
 export const WHATIF = "whatif-draft-01";
 export const BASE = "wm2-baseline";
-export const HARVEY = "scn-c-harvey-2017";
+export const SCENARIO_C = "scenario-c-01";
 export const HEAD = "2028-04-02T15:30:00.000000Z";
 export const T0 = "2028-04-01T05:00:00.000000Z";
 

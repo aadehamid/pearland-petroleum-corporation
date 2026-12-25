@@ -1,4 +1,4 @@
-import { isQuotedFact, type AdmittedRecord } from "../contracts";
+import { isQuotedFact, type AdmittedRecord, type ContextBinding } from "../contracts";
 import { byType, Panel, StatePill, UnresolvedBox, Utc, type ViewProps } from "../ui";
 
 export interface CrosswalkProps extends ViewProps {
@@ -15,7 +15,19 @@ export function CanonicalRef({ value }: { value: unknown }) {
   return isQuotedFact(value) ? <code>{String(value.value)}</code> : <StatePill state="UNRESOLVED" />;
 }
 
-function AssertionRow({ a, isSteward, atHead, busy, onDecide }: { a: AdmittedRecord; isSteward: boolean; atHead: boolean; busy: boolean; onDecide: CrosswalkProps["onDecide"] }) {
+/**
+ * Why this reader cannot decide an open assertion here, or null when the server would take a
+ * decision. The order and the conditions are the server's own (decideCrosswalk).
+ */
+export function crosswalkBlocker(ctx: ContextBinding): string | null {
+  if (ctx.persona.role !== "IDENTITY_STEWARD") return "Only IDENTITY_STEWARD decides.";
+  if (!ctx.persona.is_human) return "Only a person decides. An agent may propose.";
+  if (ctx.branch.kind === "BASELINE") return "The baseline is closed history and takes no decisions.";
+  if (!ctx.at_branch_head) return "Past view. Decisions are possible only at the branch head.";
+  return null;
+}
+
+function AssertionRow({ a, blocker, rivalAccepted, busy, onDecide }: { a: AdmittedRecord; blocker: string | null; rivalAccepted: boolean; busy: boolean; onDecide: CrosswalkProps["onDecide"] }) {
   const p = a.payload;
   const open = p.status === "PROPOSED" || p.status === "CONFLICT";
   return (
@@ -29,14 +41,15 @@ function AssertionRow({ a, isSteward, atHead, busy, onDecide }: { a: AdmittedRec
       <td><StatePill state={String(p.status)} /></td>
       <td>{p.steward_ref ? String(p.steward_ref) : <span className="muted">none</span>}<div className="muted small-meta">{String(p.evidence_ref)}</div></td>
       <td>
-        {open && isSteward && atHead && (
+        {open && blocker === null && (
           <>
-            <button type="button" className="btn-primary" disabled={busy} onClick={() => onDecide(a.record_id, "ACCEPTED")}>Accept</button>{" "}
+            {/* The server refuses a second accepted target for one native identifier, so Accept is not offered then. */}
+            {!rivalAccepted && <><button type="button" className="btn-primary" disabled={busy} onClick={() => onDecide(a.record_id, "ACCEPTED")}>Accept</button>{" "}</>}
             <button type="button" className="btn-secondary" disabled={busy} onClick={() => onDecide(a.record_id, "REJECTED")}>Reject</button>
+            {rivalAccepted && <div className="muted small-meta">Another candidate for this identifier is accepted. This one can only be rejected.</div>}
           </>
         )}
-        {open && isSteward && !atHead && <span className="muted small-meta">Past view. Decisions are possible only at the branch head.</span>}
-        {open && !isSteward && <span className="muted small-meta">Only IDENTITY_STEWARD decides.</span>}
+        {open && blocker !== null && <span className="muted small-meta" data-crosswalk-blocker>{blocker}</span>}
       </td>
     </tr>
   );
@@ -46,18 +59,23 @@ export function Crosswalk({ snapshot, notice, noticeOk = true, busy = false, onD
   const assertions = byType(snapshot, "crosswalk_assertion");
   const conversions = byType(snapshot, "unit_conversion_edge");
   const isSteward = snapshot.context.persona.role === "IDENTITY_STEWARD";
+  const blocker = crosswalkBlocker(snapshot.context);
   if (assertions.length === 0 && conversions.length === 0) {
     return <Panel title="Crosswalk and UNRESOLVED review"><UnresolvedBox /></Panel>;
   }
-  // The server marks each assertion whose native identifier has competing targets. A group stays
-  // here until one member is ACCEPTED and every other one is REJECTED, whatever the order of decisions.
+  // The server marks each assertion whose native identifier has competing targets, and it gives
+  // the key of the group: source system, namespace and native identifier. The screen groups by
+  // that key, so two namespaces that reuse one native identifier stay apart. A group stays here
+  // until one member is ACCEPTED and every other one is REJECTED, whatever the order of decisions.
   const groups = new Map<string, AdmittedRecord[]>();
   for (const a of assertions) {
     if (a.computed.conflict_state === "OPEN") {
-      const key = String(a.payload.native_id);
+      const key = String(a.computed.conflict_key);
       groups.set(key, [...(groups.get(key) ?? []), a]);
     }
   }
+  const rivalAccepted = (a: AdmittedRecord) => assertions.some((other) => other.record_id !== a.record_id && other.computed.conflict_key === a.computed.conflict_key && other.payload.status === "ACCEPTED");
+  const settled = (status: unknown) => status === "REJECTED" || status === "SUPERSEDED";
   return (
     <>
       <Panel
@@ -65,9 +83,14 @@ export function Crosswalk({ snapshot, notice, noticeOk = true, busy = false, onD
         sub="A native identifier with zero accepted targets, or more than one candidate, fails closed to UNRESOLVED. No confidence score settles a conflict. Agents may propose and never accept."
       >
         {notice && <div className={noticeOk ? "alert-ok" : "alert-error"} role={noticeOk ? "status" : "alert"} data-notice>{notice}</div>}
-        {groups.size === 0 ? <p className="muted">No open conflict is visible to this role at this cutoff.</p> : [...groups.entries()].map(([native, rows]) => (
-          <div key={native} className="conflict" data-conflict={native}>
-            <div><StatePill state="UNRESOLVED" /> Native identifier <code>{native}</code> has {rows.length} candidate targets. Consumers receive UNRESOLVED for this identifier until the steward decides.</div>
+        {groups.size === 0 ? <p className="muted">No open conflict is visible to this role at this cutoff.</p> : [...groups.entries()].map(([key, rows]) => (
+          <div key={key} className="conflict" data-conflict={String(rows[0].payload.native_id)} data-conflict-key={key} data-all-rejected={rows.every((r) => settled(r.payload.status)) ? "yes" : "no"}>
+            <div>
+              <StatePill state="UNRESOLVED" /> Native identifier <code>{String(rows[0].payload.native_id)}</code> of <code>{String(rows[0].payload.source_system)}</code>, namespace <code>{String(rows[0].payload.source_namespace)}</code>, has {rows.length} candidate targets.{" "}
+              {rows.every((r) => settled(r.payload.status))
+                ? "Every candidate is rejected. The conflict stays open until a new assertion is proposed for this identifier. Until then consumers receive UNRESOLVED for it."
+                : "Consumers receive UNRESOLVED for this identifier until one candidate is accepted and every other one is rejected."}
+            </div>
             <ul>{rows.map((r) => <li key={r.record_id}><code>{r.record_id}</code> <StatePill state={String(r.payload.status)} /> maps it to <CanonicalRef value={r.payload.canonical_ref} /> ({String(r.payload.tag_class)})</li>)}</ul>
           </div>
         ))}
@@ -79,7 +102,7 @@ export function Crosswalk({ snapshot, notice, noticeOk = true, busy = false, onD
       >
         <table className="data-table">
           <thead><tr><th>Assertion</th><th>Source</th><th>Native id</th><th>Relation</th><th>Canonical reference</th><th>Valid</th><th>Status</th><th>Steward and evidence</th><th></th></tr></thead>
-          <tbody>{assertions.map((a) => <AssertionRow key={a.record_id} a={a} isSteward={isSteward} atHead={snapshot.context.at_branch_head} busy={busy} onDecide={onDecide} />)}</tbody>
+          <tbody>{assertions.map((a) => <AssertionRow key={a.record_id} a={a} blocker={blocker} rivalAccepted={rivalAccepted(a)} busy={busy} onDecide={onDecide} />)}</tbody>
         </table>
       </Panel>
       <Panel title="Unit conversion edges" sub="A conversion is an explicit edge with a factor. It is never an identity link.">

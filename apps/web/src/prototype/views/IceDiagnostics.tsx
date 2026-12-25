@@ -1,5 +1,5 @@
 import { formatNumber } from "../clock";
-import type { Snapshot } from "../contracts";
+import { isQuotedFact, type Snapshot } from "../contracts";
 import { byType, Panel, StatePill, UnresolvedBox, Utc, type ViewProps } from "../ui";
 import { CanonicalRef } from "./Crosswalk";
 
@@ -10,7 +10,8 @@ interface QualityCount { quality: string; encoding: string; tags: number }
 export interface IdentityRow {
   native_id: string;
   ice_class: number;
-  state: "MAPPED" | "UNRESOLVED";
+  /** TARGET_NOT_VISIBLE: one assertion is accepted, and this reader's response does not resolve its target. */
+  state: "MAPPED" | "UNRESOLVED" | "TARGET_NOT_VISIBLE";
   detail: string;
   canonical_ref: unknown;
 }
@@ -24,14 +25,19 @@ export function identityRows(snapshot: Snapshot): IdentityRow[] {
   const byNative = new Map<string, ReturnType<typeof byType>>();
   for (const a of byType(snapshot, "crosswalk_assertion")) {
     if (typeof a.payload.ice_class !== "number") continue;
-    const key = String(a.payload.native_id);
+    // The server's key for the group: source system, namespace and native identifier.
+    const key = String(a.computed.conflict_key);
     byNative.set(key, [...(byNative.get(key) ?? []), a]);
   }
-  return [...byNative.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([native, group]) => {
+  return [...byNative.values()].sort((a, b) => (String(a[0].payload.native_id) < String(b[0].payload.native_id) ? -1 : 1)).map((group) => {
+    const native = String(group[0].payload.native_id);
     const count = (status: string) => group.filter((a) => a.payload.status === status).length;
     const accepted = group.filter((a) => a.payload.status === "ACCEPTED");
     const open = count("PROPOSED") + count("CONFLICT");
-    const mapped = accepted.length === 1 && open === 0;
+    const decided = accepted.length === 1 && open === 0;
+    // A tag counts as mapped only when the response this reader got resolves the reference. An
+    // accepted assertion whose target the reader may not see is a state of its own, with no detail.
+    const mapped = decided && isQuotedFact(accepted[0].payload.canonical_ref);
     const parts = [
       accepted.length > 0 ? `${accepted.length} accepted` : "",
       count("CONFLICT") > 0 ? `${count("CONFLICT")} in conflict` : "",
@@ -42,8 +48,8 @@ export function identityRows(snapshot: Snapshot): IdentityRow[] {
     return {
       native_id: native,
       ice_class: Number(group[0].payload.ice_class),
-      state: mapped ? "MAPPED" : "UNRESOLVED",
-      detail: `Assertions: ${parts.join(", ")}.`,
+      state: mapped ? "MAPPED" : decided ? "TARGET_NOT_VISIBLE" : "UNRESOLVED",
+      detail: decided && !mapped ? "" : `Assertions: ${parts.join(", ")}.`,
       canonical_ref: mapped ? accepted[0].payload.canonical_ref : null,
     };
   });
@@ -108,10 +114,10 @@ export function IceDiagnostics({ snapshot, go }: ViewProps) {
 
       <Panel
         title="Tag-naming harmonization, six classes"
-        sub="Shares are the #257 targets for non-canonical aliases. The two counts come from the Crosswalk Assertions this role may see, with steward decisions on this branch applied. A tag with zero or several candidates fails closed to UNRESOLVED. There is no fuzzy merge."
+        sub="Shares are the #257 targets for non-canonical aliases. The counts come from the Crosswalk Assertions this role may see, with steward decisions on this branch applied. A tag counts as mapped only when this role's view resolves its canonical tag. A tag with zero or several candidates fails closed to UNRESOLVED. There is no fuzzy merge."
       >
         <table className="data-table">
-          <thead><tr><th>Class</th><th>Variation</th><th>Target share</th><th>Identifiers mapped</th><th>Identifiers UNRESOLVED</th></tr></thead>
+          <thead><tr><th>Class</th><th>Variation</th><th>Target share</th><th>Identifiers mapped</th><th>Accepted, target not visible to this role</th><th>Identifiers UNRESOLVED</th></tr></thead>
           <tbody>
             {classes.map((c) => {
               const rows = identity.filter((r) => r.ice_class === Number(c.payload.class_number));
@@ -119,9 +125,9 @@ export function IceDiagnostics({ snapshot, go }: ViewProps) {
                 <tr key={c.record_id} data-class={String(c.payload.class_number)}>
                   <td>{String(c.payload.class_number)}</td><td>{String(c.payload.name)}</td><td>{String(c.payload.target_share_pct)}%</td>
                   {mayReadIdentity ? (
-                    <><td data-mapped>{rows.filter((r) => r.state === "MAPPED").length}</td><td data-unresolved>{rows.filter((r) => r.state === "UNRESOLVED").length}</td></>
+                    <><td data-mapped>{rows.filter((r) => r.state === "MAPPED").length}</td><td data-target-not-visible>{rows.filter((r) => r.state === "TARGET_NOT_VISIBLE").length}</td><td data-unresolved>{rows.filter((r) => r.state === "UNRESOLVED").length}</td></>
                   ) : (
-                    <><td><StatePill state="UNRESOLVED" /></td><td><StatePill state="UNRESOLVED" /></td></>
+                    <><td><StatePill state="UNRESOLVED" /></td><td><StatePill state="UNRESOLVED" /></td><td><StatePill state="UNRESOLVED" /></td></>
                   )}
                 </tr>
               );
@@ -141,7 +147,7 @@ export function IceDiagnostics({ snapshot, go }: ViewProps) {
             <tbody>
               {identity.map((r) => (
                 <tr key={r.native_id} data-identity={r.native_id} data-state={r.state}>
-                  <td><code>{r.native_id}</code></td><td>{r.ice_class}</td><td><StatePill state={r.state} /></td>
+                  <td><code>{r.native_id}</code></td><td>{r.ice_class}</td><td><StatePill state={r.state === "TARGET_NOT_VISIBLE" ? "ACCEPTED, target not visible to this role" : r.state} /></td>
                   <td>{r.state === "MAPPED" ? <CanonicalRef value={r.canonical_ref} /> : <StatePill state="UNRESOLVED" />}</td>
                   <td>{r.detail}</td>
                 </tr>

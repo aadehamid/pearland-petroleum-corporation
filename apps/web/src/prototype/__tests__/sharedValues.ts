@@ -4,7 +4,6 @@
 
 import type { SharedValue } from "./oracle";
 
-const CONTEXT_NAME = "Context name. The binding returns every branch id and label to every reader, and these names describe no record (ADR-0101 context rule).";
 const CUTOFF_CHOICE = "Cutoff choice. The binding lists this instant for every reader, labelled only World checkpoint, Branch head or nothing.";
 const SIGN_IN = "Prototype sign-in list. The binding returns every persona (actor id, role, assignment id, note) so the reader can switch role.";
 const STATIC_TEXT = "Contract vocabulary printed in static screen text or in the fixed stage descriptions. The same bytes reach every reader, whatever they may see.";
@@ -12,15 +11,6 @@ const STATIC_TEXT = "Contract vocabulary printed in static screen text or in the
 const PROVENANCE_NAME = "Name of a provenance class. The legend on every screen prints all five names. A proposal or an Option also stores the name to say what kind of estimate or ranking it holds.";
 
 export const SHARED_VALUES: SharedValue[] = [
-  { value: "live-tar5a-early-8h", reason: CONTEXT_NAME },
-  { value: "whatif-draft-01", reason: CONTEXT_NAME },
-  { value: "wm2-baseline", reason: CONTEXT_NAME },
-  { value: "scn-c-harvey-2017", reason: CONTEXT_NAME },
-  { value: "Live forward 1", reason: CONTEXT_NAME },
-  { value: "What-if draft 1", reason: CONTEXT_NAME },
-  { value: "World Model v2 baseline", reason: CONTEXT_NAME },
-  { value: "Scenario C: Hurricane Harvey 2017", reason: CONTEXT_NAME },
-
   { value: "2028-04-01T05:00:00.000000Z", reason: CUTOFF_CHOICE },
   { value: "2028-04-01 05:00:00Z", reason: CUTOFF_CHOICE },
   { value: "2028-04-02T15:00:00.000000Z", reason: CUTOFF_CHOICE },

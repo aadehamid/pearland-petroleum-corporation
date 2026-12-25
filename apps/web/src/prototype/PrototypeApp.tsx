@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createMockAdapters, type Adapters } from "./adapters";
-import { assertionDecided, decideAndReload, DEFAULT_REQUEST, latestOnly, loadView, noticeFor, parseHash, proposalDecided, toHash, type LoadedView, type Route } from "./appState";
+import { assertionDecided, DEFAULT_REQUEST, latestOnly, loadView, parseHash, proposalDecided, readView, settleDecision, toHash, type LoadedView, type Route } from "./appState";
 import type { BranchComparison, ContextRequest, DecisionOutcome, DeepLink, Lookup, Snapshot } from "./contracts";
 import { BindingShell, Shell } from "./Shell";
 import type { ViewId } from "./ui";
@@ -16,6 +16,8 @@ export function PrototypeApp({ adapters: injected }: { adapters?: Adapters }) {
   const [noticeOk, setNoticeOk] = useState(true);
   const [decided, setDecided] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // True after a read that followed a decision request failed. No decision is offered until a read succeeds.
+  const [locked, setLocked] = useState(false);
   const [compareWith, setCompareWith] = useState("");
   const [comparison, setComparison] = useState<Lookup<BranchComparison> | null>(null);
   // Each slot has its own request number. A late response for an earlier branch, role, cutoff or
@@ -45,6 +47,7 @@ export function PrototypeApp({ adapters: injected }: { adapters?: Adapters }) {
     setNotice(null);
     setDecided(null);
     setBusy(false);
+    setLocked(false);
     setHandOff(null);
     view.start(() => loadView(adapters, request));
   }, [request, adapters, view, compare]);
@@ -61,22 +64,38 @@ export function PrototypeApp({ adapters: injected }: { adapters?: Adapters }) {
     const asked = request;
     setBusy(true);
     setNotice(null);
-    view.refresh(async () => {
-      // A failed request is settled by reading the record again, before any retry is offered.
-      const { view: next, report } = await decideAndReload(adapters, asked, recordId, send, isRecorded);
-      // The reader changed branch, role or cutoff while the decision was in flight. The new view
-      // loads its own data, so this answer must not touch it.
-      if (asked === current.current) {
-        const shown = noticeFor(target, report);
-        setDecided(shown.decided);
-        setNotice(shown.notice);
-        setNoticeOk(shown.ok);
-        setBusy(false);
-        compare.start(null);
-        setCompareWith("");
+    // A failed request is settled by reading the record again, before any retry is offered.
+    void settleDecision(adapters, asked, () => current.current, target, recordId, send, isRecorded).then((settled) => {
+      const now = current.current;
+      // The reader changed branch, role or cutoff while the write was in flight. The view that
+      // loaded meanwhile may predate the write, so the current context is read again. Nothing
+      // about the decision is shown, because it belongs to the context the reader left.
+      if (settled.shown === null || asked !== now) {
+        view.refresh(settled.request === now && settled.view ? () => Promise.resolve(settled.view!) : () => loadView(adapters, now));
+        return;
       }
-      return next;
+      const next = settled.view;
+      if (next) view.refresh(() => Promise.resolve(next));
+      setDecided(settled.shown.decided);
+      setNotice(settled.shown.notice);
+      setNoticeOk(settled.shown.ok);
+      setLocked(settled.shown.locked);
+      setBusy(false);
+      compare.start(null);
+      setCompareWith("");
     });
+  }
+
+  /** Reads the view again after a failed read. Decisions come back only when this read succeeds. */
+  function reread() {
+    const asked = request;
+    void readView(adapters, asked).then((next) => {
+      if (asked !== current.current) return;
+      view.refresh(() => Promise.resolve(next));
+      setLocked(false);
+      setNotice("The view was read again. It shows the state the server holds now.");
+      setNoticeOk(true);
+    }, () => undefined);
   }
 
   const openDefault = () => { setActorId(DEFAULT_REQUEST.actor_id); navigate({ view: "chain", request: DEFAULT_REQUEST }); };
@@ -97,7 +116,9 @@ export function PrototypeApp({ adapters: injected }: { adapters?: Adapters }) {
       notice={notice}
       noticeOk={noticeOk}
       decided={decided}
-      busy={busy}
+      busy={busy || locked}
+      locked={locked}
+      onReread={reread}
       comparison={comparison}
       compareWith={compareWith}
       onNavigate={(nextView, focus) => navigate({ view: nextView, focus: focus ?? null })}

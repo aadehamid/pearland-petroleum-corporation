@@ -9,10 +9,11 @@ import { buildSnapshot, createMockState, decideCrosswalk, decideProposal, type M
 import { BindingShell } from "../Shell";
 import { HandOffPanel, openAsModal, VIEWS } from "../ui";
 import { decisionTrail, outcomeText } from "../views/Approvals";
-import { Explorer, relatedRecords } from "../views/Explorer";
+import { crosswalkBlocker } from "../views/Crosswalk";
+import { Explorer, explorerSelection, relatedRecords } from "../views/Explorer";
 import { IceDiagnostics, identityRows } from "../views/IceDiagnostics";
 import { MissionCommand } from "../views/MissionCommand";
-import { allContexts, between, bind, elementsOf, HEAD, LIVE, renderAllViews, renderView, snap, textOf, variant, WHATIF, WORLD } from "./helpers";
+import { allContexts, BASE, between, bind, elementsOf, HEAD, LIVE, renderAllViews, renderView, snap, T0, textOf, variant, WHATIF, WORLD } from "./helpers";
 
 const T = (hms: string) => `2028-04-02T${hms}.000000Z`;
 const main = (html: string, view: string) => between(html, `data-view="${view}"`, "</main>");
@@ -54,6 +55,14 @@ describe("Mission Command", () => {
     expect(three).toContain("NOT_ESTABLISHED");
     expect(between(three, "<code>LPRUN-0412-R2</code> ·", "</article>")).toContain("prov prov-DERIVED");
     expect(between(three, "<code>LOT-5A-0412</code> ·", "</article>")).toContain("prov prov-SYNTHETIC");
+    // Every record card in both stages carries the provenance class of its own record.
+    const cards = [two, three].flatMap((part) => part.split("<article").slice(1));
+    expect(cards.map((card) => /<code>([^<]+)<\/code> ·/.exec(card)![1])).toEqual(["AA-5A-0001", "LPRUN-0412-R2", "SCHED-REV-0007", "MOV-0412-01", "LOT-5A-0412", "ASSAY-5A-0412-A"]);
+    for (const card of cards) {
+      const id = /<code>([^<]+)<\/code> ·/.exec(card)![1];
+      const cls = WORLD.records.find((r) => r.record_id === id)!.provenance_class;
+      expect([...card.matchAll(/class="prov prov-(\w+)"/g)].map((m) => m[1])[0], id).toBe(cls);
+    }
   });
 
   it("follows the records: a past cutoff, a narrower role and an added record each change the stage", () => {
@@ -105,8 +114,17 @@ describe("Mission Command", () => {
     const credit = option("PER-018", "OPT-0412-1");
     expect(credit).toContain("12,000 bbl * 6.50 USD/bbl penalty avoided = 78,000 USD");
     expect(credit).not.toMatch(/Schedule revision|QUALITY_HOLD|Terminal 3|LOT-5A|TERM-03|ATP-TERM03/);
-    // Three terms and both evidence lists rest on records this reader may not see.
-    expect(pills(credit)).toEqual(["UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED"]);
+    // Four terms and both evidence lists rest on records this reader may not see.
+    expect(pills(credit)).toEqual(["UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED"]);
+    // The spot Option says beside its estimate what the estimate assumes, to every reader of the Option.
+    for (const actor of ["PER-014", "PER-018"]) {
+      const spot = option(actor, "OPT-0412-2");
+      expect(between(spot, "data-estimate-assumes", "</").replace(/^[^>]*>/, ""), actor).toBe("The estimate assumes that the full 20,000 bbl can be sold. Its supply, its release and its split with the customer commitment are NOT_ESTABLISHED.");
+    }
+    expect(option("PER-014", "OPT-0412-1")).not.toContain("data-estimate-assumes");
+    const spot = option("PER-014", "OPT-0412-2");
+    expect(spot).toContain("The stock behind the Available-to-Promise figure is a lot with disposition QUALITY_HOLD. This Option names no release basis.");
+    expect(option("PER-018", "OPT-0412-2")).not.toMatch(/QUALITY_HOLD|Terminal 3|8,000 bbl|12,000 bbl|LOT-5A|ATP-TERM03/);
   });
 
   it("words absence as not visible to this role at this cutoff, never as non-existence", () => {
@@ -183,27 +201,26 @@ describe("three figures that answer different questions (F05)", () => {
     expect(terms("PER-014", "OPT-0412-1")).toEqual({
       quantity_bbl: "12,000 bbl",
       location: "Terminal 3 TERM-03",
-      time_window: "Deliver 8 hours before the due time of sales order SO-LIVE-0007. SO-LIVE-0007",
+      time_window: "Deliver at the slot in schedule revision 7. That slot is 6 hours before the due time of sales order SO-LIVE-0007. SCHED-REV-0007SO-LIVE-0007",
       release_basis: "Lot LOT-5A-0412 has disposition QUALITY_HOLD. Dispatch needs a Release Authorization for it. LOT-5A-0412",
       supply_basis: "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD, the quantity of this Option. ATP-TERM03-0412",
     });
-    // The spot sale: the fixture cannot support the supply past Available-to-Promise, and the Option says so.
+    // The spot sale: what the Available-to-Promise record does not state is NOT_ESTABLISHED, and the Option says so.
     expect(terms("PER-014", "OPT-0412-2")).toEqual({
       quantity_bbl: "20,000 bbl",
       location: "NOT_ESTABLISHED",
       time_window: "NOT_ESTABLISHED",
       release_basis: "NOT_ESTABLISHED",
       supply_basis: "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD. This Option needs 20,000 bbl. ATP-TERM03-0412",
-      supply_beyond_atp: "NOT_ESTABLISHED",
+      supply_beyond_atp: "NOT_ESTABLISHED. The Available-to-Promise record at Terminal 3 states 12,000 bbl and names no supply for the other 8,000 bbl. ATP-TERM03-0412",
+      commitment_split: "NOT_ESTABLISHED. The Available-to-Promise record does not state how its 12,000 bbl divide between the Customer 07 order and a spot sale. ATP-TERM03-0412SO-LIVE-0007",
     });
     expect(Object.keys(terms("PER-014", "OPT-0412-3"))).toEqual(["quantity_bbl", "location", "time_window", "release_basis", "supply_basis"]);
-    // The Credit Manager reads the order and not the terminal, the lot or the supply figure.
-    expect(terms("PER-018", "OPT-0412-1")).toEqual({
-      quantity_bbl: "12,000 bbl", location: "UNRESOLVED",
-      time_window: "Deliver 8 hours before the due time of sales order SO-LIVE-0007. SO-LIVE-0007",
-      release_basis: "UNRESOLVED", supply_basis: "UNRESOLVED",
-    });
-    expect(terms("PER-018", "OPT-0412-2")).toMatchObject({ supply_basis: "UNRESOLVED", supply_beyond_atp: "NOT_ESTABLISHED" });
+    // The Credit Manager reads the order and not the terminal, the lot, the supply figure or the schedule
+    // revision. The time window rests on the schedule revision, so this reader gets no time window.
+    expect(terms("PER-018", "OPT-0412-1")).toEqual({ quantity_bbl: "12,000 bbl", location: "UNRESOLVED", time_window: "UNRESOLVED", release_basis: "UNRESOLVED", supply_basis: "UNRESOLVED" });
+    expect(terms("PER-018", "OPT-0412-2")).toMatchObject({ supply_basis: "UNRESOLVED", supply_beyond_atp: "UNRESOLVED", commitment_split: "UNRESOLVED" });
+    expect(JSON.stringify(snap("PER-018"))).not.toMatch(/6 hours|16:00:00|revised_delivery_slot|SCHED-REV/);
     const served = snap("PER-018").records.find((r) => r.record_id === "OPT-0412-1")!.payload.terms as Record<string, unknown>;
     expect(served.location).toBe(UNRESOLVED);
     expect(served.supply_basis).toBe(UNRESOLVED);
@@ -256,7 +273,7 @@ describe("Approvals", () => {
     expect(button(escalates, "Deny")).toBe('<button type="button" class="btn-secondary">');
     expect(escalates).toContain("data-escalation");
     expect(escalates).toContain("no estimate in this proposal");
-    expect(escalates).toContain("No estimate. No released model run gives a margin effect for this transfer.");
+    expect(escalates).toContain("No estimate. This proposal names no released model run.");
     expect(pills(escalates)).toContain("ESCALATION_REQUIRED");
     // While a decision request is in flight every decision control is disabled.
     const busy = row(renderView(snap("PER-009"), "approvals", "PROP-0412-02", { busy: true }), "PROP-0412-02");
@@ -264,18 +281,39 @@ describe("Approvals", () => {
     expect(button(busy, "Deny")).toBe('<button type="button" class="btn-secondary" disabled="">');
   });
 
-  it("marks an assumed estimate as an assumption beside the figure (F02)", () => {
-    const estimate = between(row(queue("PER-009", "PROP-0412-02"), "PROP-0412-02"), "data-estimate", "</div></dd>");
-    expect(estimate).toContain("$42,000");
-    expect(estimate).toContain('<span class="prov prov-SCENARIO_ASSUMPTION"');
-    expect(estimate).toContain("Prototype assumption for this mock. Not from #257 and not from a model run.");
-    const none = between(row(queue("PER-009", "PROP-0412-06"), "PROP-0412-06"), "data-estimate", "</div></dd>");
-    expect(none).not.toMatch(/\$|prov-/);
+  it("shows beside each estimate its class, its basis and whether the policy check counts it (F02)", () => {
+    const estimate = (actor: string, id: string, world = WORLD) => between(row(queue(actor, id, HEAD, createMockState(), world), id), "data-estimate", "</dd>");
+    // From a released model run: DERIVED, the run named, and counted.
+    const transfer = estimate("PER-009", "PROP-0412-02");
+    expect(transfer).toContain("$42,000");
+    expect(transfer).toContain('<span class="prov prov-DERIVED"');
+    expect(transfer).toContain("The margin effect that the planning LP re-run, a released model run, holds for this transfer. <code>LPRUN-0412-R2</code>");
+    expect(transfer).toContain('data-estimate-check="COUNTS">The policy check counts this estimate. Its source is a released model run on this branch.');
+    // An assumption: marked as one, and counted as missing.
+    const spot = estimate("PER-014", "PROP-0412-04");
+    expect(spot).toContain("$80,000");
+    expect(spot).toContain('<span class="prov prov-SCENARIO_ASSUMPTION"');
+    expect(spot).toContain("Not from #257 and not from a model run.");
+    expect(spot).toContain('data-estimate-check="COUNTS_AS_MISSING">The policy check counts this estimate as missing. It names no released model run on this branch.');
+    expect(pills(row(queue("PER-014", "PROP-0412-04"), "PROP-0412-04"))).toContain("ESCALATION_REQUIRED");
+    // No estimate: no figure, no class and no check line.
+    const none = estimate("PER-009", "PROP-0412-06");
+    expect(none).not.toMatch(/\$|prov-|data-estimate-check/);
+    // A reader who may see the proposal and not the run gets the figure and no word about the run.
+    expect(snap("PER-018").records.some((r) => r.record_id === "SCHED-REV-0007")).toBe(false);
+    const hidden = estimate("PER-018", "PROP-0412-01");
+    expect(hidden).toContain("$78,000");
+    expect(pills(hidden)).toEqual(["UNRESOLVED"]);
+    expect(row(queue("PER-018", "PROP-0412-01"), "PROP-0412-01")).not.toMatch(/SCHED-REV|[Ss]chedule revision|ESTIMATE_FROM_MODEL_RUN/);
+    expect(JSON.stringify(snap("PER-018").records.find((r) => r.record_id === "PROP-0412-01"))).not.toMatch(/SCHED-REV|[Ss]chedule revision|ESTIMATE_FROM_MODEL_RUN/);
+    // The row names the approver role the policy table gives, and the proposal's own field is not shown.
+    const forged = variant((w) => { w.records.find((r) => r.record_id === "PROP-0412-02")!.payload.approver_role = "Commercial Manager"; });
+    expect(between(row(queue("PER-009", "PROP-0412-02", HEAD, createMockState(), forged), "PROP-0412-02"), "data-approver-role", "</div>")).toContain("<dt>approver role, from the policy table</dt><dd>Shift Supervisor</dd>");
   });
 
   it("offers no approve control for a PROHIBITED, self-proposed or case-variant self-proposed proposal", () => {
     const prohibited = row(queue("PER-003", "PROP-0412-03"), "PROP-0412-03");
-    expect(prohibited).toContain("PROHIBITED. This action has no approval path.");
+    expect(prohibited).toContain("PROHIBITED. This proposal has no approval path.");
     expect(prohibited).not.toMatch(/>Approve<|>Deny<|data-outcome|data-summary-states/);
     expect(row(queue("PER-014", "PROP-0412-04"), "PROP-0412-04")).toContain("The proposer cannot approve");
     const world = variant((w) => { w.records.find((r) => r.record_id === "PROP-0412-04")!.payload.proposer_actor_id = "per-014"; });
@@ -290,6 +328,26 @@ describe("Approvals", () => {
     expect(html).toContain("No Access Grant in force lets this role decide this action.");
     expect(html).not.toMatch(/>Approve<|>Deny</);
     expect(between(html, 'data-authority="Access Grant"', "</div></div>")).toContain("NOT_ISSUED");
+  });
+
+  it("does not say the server refuses when the approver may not read the grant record and the grant is in force", () => {
+    const world = variant((w) => { w.grants.push({ ...w.grants.find((g) => g.role === "Shift Supervisor" && g.scope === "access_grants")!, grant_id: "AG-V-NOREAD", effect: "DENY" }); });
+    const state = createMockState();
+    const html = row(queue("PER-009", "PROP-0412-02", HEAD, state, world), "PROP-0412-02");
+    const panel = between(html, 'data-authority="Access Grant"', 'data-authority="Release Authorization"');
+    expect(pills(panel)).toEqual(["UNRESOLVED"]);
+    expect(panel).toContain("Your role may not read the grant record. The server still checks the grant itself when someone decides.");
+    expect(html).not.toMatch(/The server refuses|No Access Grant in force|data-blocker/);
+    expect(button(html, "Approve")).toBe('<button type="button" class="btn-primary">');
+    expect(button(html, "Deny")).toBe('<button type="button" class="btn-secondary">');
+    // The screen and the server agree: the approval goes through.
+    expect(decideProposal(world, state, bind("PER-009", HEAD, LIVE, world), "PROP-0412-02", "APPROVED")).toMatchObject({ ok: true });
+    // With the action grant itself gone, the same reader gets the refusal on the screen and from the server.
+    const none = variant((w) => { w.grants.push({ ...w.grants.find((g) => g.role === "Shift Supervisor" && g.scope === "access_grants")!, grant_id: "AG-V-NOREAD", effect: "DENY" }); w.grants = w.grants.filter((g) => g.grant_id !== "AG-0032"); });
+    const refused = row(queue("PER-009", "PROP-0412-02", HEAD, createMockState(), none), "PROP-0412-02");
+    expect(refused).toContain("No Access Grant in force lets this role decide this action. The server refuses a decision.");
+    expect(refused).not.toMatch(/>Approve<|>Deny</);
+    expect(decideProposal(none, createMockState(), bind("PER-009", HEAD, LIVE, none), "PROP-0412-02", "APPROVED")).toMatchObject({ ok: false, code: "ACTION_GRANT_MISSING" });
   });
 
   it("shows all five provenance classes in the legend and the three authorization kinds apart", () => {
@@ -384,18 +442,13 @@ describe("after a decision (F03)", () => {
     const blocked = after(WORLD, state, "PER-014");
     expect(question(blocked, "what_to_do")).toEqual({
       key: "what_to_do", label: "What should PPC do", state: "EXECUTION_BLOCKED",
-      answered_in: "A proposal is approved and its execution is blocked. No Instruction is issued. See the Approvals queue.",
+      answered_in: "A proposal is approved and its execution is blocked. No Instruction is visible to this role at this cutoff. See the Approvals queue.",
     });
     const strip = between(renderView(blocked, "chain"), 'data-question="what_to_do"', "</li>");
     expect(strip).toContain('data-state="EXECUTION_BLOCKED"');
     expect(pills(strip)).toEqual(["EXECUTION_BLOCKED"]);
     expect(strip).not.toContain("ANSWERED");
     expect(renderView(blocked, "chain")).toContain("No Instruction is visible to this role at this cutoff.");
-    // An Instruction for an action that answers no Option does not answer the question either.
-    const other = createMockState();
-    decideProposal(WORLD, other, bind("PER-009"), "PROP-0412-02", "APPROVED");
-    expect(after(WORLD, other, "PER-003").records.some((r) => r.record_type === "instruction")).toBe(true);
-    expect(question(after(WORLD, other, "PER-003"), "what_to_do").state).toBe("OPTIONS_ONLY");
     // Only an Instruction from an executed receipt answers it.
     const world = unblocked();
     const executed = createMockState();
@@ -405,6 +458,45 @@ describe("after a decision (F03)", () => {
     expect(question(answered, "what_to_do").state).toBe("ANSWERED");
     // A reader with no Option in view gets UNRESOLVED whatever happened.
     expect(question(after(WORLD, state, "PER-009"), "what_to_do").state).toBe("UNRESOLVED");
+  });
+
+  it("names an Instruction the reader may see in the question strip, and says not visible to a reader who may not see it", () => {
+    const state = createMockState();
+    expect(decideProposal(WORLD, state, bind("PER-009"), "PROP-0412-02", "APPROVED")).toMatchObject({ ok: true });
+    const strip = (actor: string) => {
+      const snapshot = after(WORLD, state, actor);
+      const page = renderView(snapshot, "chain");
+      return {
+        instruction: snapshot.records.some((r) => r.record_type === "instruction"),
+        state: question(snapshot, "what_to_do").state,
+        text: between(page, 'data-question="what_to_do"', "</li>").replace(/<[^>]+>/g, "|").split("|").filter(Boolean).at(-1),
+        page,
+      };
+    };
+    const visible = "An Instruction is visible to this role at this cutoff. It is for an action that carries none of the ranked Options this role may see. See Mission Command, Instructions issued.";
+    // The Refinery Operations Manager sees the transfer's Instruction and the ranked Options. The
+    // transfer carries no Option, so the question stays OPTIONS_ONLY and the text names the Instruction.
+    const manager = strip("PER-003");
+    expect(manager).toMatchObject({ instruction: true, state: "OPTIONS_ONLY", text: `Ranked Options are advisory. ${visible} See Mission Command, stage 5, and the Approvals queue.` });
+    expect(manager.page).toContain("INS-PROP-0412-02");
+    // The Shift Supervisor sees the Instruction and no Option.
+    expect(strip("PER-009")).toMatchObject({ instruction: true, state: "UNRESOLVED", text: visible });
+    // The Credit Manager may not see the transfer. The text says what this role sees, and no more.
+    const credit = strip("PER-018");
+    expect(credit).toMatchObject({ instruction: false, state: "OPTIONS_ONLY", text: "Ranked Options are advisory. No Instruction is visible to this role at this cutoff. See Mission Command, stage 5, and the Approvals queue." });
+    expect(credit.page).not.toMatch(/INS-PROP|PROP-0412-02/);
+    // No page of any of the three says that no Instruction is issued or exists.
+    for (const actor of ["PER-003", "PER-009", "PER-018", "PER-014"]) {
+      const pages = renderAllViews(after(WORLD, state, actor));
+      expect(pages, actor).not.toMatch(/No Instruction is issued|No Instruction exists|no Instruction has been issued/i);
+      // "No Instruction is visible" never stands on a page that shows an Instruction.
+      const chain = renderView(after(WORLD, state, actor), "chain");
+      if (chain.includes("data-record-type=\"instruction\"") || /INS-PROP-0412-02/.test(chain)) expect(chain, actor).not.toContain("No Instruction is visible");
+    }
+    // The blocked approval, read beside the executed transfer: the same rule for its text.
+    expect(decideProposal(WORLD, state, bind("PER-014"), "PROP-0412-01", "APPROVED")).toMatchObject({ ok: true });
+    expect(question(after(WORLD, state, "PER-014"), "what_to_do")).toMatchObject({ state: "EXECUTION_BLOCKED", answered_in: `A proposal is approved and its execution is blocked. ${visible} See the Approvals queue.` });
+    expect(question(after(WORLD, state, "PER-018"), "what_to_do")).toMatchObject({ state: "EXECUTION_BLOCKED", answered_in: "A proposal is approved and its execution is blocked. No Instruction is visible to this role at this cutoff. See the Approvals queue." });
   });
 
   it("shows a reason code only to a reader who may see the step, and a cause only with its record", () => {
@@ -513,6 +605,88 @@ describe("Crosswalk review", () => {
     const refused = main(renderView(snap("PER-001"), "crosswalk", null, { notice: "Another assertion is ACCEPTED.", noticeOk: false }), "crosswalk");
     expect(refused).toContain('<div class="alert-error" role="alert" data-notice="true">');
   });
+
+  it("offers Accept and Reject only where the server would take the decision", () => {
+    const controls = (snapshot: ReturnType<typeof snap>) => {
+      const html = main(renderView(snapshot, "crosswalk"), "crosswalk");
+      return { buttons: (html.match(/>(Accept|Reject)<\/button>/g) ?? []).length, blockers: [...new Set([...html.matchAll(/data-crosswalk-blocker="true">([^<]+)</g)].map((m) => m[1]))] };
+    };
+    const tryAll = (world: WorldFixture, ctx: ReturnType<typeof bind>) => {
+      const state = createMockState();
+      const open = buildSnapshot(world, state, ctx).records.filter((r) => r.record_type === "crosswalk_assertion" && ["PROPOSED", "CONFLICT"].includes(String(r.payload.status)));
+      return open.flatMap((a) => (["ACCEPTED", "REJECTED"] as const).map((d) => decideCrosswalk(world, createMockState(), ctx, a.record_id, d).ok));
+    };
+    // The steward at the head of the live branch: three open assertions, each with both controls, and the server takes each.
+    expect(controls(snap("PER-001"))).toEqual({ buttons: 6, blockers: [] });
+    expect(tryAll(WORLD, bind("PER-001"))).toEqual([true, true, true, true, true, true]);
+    // The baseline, a past cutoff, a steward that is not a person, and another role: no control, the reason shown, and the server refuses each.
+    const agent = variant((w) => { w.personas.find((p) => p.actor_id === "PER-001")!.is_human = false; });
+    const cases: Array<[string, WorldFixture, ReturnType<typeof bind>, string]> = [
+      ["baseline", WORLD, bind("PER-001", T0, BASE), "The baseline is closed history and takes no decisions."],
+      ["past cutoff", WORLD, bind("PER-001", T("15:00:00")), "Past view. Decisions are possible only at the branch head."],
+      ["not a person", agent, bind("PER-001", HEAD, LIVE, agent), "Only a person decides. An agent may propose."],
+      ["another role", WORLD, bind("PER-003"), "Only IDENTITY_STEWARD decides."],
+    ];
+    for (const [name, world, ctx, reason] of cases) {
+      expect(controls(buildSnapshot(world, createMockState(), ctx)), name).toEqual({ buttons: 0, blockers: [reason] });
+      const answers = tryAll(world, ctx);
+      expect(answers.length, name).toBeGreaterThan(0);
+      expect(answers.every((ok) => !ok), name).toBe(true);
+      expect(crosswalkBlocker(ctx), name).toBe(reason);
+    }
+    // With one candidate accepted, its rival offers Reject alone, and the server refuses to accept it.
+    const state = createMockState();
+    expect(decideCrosswalk(WORLD, state, bind("PER-001"), "CWA-0004", "ACCEPTED")).toMatchObject({ ok: true });
+    const rival = between(main(renderView(buildSnapshot(WORLD, state, bind("PER-001")), "crosswalk"), "crosswalk"), 'data-assertion="CWA-0005"', "</tr>");
+    expect(rival.match(/>(Accept|Reject)<\/button>/g)).toEqual([">Reject</button>"]);
+    expect(rival).toContain("Another candidate for this identifier is accepted. This one can only be rejected.");
+    expect(decideCrosswalk(WORLD, state, bind("PER-001"), "CWA-0005", "ACCEPTED")).toMatchObject({ ok: false, code: "CONFLICTING_ACCEPTED_ASSERTION" });
+  });
+
+  it("says that a conflict with every candidate rejected stays open until a new assertion is proposed, and offers no control for it", () => {
+    const state = createMockState();
+    decideCrosswalk(WORLD, state, bind("PER-001"), "CWA-0004", "REJECTED");
+    const one = main(renderView(buildSnapshot(WORLD, state, bind("PER-001")), "crosswalk"), "crosswalk");
+    expect(between(one, 'data-conflict="TI-101"', "</ul>")).toContain('data-all-rejected="no"');
+    expect(between(one, 'data-conflict="TI-101"', "</ul>")).toContain("Consumers receive UNRESOLVED for this identifier until one candidate is accepted and every other one is rejected.");
+    decideCrosswalk(WORLD, state, bind("PER-001"), "CWA-0005", "REJECTED");
+    const html = main(renderView(buildSnapshot(WORLD, state, bind("PER-001")), "crosswalk"), "crosswalk");
+    const conflict = between(html, 'data-conflict="TI-101"', "</ul>");
+    expect(conflict).toContain('data-all-rejected="yes"');
+    expect(conflict).toContain("Every candidate is rejected. The conflict stays open until a new assertion is proposed for this identifier. Until then consumers receive UNRESOLVED for it.");
+    expect(conflict).not.toContain("until one candidate is accepted");
+    expect(conflict).not.toMatch(/<button/);
+    for (const id of ["CWA-0004", "CWA-0005"]) expect(between(html, `data-assertion="${id}"`, "</tr>"), id).not.toMatch(/<button|data-crosswalk-blocker/);
+    // The server agrees: neither rejected candidate can be decided again.
+    for (const id of ["CWA-0004", "CWA-0005"]) expect(decideCrosswalk(WORLD, state, bind("PER-001"), id, "ACCEPTED")).toMatchObject({ ok: false, code: "ALREADY_DECIDED" });
+  });
+
+  it("groups a conflict by the server's key, so two namespaces that reuse one native identifier stay apart", () => {
+    // A second source namespace reuses the native identifier TI-101 for one target of its own.
+    const world = variant((w) => {
+      const base = w.records.find((r) => r.record_id === "CWA-0004")!;
+      w.records.push({ ...base, record_id: "CWA-V-0009", payload: { ...base.payload, source_namespace: "REFA/PKG9", title: "Crosswalk Assertion CWA-V-0009" } });
+    });
+    const snapshot = snap("PER-001", HEAD, LIVE, createMockState(), world);
+    const keys = Object.fromEntries(snapshot.records.filter((r) => r.record_type === "crosswalk_assertion").map((r) => [r.record_id, [r.computed.conflict_key, r.computed.conflict_state]]));
+    expect(keys["CWA-0004"][0]).toBe(keys["CWA-0005"][0]);
+    expect(keys["CWA-V-0009"][0]).not.toBe(keys["CWA-0004"][0]);
+    expect(keys["CWA-V-0009"][1]).toBeNull();
+    const html = main(renderView(snapshot, "crosswalk"), "crosswalk");
+    const groups = [...html.matchAll(/data-conflict="([^"]+)" data-conflict-key="([^"]+)"/g)].map((m) => [m[1], m[2]]);
+    expect(groups).toEqual([["TI-101", keys["CWA-0004"][0]]]);
+    const group = between(html, 'data-conflict="TI-101"', "</ul>");
+    expect(group).toContain("has 2 candidate targets.");
+    expect(group).not.toContain("CWA-V-0009");
+    // Accepting the assertion in the other namespace is no rival for this group.
+    const state = createMockState();
+    expect(decideCrosswalk(world, state, bind("PER-001", HEAD, LIVE, world), "CWA-V-0009", "ACCEPTED")).toMatchObject({ ok: true });
+    const afterAccept = main(renderView(buildSnapshot(world, state, bind("PER-001", HEAD, LIVE, world)), "crosswalk"), "crosswalk");
+    expect(between(afterAccept, 'data-assertion="CWA-0005"', "</tr>").match(/>(Accept|Reject)<\/button>/g)).toEqual([">Accept</button>", ">Reject</button>"]);
+    // The ICE rows use the same key.
+    const rows = identityRows(snap("PER-003", HEAD, LIVE, state, world)).filter((r) => r.native_id === "TI-101").map((r) => r.state);
+    expect(rows.sort()).toEqual(["MAPPED", "UNRESOLVED"]);
+  });
 });
 
 describe("ICE diagnostics", () => {
@@ -565,7 +739,8 @@ describe("ICE diagnostics", () => {
       expect(identityRows(snapshot)).toEqual([]);
       const body = main(renderView(snapshot, "ice"), "ice");
       expect(body, actor).not.toMatch(/5A_FI5101|PKG7\.TT\.004|TI-101|5A_PI5120_OLD|data-mapped|data-unresolved|data-identity|agent proposal|Retired tag|harmonizer/i);
-      expect(pills(between(body, 'data-class="3"', "</tr>")), actor).toEqual(["UNRESOLVED", "UNRESOLVED"]);
+      expect(body, actor).not.toMatch(/data-target-not-visible/);
+      expect(pills(between(body, 'data-class="3"', "</tr>")), actor).toEqual(["UNRESOLVED", "UNRESOLVED", "UNRESOLVED"]);
     }
     // An identity reader without OT access sees the native identifiers and no canonical tag.
     const commercial = snap("PER-014");
@@ -575,6 +750,41 @@ describe("ICE diagnostics", () => {
     for (const r of WORLD.records.filter((x) => x.record_id.startsWith("ICE-"))) {
       expect(JSON.stringify(r.payload), r.record_id).not.toMatch(/5A_FI5101|PKG7\.TT\.004|TI-101|5A_PI5120_OLD|mapped|candidate|steward/i);
     }
+  });
+
+  it("counts a tag as mapped only when the reader's view resolves its canonical tag", () => {
+    // The Commercial Manager reads identity records and no OT record. One assertion is ACCEPTED, and its target is an OT tag.
+    const commercial = snap("PER-014");
+    const accepted = commercial.records.find((r) => r.record_id === "CWA-0001")!;
+    expect(accepted.payload.status).toBe("ACCEPTED");
+    expect(accepted.payload.canonical_ref).toBe(UNRESOLVED);
+    const rows = identityRows(commercial);
+    expect(rows.find((r) => r.native_id === "5A_FI5101")).toEqual({ native_id: "5A_FI5101", ice_class: 2, state: "TARGET_NOT_VISIBLE", detail: "", canonical_ref: null });
+    expect(rows.filter((r) => r.state === "MAPPED")).toEqual([]);
+    // A reader with OT access gets the same tag as MAPPED, with its canonical tag.
+    expect(identityRows(snap("PER-003")).find((r) => r.native_id === "5A_FI5101")).toMatchObject({ state: "MAPPED", canonical_ref: { value: "REFA.DHT.FI_5101.PV" } });
+    // The screen prints the third state in its own column and gives it no detail.
+    const withOt = (actor: string, world: WorldFixture) => main(renderView(snap(actor, HEAD, LIVE, createMockState(), world), "ice"), "ice");
+    const hiddenTag = variant((w) => { w.records.find((r) => r.record_id === "TAG-REFA.DHT.FI_5101.PV")!.grant_scope = "platform_operations"; w.grants = w.grants.filter((g) => !(g.role === "Refinery Operations Manager" && g.scope === "platform_operations")); });
+    const body = withOt("PER-003", hiddenTag);
+    const line = between(body, 'data-class="2"', "</tr>");
+    expect([/data-mapped="true">(\d+)</.exec(line)?.[1], /data-target-not-visible="true">(\d+)</.exec(line)?.[1], /data-unresolved="true">(\d+)</.exec(line)?.[1]]).toEqual(["0", "1", "0"]);
+    const row = between(body, 'data-identity="5A_FI5101"', "</tr>");
+    expect(row).toContain("TARGET_NOT_VISIBLE");
+    expect(row).not.toMatch(/REFA\.DHT\.FI_5101|Assertions:|accepted/);
+    expect(body).not.toContain("REFA.DHT.FI_5101.PV");
+    const normal = between(main(renderView(snap("PER-003"), "ice"), "ice"), 'data-class="2"', "</tr>");
+    expect([/data-mapped="true">(\d+)</.exec(normal)?.[1], /data-target-not-visible="true">(\d+)</.exec(normal)?.[1]]).toEqual(["1", "0"]);
+  });
+
+  it("shows the Open Crosswalk review button only on a page that shows ICE records", () => {
+    // A reader with no ICE record gets the UNRESOLVED box alone: no button, no count and no identifier.
+    for (const actor of ["PER-014", "PER-018"]) {
+      const body = main(renderView(snap(actor), "ice"), "ice");
+      expect(body, actor).not.toMatch(/<button|data-open-crosswalk|data-class|data-identity/);
+      expect(body.match(/data-state="UNRESOLVED"/g), actor).toHaveLength(1);
+    }
+    for (const actor of ["PER-009", "PER-003", "PER-001", "PER-031"]) expect(main(renderView(snap(actor), "ice"), "ice").match(/data-open-crosswalk/g), actor).toHaveLength(1);
   });
 });
 
@@ -662,6 +872,61 @@ describe("Context Explorer: related records, not a causal path (F04)", () => {
     });
     expect(answers[0]).toBe(answers[1]);
   });
+
+  it("keeps an admitted record selected and shows its card when the graph does not draw its type", () => {
+    const state = createMockState();
+    decideProposal(WORLD, state, bind("PER-014"), "PROP-0412-01", "APPROVED");
+    const snapshot = after(WORLD, state, "PER-014");
+    const projection = buildGraphProjection(snapshot);
+    const firstEvent = projection.nodes.find((n) => n.label === "Event")!.id;
+    const render = (focus: string | null, p = projection, s = snapshot) => renderToStaticMarkup(<Explorer snapshot={s} projection={p} focus={focus} go={() => undefined} handOff={() => undefined} />);
+    const selectedPanel = (html: string) => between(html, "Selected record", "Read-only Cypher console");
+    // A receipt and a step receipt are admitted and are not drawn.
+    for (const id of ["RCPT-PROP-0412-01", "STEP-PROP-0412-01-1"]) {
+      expect(snapshot.records.some((r) => r.record_id === id), id).toBe(true);
+      expect(projection.nodes.some((n) => n.id === id), id).toBe(false);
+      expect(explorerSelection(snapshot, projection, id), id).toEqual({ selected: id, center: firstEvent });
+      const panel = selectedPanel(render(id));
+      expect(panel, id).toContain("data-not-drawn");
+      expect(panel, id).toContain("The graph does not draw this record type. The card below is the record itself.");
+      expect(panel, id).toContain(`<code>${id}</code>`);
+      expect(panel, id).not.toContain(`<code>${firstEvent}</code>`);
+    }
+    // A drawn record is selected and centered, with no note.
+    expect(explorerSelection(snapshot, projection, "OPT-0412-1")).toEqual({ selected: "OPT-0412-1", center: "OPT-0412-1" });
+    expect(selectedPanel(render("OPT-0412-1"))).not.toContain("data-not-drawn");
+    // A focus the reader is not admitted to selects nothing of its own, and the page does not name it.
+    const credit = after(WORLD, state, "PER-018");
+    const creditProjection = buildGraphProjection(credit);
+    expect(credit.records.some((r) => r.record_id === "LOT-5A-0412")).toBe(false);
+    const fallback = explorerSelection(credit, creditProjection, "LOT-5A-0412");
+    expect(fallback.selected).toBe(fallback.center);
+    expect(fallback.selected).not.toBe("LOT-5A-0412");
+    expect(render("LOT-5A-0412", creditProjection, credit)).not.toContain("LOT-5A-0412");
+    expect(explorerSelection(credit, creditProjection, null)).toEqual(fallback);
+  });
+
+  it("leaves the selected record and the console on the screen when the projection is empty", () => {
+    const snapshot = snap("PER-001");
+    const empty = { ...buildGraphProjection(snapshot), nodes: [], edges: [], cypher_seed_statements: [] };
+    expect(snapshot.records.some((r) => r.record_id === "CWA-0003")).toBe(true);
+    expect(explorerSelection(snapshot, empty, "CWA-0003")).toEqual({ selected: "CWA-0003", center: null });
+    const html = renderToStaticMarkup(<Explorer snapshot={snapshot} projection={empty} focus="CWA-0003" go={() => undefined} handOff={() => undefined} />);
+    // The graph panel alone is UNRESOLVED.
+    expect(html.match(/data-graph-state="UNRESOLVED"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<svg|Find a start point/);
+    const panel = between(html, "Selected record", "Read-only Cypher console");
+    expect(panel).toContain("<code>CWA-0003</code>");
+    expect(panel).toContain("data-not-drawn");
+    expect(panel).not.toContain('data-state="UNRESOLVED"');
+    expect(html).toContain('aria-label="Cypher query"');
+    expect(html).toContain(">Run query</button>");
+    // With no focus and nothing to draw, the selected-record panel is UNRESOLVED too, and the console stays.
+    expect(explorerSelection(snapshot, empty, null)).toEqual({ selected: null, center: null });
+    const none = renderToStaticMarkup(<Explorer snapshot={snapshot} projection={empty} focus={null} go={() => undefined} handOff={() => undefined} />);
+    expect(between(none, "Selected record", "Read-only Cypher console").match(/data-state="UNRESOLVED"/g)).toHaveLength(1);
+    expect(none).toContain(">Run query</button>");
+  });
 });
 
 describe("hand-offs", () => {
@@ -681,7 +946,7 @@ describe("hand-offs", () => {
     const backPanel = panel(renderView(snapshot, "chain", null, { handOffLink: back }));
     expect(backPanel).toContain("NOT_ESTABLISHED");
     expect(backPanel).toContain(`<code>${back.path.replace(/&/g, "&amp;")}</code>`);
-    expect(backPanel).toContain("<code>live-tar5a-early-8h</code>");
+    expect(backPanel).toContain("<code>live-forward-01</code>");
     expect(backPanel).toContain(`<code>${HEAD}</code>`);
     expect(backPanel).not.toMatch(/<a |PER-014|Commercial Manager/);
   });
@@ -690,7 +955,7 @@ describe("hand-offs", () => {
     const snapshot = snap("PER-003");
     const twin = buildDeepLink("tar_twin", snapshot.context, "EVT-TAR5A-0001");
     const twinPanel = panel(renderView(snapshot, "chain", null, { handOffLink: twin }));
-    expect(twinPanel).toMatch(/<a class="btn-primary" href="https:\/\/tar-frozen-work-list\.exe\.xyz\/twin\/\?site_id=REFA&amp;branch_id=live-tar5a-early-8h&amp;cutoff_utc=[^"]+" target="_blank" rel="noreferrer noopener">/);
+    expect(twinPanel).toMatch(/<a class="btn-primary" href="https:\/\/tar-frozen-work-list\.exe\.xyz\/twin\/\?site_id=REFA&amp;branch_id=live-forward-01&amp;cutoff_utc=[^"]+" target="_blank" rel="noreferrer noopener">/);
     expect(twinPanel).not.toContain("NOT_ESTABLISHED");
   });
 
@@ -776,9 +1041,41 @@ describe("every screen", () => {
       expect(html, view.id).toContain("SYNTHETIC contract mock");
       expect(html, view.id).toContain('data-branch-kind="LIVE_FORWARD"');
       expect(html, view.id).toContain("r25_holdout excluded");
-      expect(html, view.id).toContain('<option value="live-tar5a-early-8h" selected="">live-tar5a-early-8h</option>');
+      expect(html, view.id).toContain('<option value="live-forward-01" selected="">live-forward-01</option>');
       expect(html, view.id).toContain('<option value="PER-014" selected="">Commercial Manager · PER-014</option>');
     }
+  });
+
+  it("says in the legend which provenance classes the mock uses, and the fixture agrees", () => {
+    const html = renderView(snap("PER-014"), "chain");
+    expect(between(html, "data-provenance-note", "</p>").replace(/^[^>]*>/, "")).toBe("All data in this mock is synthetic. A badge shows the provenance class the mock gives that record or figure. The mock gives no record the OBSERVED class or the ESTIMATED class.");
+    expect(html).not.toMatch(/Direct public observation is|observed in the plant|measured value/i);
+    // Every class a record or a figure of the fixture carries, on every branch.
+    const used = new Set<string>();
+    for (const r of WORLD.records) {
+      used.add(r.provenance_class);
+      for (const [key, value] of Object.entries(r.payload)) if (/_provenance$/.test(key) && typeof value === "string") used.add(value);
+    }
+    expect([...used].sort()).toEqual(["DERIVED", "SCENARIO_ASSUMPTION", "SYNTHETIC"]);
+    // No screen of any reader shows an OBSERVED or ESTIMATED badge outside the legend.
+    for (const actor of WORLD.personas.map((p) => p.actor_id)) {
+      const pages = VIEWS.map((v) => main(renderView(snap(actor), v.id), v.id)).join("\n");
+      expect(pages, actor).not.toMatch(/prov-OBSERVED|prov-ESTIMATED/);
+    }
+  });
+
+  it("says on every screen that a read failed and offers the read again, while decisions stay disabled", () => {
+    const reread = vi.fn();
+    for (const view of VIEWS) {
+      const html = renderView(snap("PER-009"), view.id, view.id === "approvals" ? "PROP-0412-02" : null, { locked: true, busy: true, onReread: reread });
+      const banner = between(html, "data-reread", "</div>");
+      expect(banner, view.id).toContain("A read of this view failed, so it may be out of date. No decision is offered until a read succeeds.");
+      expect(banner, view.id).toContain(">Read the view again</button>");
+    }
+    const approvals = renderView(snap("PER-009"), "approvals", "PROP-0412-02", { locked: true, busy: true, onReread: reread });
+    expect(button(row(approvals, "PROP-0412-02"), "Approve")).toBe('<button type="button" class="btn-primary" disabled="">');
+    expect(button(row(approvals, "PROP-0412-02"), "Deny")).toBe('<button type="button" class="btn-secondary" disabled="">');
+    expect(renderView(snap("PER-009"), "approvals", "PROP-0412-02")).not.toContain("data-reread");
   });
 
   it("records an approval decision in the trail of the proposal it belongs to", () => {

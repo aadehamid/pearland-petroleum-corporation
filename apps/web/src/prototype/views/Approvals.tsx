@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatNumber, formatUsd, logicalRemaining } from "../clock";
-import { isQuotedFact, sameActor, type AdmittedRecord, type ContextBinding, type ProvenanceClass, type Snapshot } from "../contracts";
+import { isQuotedFact, isUnresolved, sameActor, type AdmittedRecord, type ContextBinding, type ProvenanceClass, type Snapshot } from "../contracts";
 import { byType, EvidenceList, Panel, PROVENANCE_CLASSES, ProvBadge, RecordCard, recordTitle, StatePill, UnresolvedBox, Utc, type ViewProps } from "../ui";
 
 export interface ApprovalsProps extends ViewProps {
@@ -47,7 +47,7 @@ export function outcomeText(proposal: AdmittedRecord): string | null {
 function approvalBlocker(proposal: AdmittedRecord, ctx: ContextBinding): string | null {
   const p = proposal.payload;
   const status = String(proposal.computed.status);
-  if (proposal.computed.policy_check === "PROHIBITED") return "PROHIBITED. This action has no approval path. Writes to OT levels 0 to 2 are never allowed.";
+  if (proposal.computed.policy_check === "PROHIBITED") return "PROHIBITED. This proposal has no approval path.";
   if (status === "APPROVED" || status === "DENIED") return `${status} is final.`;
   if (status === "EXPIRED") return "EXPIRED is final. A new proposal is needed.";
   if (!ctx.at_branch_head) return "You are viewing a past cutoff. Decisions are possible only at the branch head.";
@@ -55,8 +55,13 @@ function approvalBlocker(proposal: AdmittedRecord, ctx: ContextBinding): string 
   if (!ctx.persona.is_human) return "Only a person can approve.";
   // Two identifiers that differ only by letter case name one actor (schemas/v2/common.schema.json).
   if (sameActor(p.proposer_actor_id, ctx.persona.actor_id)) return "You proposed this. The proposer cannot approve.";
-  if (p.approver_role !== ctx.persona.role) return `Needs the role ${String(p.approver_role)}. Your role is ${ctx.persona.role}.`;
-  if (proposal.computed.access_grant_check !== "PRESENT") return "No Access Grant in force lets this role decide this action. The server refuses a decision.";
+  // The role comes from the server's policy table. The proposal's own approver_role is never used.
+  const required = proposal.computed.required_approver_role;
+  if (required === null) return "This action is outside the policy table of this mock. The proposal escalates, and no role can decide it here.";
+  if (required !== ctx.persona.role) return `Needs the role ${String(required)}. Your role is ${ctx.persona.role}.`;
+  // The server checks the action grant itself, whether or not this role may read the grant record.
+  // own_action_grant is the result of that check, so the screen refuses only where the server would.
+  if (proposal.computed.own_action_grant !== "IN_FORCE") return "No Access Grant in force lets this role decide this action. The server refuses a decision.";
   return null;
 }
 
@@ -69,9 +74,9 @@ const CHECK_TEXT: Record<string, string> = {
 function AuthorityPanels({ proposal }: { proposal: AdmittedRecord }) {
   const c = proposal.computed;
   const kinds = [
-    { cls: "auth-access", name: "Access Grant", owner: "Access and Grants", means: "May this role read the data and request or approve the action?", state: String(c.access_grant_check) },
-    { cls: "auth-release", name: "Release Authorization", owner: "Lab and Quality", means: "May the lot be released for shipment? A passing assay alone does not grant this.", state: String(c.release_authorization_check) },
-    { cls: "auth-permit", name: "Operational Permit", owner: "Maintenance and turnaround", means: "May the plant work proceed (LOTO, MOC, SIMOPS)?", state: String(c.operational_permit_check) },
+    { cls: "auth-access", name: "Access Grant", owner: "Access and Grants", means: "May this role read the data and request or approve the action?", state: String(c.access_grant_check), unresolved: "Your role may not read the grant record. The server still checks the grant itself when someone decides." },
+    { cls: "auth-release", name: "Release Authorization", owner: "Lab and Quality", means: "May the lot be released for shipment? A passing assay alone does not grant this.", state: String(c.release_authorization_check), unresolved: "" },
+    { cls: "auth-permit", name: "Operational Permit", owner: "Maintenance and turnaround", means: "May the plant work proceed (LOTO, MOC, SIMOPS)?", state: String(c.operational_permit_check), unresolved: "" },
   ];
   return (
     <div className="auth-grid">
@@ -80,7 +85,7 @@ function AuthorityPanels({ proposal }: { proposal: AdmittedRecord }) {
           <div className="auth-name">{k.name}</div>
           <div className="auth-owner">Owner: {k.owner}</div>
           <p>{k.means}</p>
-          <StatePill state={k.state} /> <span className="small-meta">{CHECK_TEXT[k.state]}</span>
+          <StatePill state={k.state} /> <span className="small-meta">{k.state === "UNRESOLVED" ? k.unresolved : CHECK_TEXT[k.state]}</span>
         </div>
       ))}
     </div>
@@ -94,7 +99,9 @@ function ProposalCard({ proposal, snapshot, onDecide, handOff, go, open, busy }:
   const status = String(proposal.computed.status);
   const blocker = approvalBlocker(proposal, ctx);
   const remaining = logicalRemaining(String(p.expires_at_utc), ctx.cutoff_utc);
-  const needsOwnCheck = p.approval_tier === 2;
+  const needsOwnCheck = proposal.computed.required_tier === 2;
+  const hasEstimate = typeof p.estimated_margin_effect_usd === "number";
+  const basis = p.estimate_basis;
   const escalates = proposal.computed.policy_check === "ESCALATION_REQUIRED";
   const option = snapshot.records.find((r) => r.record_type === "option" && proposal.links.some((l) => l.rel === "PROPOSES" && l.to === r.record_id));
   const trail = decisionTrail(snapshot, proposal.record_id);
@@ -131,11 +138,21 @@ function ProposalCard({ proposal, snapshot, onDecide, handOff, go, open, busy }:
           <dd>
             {typeof p.estimated_margin_effect_usd === "number" ? formatUsd(p.estimated_margin_effect_usd, 0) : <span className="muted">no estimate in this proposal</span>}
             {estimateClass && <> <ProvBadge cls={estimateClass} /></>}
-            {typeof p.estimate_basis === "string" && <div className="muted small-meta">{p.estimate_basis}</div>}
+            {/* The basis is the proposal's own text, or a quoted fact of the model run it names. */}
+            {typeof basis === "string" && <div className="muted small-meta">{basis}</div>}
+            {isQuotedFact(basis) && <div className="muted small-meta" data-estimate-basis>{String(basis.value)} {basis.basis.map((id) => <code key={id}>{id}</code>)}</div>}
+            {isUnresolved(basis) && <div className="small-meta" data-estimate-basis>Basis: <StatePill state="UNRESOLVED" /></div>}
+            {hasEstimate && (
+              <div className="muted small-meta" data-estimate-check={String(proposal.computed.estimate_check)}>
+                {proposal.computed.estimate_check === "COUNTS"
+                  ? "The policy check counts this estimate. Its source is a released model run on this branch."
+                  : "The policy check counts this estimate as missing. It names no released model run on this branch."}
+              </div>
+            )}
           </dd>
         </div>
         <div><dt>policy check</dt><dd><StatePill state={String(proposal.computed.policy_check)} /></dd></div>
-        <div><dt>approver role</dt><dd>{p.approver_role ? String(p.approver_role) : <span className="muted">none</span>}</dd></div>
+        <div data-approver-role><dt>approver role, from the policy table</dt><dd>{proposal.computed.required_approver_role ? String(proposal.computed.required_approver_role) : <span className="muted">none</span>}</dd></div>
         <div><dt>expires</dt><dd><Utc at={String(p.expires_at_utc)} /> · {status === "RECOMMENDED" ? `${remaining.text} left on the logical clock` : "not pending"}</dd></div>
         <div><dt>expiry rule</dt><dd>{String(p.expiry_rule)}</dd></div>
         <div><dt>payload digest</dt><dd><code>{String(p.payload_digest).slice(0, 16)}…</code></dd></div>

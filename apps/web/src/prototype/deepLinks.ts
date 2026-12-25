@@ -30,6 +30,8 @@ export function buildDeepLink(key: string, ctx: ContextBinding, subject: string,
   const t = target(key);
   let path = t.path_template.replace("{subject}", encodeURIComponent(subject));
   if (doctype) path = path.replace("{doctype}", erpnextSlug(doctype));
+  // A path with a placeholder left in it is a template and not a link, so it is never returned.
+  if (/[{}]/.test(path)) throw new Error(`The link to ${key} needs a value for every placeholder in ${t.path_template}`);
   const carried = t.carries_context
     ? [
         { name: "site_id", value: ctx.site_id },

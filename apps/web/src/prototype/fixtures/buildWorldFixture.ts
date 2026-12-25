@@ -18,7 +18,7 @@
 // Figures taken from #257 are marked with the section they come from. Every
 // other figure is a prototype assumption and carries SCENARIO_ASSUMPTION.
 
-import { addSeconds } from "../clock";
+import { addSeconds, formatNumber, parseUtcZ } from "../clock";
 import type {
   BranchInfo,
   CutoffChoice,
@@ -56,11 +56,12 @@ export interface WorldFixture {
   records: Envelope[];
 }
 
-// Ticket #273 names this branch id in its acceptance criteria, so the id is the specification's.
-// Its label is neutral.
-const LIVE = "live-tar5a-early-8h";
+// A Branch id and its label reach every reader with the bound context, so neither describes an
+// event. Ticket #273 names the live branch after one. The design brief records that difference
+// and leaves the choice to the owner.
+const LIVE = "live-forward-01";
 const BASE = "wm2-baseline";
-const HARVEY = "scn-c-harvey-2017";
+const SCENARIO_C = "scenario-c-01";
 const WHATIF = "whatif-draft-01";
 
 function t(date: string, time: string): UtcZ {
@@ -75,26 +76,37 @@ const LPO_USD_PER_DAY = 1_979_059.4;
 const HOURS_EARLY = 8;
 // 1,979,059.40 * 8 / 24 = 659,686.4667, rounded to cents. This is a planning rate prorated over
 // the interval. No realized outcome backs it, so no field calls it recovered or realized.
-const PRORATED_EXPOSURE_USD = Math.round(((LPO_USD_PER_DAY * HOURS_EARLY) / 24) * 100) / 100;
+const proratedExposureUsd = (hoursEarly: number): number => Math.round(((LPO_USD_PER_DAY * hoursEarly) / 24) * 100) / 100;
 // #257 section 2: CUST-07 at TERM-03 carries a $6.50/bbl shortfall penalty.
 const PENALTY_USD_PER_BBL = 6.5;
 const DELIVERY_BBL = 12_000;
 const PENALTY_AVOIDED_USD = DELIVERY_BBL * PENALTY_USD_PER_BBL;
+// The schedule revision gives the Customer 07 order a delivery slot of its own. The size of the
+// reschedule is the gap between that slot and the order's due time. Neither comes from the event.
+const ORDER_DUE_AT = t("2028-04-02", "22:00:00");
+const REVISED_DELIVERY_SLOT_AT = t("2028-04-02", "16:00:00");
+const RESCHEDULE_HOURS = Number((parseUtcZ(ORDER_DUE_AT) - parseUtcZ(REVISED_DELIVERY_SLOT_AT)) / 3_600_000_000n);
+// schemas/policy_thresholds.yaml, measurement_basis.
+const VOLUME_UNIT = "bbl_60F";
+const RELEASED_RUN_SOURCE = "RELEASED_MODEL_RUN_ABSOLUTE_USD";
 // Prototype assumptions for the spot-sale option. Not from #257.
 const SPOT_BBL = 20_000;
 const SPOT_PRICE_ASSUMED = 95;
 const SPOT_MARGIN_ASSUMED = 4;
-// Prototype assumptions for the Tier 1 proposals. Not from #257 and not from a model run. Each
-// proposal that carries one says so in estimate_provenance and estimate_basis. Both sit inside
-// the Tier 1 limits of schemas/policy_thresholds.yaml (25,000 bbl, 5 degrees Celsius, 250,000 USD).
+// Prototype figures for the Tier 1 proposals. Not from #257. The transfer's margin effect is a
+// field of the released planning LP run, and the transfer proposal names that run. The cut point
+// figure is an assumption with no model run behind it, and its proposal says so.
 const TRANSFER_BBL = 15_000;
-const TRANSFER_MARGIN_ASSUMED_USD = 42_000;
+const TRANSFER_MARGIN_USD = 42_000;
 const CUT_POINT_MARGIN_ASSUMED_USD = 15_000;
 // A second transfer with no margin estimate. Under schemas/policy_thresholds.yaml a missing
 // required estimate counts as over the limit, so this proposal escalates.
 const TRANSFER_NO_ESTIMATE_BBL = 16_000;
 const ASSUMED_ESTIMATE_BASIS = "Prototype assumption for this mock. Not from #257 and not from a model run.";
 // No approved rule ranks a customer commitment against a spot sale, so the order is an assumption.
+// A status record's title says what the record is. The record's own branch_id says which branch it
+// describes, so the title and the payload repeat no branch name.
+const STATUS_TITLE = "Checkpoint status";
 const RANKING_NOTE = "The order of these Options is a prototype assumption. No approved rule ranks a customer commitment against a spot sale, and the order does not follow from the estimates.";
 
 interface RecordInput {
@@ -176,8 +188,9 @@ function entities(): Envelope[] {
   ];
 }
 
-function chain(): Envelope[] {
+function chain(hoursEarly: number): Envelope[] {
   const eventAt = t(D, "13:00:00");
+  const exposure = proratedExposureUsd(hoursEarly);
   return [
     // Stage 1. The 60 second gap between delivery and ingestion is the boundary case from #257.
     rec({
@@ -188,8 +201,8 @@ function chain(): Envelope[] {
       },
       payload: {
         event_type: "turnaround.activity.completed_early",
-        title: "Unit 5A turnaround activity completed 8 hours early",
-        hours_early: HOURS_EARLY,
+        title: `Unit 5A turnaround activity completed ${hoursEarly} hours early`,
+        hours_early: hoursEarly,
         nats_subject: `ppc.v2.${LIVE}.tar_p6.turnaround.activity.completed_early.v1`,
         tar_activity_id: "P6-5A-2028-ACT-0412",
       },
@@ -218,8 +231,8 @@ function chain(): Envelope[] {
     rec({
       id: "AA-5A-0001", type: "asset_availability", scope: "plant_physics", at: t(D, "13:09:00"),
       payload: {
-        title: "Unit 5A available 8 hours earlier than planned",
-        available_from_utc: t(D, "13:00:00"), previous_available_from_utc: t(D, "21:00:00"),
+        title: `Unit 5A available ${hoursEarly} hours earlier than planned`,
+        available_from_utc: eventAt, previous_available_from_utc: addSeconds(eventAt, hoursEarly * 3600),
         exposure_label: "POTENTIAL_EXPOSURE",
         note: "Topology links below are connectivity only. No model has quantified them at this stage.",
       },
@@ -235,13 +248,23 @@ function chain(): Envelope[] {
       id: "LPRUN-0412-R2", type: "lp_run", scope: "supply_chain_logistics", prov: "DERIVED", at: t(D, "13:38:00"),
       payload: {
         title: "Planning LP re-run", engine: "Pyomo + HiGHS", solver_status: "OPTIMAL", lpo_usd_per_day: LPO_USD_PER_DAY, lpo_basis: "#257 section 6, PPC planning LP",
+        // A released model run. Its margin effect for one action is its own field, and a proposal
+        // for that action can name this run as the source of its estimate (ADR-0056 G3-b).
+        release_state: "RELEASED", margin_effect_action_type: "in_refinery_tank_transfer", margin_effect_usd: TRANSFER_MARGIN_USD,
+        margin_effect_note: "Absolute margin effect of the in-refinery transfer in this run. A prototype figure, not from #257.",
       },
       links: [{ rel: "USES", to: "AA-5A-0001" }],
     }),
     rec({
       id: "SCHED-REV-0007", type: "schedule_revision", scope: "supply_chain_logistics", prov: "DERIVED", at: t(D, "13:46:00"),
-      payload: { title: "Schedule revision 7", engine: "OR-Tools CP-SAT", solver_status: "FEASIBLE", optimality: "NOT_ESTABLISHED", respects: "tank heels, QUALITY_HOLD, specifications, nominations" },
-      links: [{ rel: "DERIVED_FROM", to: "LPRUN-0412-R2" }, { rel: "SCHEDULES", to: "MOV-0412-01" }],
+      payload: {
+        title: "Schedule revision 7", engine: "OR-Tools CP-SAT", solver_status: "FEASIBLE", optimality: "NOT_ESTABLISHED", respects: "tank heels, QUALITY_HOLD, specifications, nominations",
+        // The revision's own delivery slot for the order it reschedules. The link below names the order.
+        revised_delivery_slot_utc: REVISED_DELIVERY_SLOT_AT,
+        release_state: "RELEASED", margin_effect_action_type: "delivery_reschedule", margin_effect_usd: PENALTY_AVOIDED_USD,
+        margin_effect_note: "Absolute margin effect of the revised delivery slot in this run. A prototype figure for this mock.",
+      },
+      links: [{ rel: "DERIVED_FROM", to: "LPRUN-0412-R2" }, { rel: "SCHEDULES", to: "MOV-0412-01" }, { rel: "RESCHEDULES", to: "SO-LIVE-0007" }],
     }),
     rec({
       id: "MOV-0412-01", type: "movement", scope: "supply_chain_logistics", source: "logistics_mysql", at: t(D, "13:50:00"),
@@ -272,20 +295,20 @@ function chain(): Envelope[] {
     rec({
       id: "MAR-5A-0412", type: "margin_at_risk", scope: "finance_gl", prov: "DERIVED", at: t(D, "14:15:00"),
       payload: {
-        title: "Margin-at-Risk refresh", prorated_planning_exposure_usd: PRORATED_EXPOSURE_USD, data_product: "Margin-at-Risk",
+        title: "Margin-at-Risk refresh", prorated_planning_exposure_usd: exposure, data_product: "Margin-at-Risk",
         note: "A planning rate prorated over an interval. It is a gross exposure. It is not a realized or booked result.",
         // The figure is this record's own. Each input belongs to another record, so each is a quoted fact.
         derivation: [
           { statement: "Daily rate: 1,979,059.40 USD/day, the lost profit opportunity from the planning LP.", basis: ["LPRUN-0412-R2"] },
-          { statement: "Interval: 8 h, the time by which the turnaround activity completed early.", basis: ["EVT-TAR5A-0001"] },
-          { statement: "1,979,059.40 USD/day * 8 h / 24 h = 659,686.47 USD", basis: ["LPRUN-0412-R2", "EVT-TAR5A-0001"] },
+          { statement: `Interval: ${hoursEarly} h, the time by which the turnaround activity completed early.`, basis: ["EVT-TAR5A-0001"] },
+          { statement: `1,979,059.40 USD/day * ${hoursEarly} h / 24 h = ${formatNumber(exposure, 2)} USD`, basis: ["LPRUN-0412-R2", "EVT-TAR5A-0001"] },
         ],
       },
       links: [{ rel: "DERIVED_FROM", to: "LPRUN-0412-R2" }, { rel: "DERIVED_FROM", to: "ATP-TERM03-0412" }],
     }),
     rec({
       id: "SO-LIVE-0007", type: "sales_order", scope: "commercial_crm", source: "erpnext", at: t(D, "09:30:00"),
-      payload: { title: "Sales order for Customer 07", erp_doctype: "Sales Order", native_id: "SAL-ORD-2028-00412", volume_bbl: DELIVERY_BBL, due_at_utc: t(D, "22:00:00"), system_of_record: "ERPNext" },
+      payload: { title: "Sales order for Customer 07", erp_doctype: "Sales Order", native_id: "SAL-ORD-2028-00412", volume_bbl: DELIVERY_BBL, due_at_utc: ORDER_DUE_AT, system_of_record: "ERPNext" },
       links: [{ rel: "ORDERED_BY", to: "CUST-07" }, { rel: "FULFILLED_BY", to: "MOV-0412-01" }, { rel: "EXPOSED_IN", to: "MAR-5A-0412" }],
     }),
     // Post-cutoff records. No selectable cutoff reaches them. They exist to test for leaks.
@@ -304,15 +327,16 @@ function chain(): Envelope[] {
     rec({
       id: "OPT-0412-1", type: "option", scope: "commercial_crm", prov: "DERIVED", at: t(D, "14:30:00"),
       payload: {
-        title: "Deliver the Customer 07 order earlier", rank: 1, volume_bbl: DELIVERY_BBL, delivery_reschedule_hours: HOURS_EARLY,
+        title: "Deliver the Customer 07 order earlier", rank: 1, volume_bbl: DELIVERY_BBL,
         estimated_margin_effect_usd: PENALTY_AVOIDED_USD,
         derivation: [{ statement: "12,000 bbl * 6.50 USD/bbl penalty avoided = 78,000 USD", basis: ["SO-LIVE-0007", "CUST-07"] }],
         ranking_basis: "SCENARIO_ASSUMPTION", ranking_note: RANKING_NOTE,
-        // The Option's own terms are its quantity and the shift in hours. Every other term restates another record.
+        // The Option's own term is its quantity. Every other term restates another record. The time
+        // window restates the slot of the schedule revision against the due time of the sales order.
         terms: {
           quantity_bbl: DELIVERY_BBL,
           location: { value: "Terminal 3", basis: ["TERM-03"] },
-          time_window: { value: "Deliver 8 hours before the due time of sales order SO-LIVE-0007.", basis: ["SO-LIVE-0007"] },
+          time_window: { value: `Deliver at the slot in schedule revision 7. That slot is ${RESCHEDULE_HOURS} hours before the due time of sales order SO-LIVE-0007.`, basis: ["SCHED-REV-0007", "SO-LIVE-0007"] },
           release_basis: { value: "Lot LOT-5A-0412 has disposition QUALITY_HOLD. Dispatch needs a Release Authorization for it.", basis: ["LOT-5A-0412"] },
           supply_basis: { value: "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD, the quantity of this Option.", basis: ["ATP-TERM03-0412"] },
         },
@@ -333,21 +357,25 @@ function chain(): Envelope[] {
         assumed_price_usd_per_bbl: SPOT_PRICE_ASSUMED, assumed_margin_usd_per_bbl: SPOT_MARGIN_ASSUMED,
         derivation: [{ statement: "20,000 bbl * 4.00 USD/bbl assumed margin = 80,000 USD. Price 95.00 USD/bbl is a prototype assumption.", basis: ["OPT-0412-2"] }],
         ranking_basis: "SCENARIO_ASSUMPTION", ranking_note: RANKING_NOTE,
-        // The fixture holds no location, time window or release for a spot sale, and no supply beyond
-        // Available-to-Promise. The Option says so and invents none of them.
+        // This Option names no location, no time window and no release. It says so and invents none
+        // of them. What it says about supply restates the Available-to-Promise record, so each such
+        // term carries that record as its basis.
         terms: {
           quantity_bbl: SPOT_BBL,
           location: "NOT_ESTABLISHED",
           time_window: "NOT_ESTABLISHED",
           release_basis: "NOT_ESTABLISHED",
           supply_basis: { value: "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD. This Option needs 20,000 bbl.", basis: ["ATP-TERM03-0412"] },
-          supply_beyond_atp: "NOT_ESTABLISHED",
+          supply_beyond_atp: { value: "NOT_ESTABLISHED. The Available-to-Promise record at Terminal 3 states 12,000 bbl and names no supply for the other 8,000 bbl.", basis: ["ATP-TERM03-0412"] },
+          commitment_split: { value: "NOT_ESTABLISHED. The Available-to-Promise record does not state how its 12,000 bbl divide between the Customer 07 order and a spot sale.", basis: ["ATP-TERM03-0412", "SO-LIVE-0007"] },
         },
+        estimate_assumes: "The estimate assumes that the full 20,000 bbl can be sold. Its supply, its release and its split with the customer commitment are NOT_ESTABLISHED.",
         authority_class: "REQUIRE_APPROVAL", approval_tier: 2, approver_role: "Commercial Manager",
-        evidence_for: [{ statement: "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD. That covers 12,000 bbl of the 20,000 bbl in this Option.", basis: ["ATP-TERM03-0412"] }],
+        evidence_for: [{ statement: "The Available-to-Promise record at Terminal 3 states 12,000 bbl of ULSD.", basis: ["ATP-TERM03-0412"] }],
         evidence_against: [
-          { statement: "The price and margin are scenario assumptions. No market observation backs them in this mock.", basis: ["OPT-0412-2"] },
-          { statement: "Supply for the 8,000 bbl beyond Available-to-Promise at Terminal 3 is NOT_ESTABLISHED. No record in this fixture shows it.", basis: ["ATP-TERM03-0412"] },
+          { statement: "The price and margin are scenario assumptions of this Option. It cites no market observation.", basis: ["OPT-0412-2"] },
+          { statement: "The Available-to-Promise record states 12,000 bbl. This Option needs 20,000 bbl, and that record names no supply for the other 8,000 bbl.", basis: ["ATP-TERM03-0412"] },
+          { statement: "The stock behind the Available-to-Promise figure is a lot with disposition QUALITY_HOLD. This Option names no release basis.", basis: ["ATP-TERM03-0412", "LOT-5A-0412"] },
         ],
       },
       links: [{ rel: "RESPONDS_TO", to: "MAR-5A-0412" }],
@@ -368,7 +396,7 @@ function chain(): Envelope[] {
         },
         authority_class: "AUTO_EXECUTE", approval_tier: null, approver_role: null,
         evidence_for: [{ statement: "This Option needs no approval and no release.", basis: ["OPT-0412-3"] }],
-        evidence_against: [{ statement: "The exposure in the Margin-at-Risk refresh stays open. No booked outcome exists for it.", basis: ["MAR-5A-0412"] }],
+        evidence_against: [{ statement: "This Option changes nothing, so the gross exposure in the Margin-at-Risk refresh stays as that record states it. That record is a planning figure and states no booked outcome.", basis: ["MAR-5A-0412"] }],
       },
       links: [{ rel: "RESPONDS_TO", to: "MAR-5A-0412" }],
     }),
@@ -376,14 +404,18 @@ function chain(): Envelope[] {
 }
 
 function governance(): Envelope[] {
+  const tier1Expiry = "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)";
   return [
     rec({
       id: "PROP-0412-01", type: "action_proposal", scope: "commercial_crm", at: t(D, "14:40:00"),
       payload: {
-        title: "Reschedule the Customer 07 delivery to an earlier time", decision_id: "DEC-0412-01", action_type: "delivery_reschedule", delivery_reschedule_hours: HOURS_EARLY,
+        title: "Reschedule the Customer 07 delivery to an earlier time", decision_id: "DEC-0412-01", action_type: "delivery_reschedule", delivery_reschedule_hours: RESCHEDULE_HOURS,
         proposer_actor_id: "AGENT-COMMERCIAL-01", proposer_is_agent: true, authority_class: "REQUIRE_APPROVAL", approval_tier: 2,
-        approver_role: "Commercial Manager", quantity: DELIVERY_BBL, unit: "bbl", estimated_margin_effect_usd: PENALTY_AVOIDED_USD,
-        estimate_provenance: "DERIVED", estimate_basis: "The estimate of the Option this proposal carries.",
+        approver_role: "Commercial Manager", quantity: DELIVERY_BBL, unit: VOLUME_UNIT, estimated_margin_effect_usd: PENALTY_AVOIDED_USD,
+        // The estimate is the proposal's own field. Its source is a released model run, which the
+        // ESTIMATE_FROM_MODEL_RUN link names. A reader who may not see the run gets no link and no basis.
+        estimate_provenance: "DERIVED", estimate_source: RELEASED_RUN_SOURCE,
+        estimate_basis: { value: "The margin effect that schedule revision 7, a released model run, holds for the revised delivery slot.", basis: ["SCHED-REV-0007"] },
         knowledge_cutoff_utc: t(D, "14:40:00"), expires_at_utc: t(D, "18:40:00"), expiry_rule: "Tier 2 expires 4 logical hours after the proposal (ADR-0056)",
         policy_version: "policy-v2-mock", payload_digest: "3f1c0a9d5b7e2e44a1c8d0f6b2e9a7c35d4f8e1b6a0c9d2e7f3b5a8c1d4e6f90",
         expected_source_revisions: { erpnext: "rev-00412-3", logistics_mysql: "rev-7781" }, writeback_targets: ["erpnext", "logistics_mysql", "twenty_crm"],
@@ -391,6 +423,7 @@ function governance(): Envelope[] {
       links: [
         { rel: "PROPOSES", to: "OPT-0412-1" }, { rel: "CHECKS_ACCESS_GRANT", to: "AG-0031" },
         { rel: "NEEDS_RELEASE_AUTHORIZATION_FOR", to: "LOT-5A-0412" }, { rel: "CHECKS_OPERATIONAL_PERMIT", to: "OP-LOTO-5A-0031" },
+        { rel: "ESTIMATE_FROM_MODEL_RUN", to: "SCHED-REV-0007" },
       ],
     }),
     rec({
@@ -398,13 +431,14 @@ function governance(): Envelope[] {
       payload: {
         title: "Transfer 15,000 bbl of diesel blendstock inside the refinery", decision_id: "DEC-0412-02", action_type: "in_refinery_tank_transfer",
         proposer_actor_id: "PER-021", proposer_is_agent: false, authority_class: "REQUIRE_APPROVAL", approval_tier: 1,
-        approver_role: "Shift Supervisor", quantity: TRANSFER_BBL, unit: "bbl", estimated_margin_effect_usd: TRANSFER_MARGIN_ASSUMED_USD,
-        estimate_provenance: "SCENARIO_ASSUMPTION", estimate_basis: ASSUMED_ESTIMATE_BASIS,
-        knowledge_cutoff_utc: t(D, "15:10:00"), expires_at_utc: t(D, "15:40:00"), expiry_rule: "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)",
+        approver_role: "Shift Supervisor", quantity: TRANSFER_BBL, unit: VOLUME_UNIT, estimated_margin_effect_usd: TRANSFER_MARGIN_USD,
+        estimate_provenance: "DERIVED", estimate_source: RELEASED_RUN_SOURCE,
+        estimate_basis: { value: "The margin effect that the planning LP re-run, a released model run, holds for this transfer.", basis: ["LPRUN-0412-R2"] },
+        knowledge_cutoff_utc: t(D, "15:10:00"), expires_at_utc: t(D, "15:40:00"), expiry_rule: tier1Expiry,
         policy_version: "policy-v2-mock", payload_digest: "a7d2e4c6b8f0a1c3e5d7f9b1a3c5e7d9f1b3a5c7e9d1f3b5a7c9e1d3f5b7a9c1",
         expected_source_revisions: { logistics_mysql: "rev-7781" }, writeback_targets: ["logistics_mysql"],
       },
-      links: [{ rel: "CHECKS_ACCESS_GRANT", to: "AG-0032" }],
+      links: [{ rel: "CHECKS_ACCESS_GRANT", to: "AG-0032" }, { rel: "ESTIMATE_FROM_MODEL_RUN", to: "LPRUN-0412-R2" }],
     }),
     // The same action with no margin estimate. It is never approvable at Tier 1: it escalates.
     rec({
@@ -412,9 +446,9 @@ function governance(): Envelope[] {
       payload: {
         title: "Transfer 16,000 bbl of diesel blendstock between refinery tanks", decision_id: "DEC-0412-06", action_type: "in_refinery_tank_transfer",
         proposer_actor_id: "PER-021", proposer_is_agent: false, authority_class: "REQUIRE_APPROVAL", approval_tier: 1,
-        approver_role: "Shift Supervisor", quantity: TRANSFER_NO_ESTIMATE_BBL, unit: "bbl", estimated_margin_effect_usd: null,
-        estimate_provenance: null, estimate_basis: "No estimate. No released model run gives a margin effect for this transfer.",
-        knowledge_cutoff_utc: t(D, "15:12:00"), expires_at_utc: t(D, "15:42:00"), expiry_rule: "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)",
+        approver_role: "Shift Supervisor", quantity: TRANSFER_NO_ESTIMATE_BBL, unit: VOLUME_UNIT, estimated_margin_effect_usd: null,
+        estimate_provenance: null, estimate_source: null, estimate_basis: "No estimate. This proposal names no released model run.",
+        knowledge_cutoff_utc: t(D, "15:12:00"), expires_at_utc: t(D, "15:42:00"), expiry_rule: tier1Expiry,
         policy_version: "policy-v2-mock", payload_digest: "e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4",
         expected_source_revisions: { logistics_mysql: "rev-7781" }, writeback_targets: ["logistics_mysql"],
       },
@@ -426,8 +460,8 @@ function governance(): Envelope[] {
         title: "Shift the diesel cut point by 3 degrees Celsius", decision_id: "DEC-0412-05", action_type: "cdu_vdu_cut_point_shift",
         proposer_actor_id: "AGENT-OPS-02", proposer_is_agent: true, authority_class: "REQUIRE_APPROVAL", approval_tier: 1,
         approver_role: "Shift Supervisor", quantity: 3, unit: "degC", estimated_margin_effect_usd: CUT_POINT_MARGIN_ASSUMED_USD,
-        estimate_provenance: "SCENARIO_ASSUMPTION", estimate_basis: ASSUMED_ESTIMATE_BASIS,
-        knowledge_cutoff_utc: t(D, "14:25:00"), expires_at_utc: t(D, "14:55:00"), expiry_rule: "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)",
+        estimate_provenance: "SCENARIO_ASSUMPTION", estimate_source: null, estimate_basis: ASSUMED_ESTIMATE_BASIS,
+        knowledge_cutoff_utc: t(D, "14:25:00"), expires_at_utc: t(D, "14:55:00"), expiry_rule: tier1Expiry,
         policy_version: "policy-v2-mock", payload_digest: "c9e1d3f5b7a9c1e3d5f7b9a1c3e5d7f9b1a3c5e7d9f1b3a5c7e9d1f3b5a7c9e1",
         expected_source_revisions: {}, writeback_targets: [],
       },
@@ -439,7 +473,7 @@ function governance(): Envelope[] {
         title: "Raise the Unit 5A feed controller setpoint", decision_id: "DEC-0412-03", action_type: "write_ot_setpoint_interlock_or_alarm_limit",
         proposer_actor_id: "AGENT-OPS-02", proposer_is_agent: true, authority_class: "PROHIBITED", approval_tier: null,
         approver_role: null, quantity: 39_500, unit: "bbl/day", estimated_margin_effect_usd: null,
-        estimate_provenance: null, estimate_basis: "No estimate. A PROHIBITED action is never classified by an estimate.",
+        estimate_provenance: null, estimate_source: null, estimate_basis: "No estimate. A PROHIBITED action is never classified by an estimate.",
         knowledge_cutoff_utc: t(D, "14:20:00"), expires_at_utc: t(D, "14:20:00"), expiry_rule: "PROHIBITED maps to DENIED. No approval path exists (ADR-0056).",
         policy_version: "policy-v2-mock", payload_digest: "0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c",
         expected_source_revisions: {}, writeback_targets: [],
@@ -451,9 +485,9 @@ function governance(): Envelope[] {
       payload: {
         title: "Sell 20,000 bbl of ULSD on the spot market", decision_id: "DEC-0412-04", action_type: "spot_purchase_or_sale",
         proposer_actor_id: "PER-014", proposer_is_agent: false, authority_class: "REQUIRE_APPROVAL", approval_tier: 2,
-        approver_role: "Commercial Manager", quantity: SPOT_BBL, unit: "bbl", estimated_margin_effect_usd: SPOT_BBL * SPOT_MARGIN_ASSUMED,
+        approver_role: "Commercial Manager", quantity: SPOT_BBL, unit: VOLUME_UNIT, estimated_margin_effect_usd: SPOT_BBL * SPOT_MARGIN_ASSUMED,
         estimated_notional_usd: SPOT_BBL * SPOT_PRICE_ASSUMED,
-        estimate_provenance: "SCENARIO_ASSUMPTION", estimate_basis: "Assumed price and margin of the Option this proposal carries. Not from #257 and not from a model run.",
+        estimate_provenance: "SCENARIO_ASSUMPTION", estimate_source: null, estimate_basis: "Assumed price and margin of the Option this proposal carries. Not from #257 and not from a model run.",
         knowledge_cutoff_utc: t(D, "15:05:00"), expires_at_utc: t(D, "19:05:00"), expiry_rule: "Tier 2 expires 4 logical hours after the proposal (ADR-0056)",
         policy_version: "policy-v2-mock", payload_digest: "5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d",
         expected_source_revisions: { erpnext: "rev-00412-3" }, writeback_targets: ["erpnext", "twenty_crm"],
@@ -477,14 +511,14 @@ function governance(): Envelope[] {
   ];
 }
 
-function branchRecords(): Envelope[] {
+function branchRecords(hoursEarly: number): Envelope[] {
   const sealed = (state: string) => ({ kernel: state, resource_queue: state, subledger: state, outbox_inbox: state });
   return [
     baseline({
       // Ingested at the checkpoint instant itself, which is also the baseline's head.
       id: "BRST-wm2-baseline", type: "branch_status", scope: "branch_control", at: T0, lagSeconds: 0,
       payload: {
-        title: "World Model v2 baseline", about_branch_id: BASE, state: "CLOSED_HISTORY_IMMUTABLE",
+        title: STATUS_TITLE, state: "CLOSED_HISTORY_IMMUTABLE",
         checkpoint_manifest_sha256: "9a1f4c7e2b5d8a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c", checkpoint_at_utc: T0,
         sealed_components: sealed("SEALED"), writeback: "NONE", promotion: "This is the baseline.",
       },
@@ -494,7 +528,7 @@ function branchRecords(): Envelope[] {
     rec({
       id: `BRST-${LIVE}-1`, type: "branch_status", scope: "branch_control", at: t(D, "13:05:00"),
       payload: {
-        title: "Live forward 1", about_branch_id: LIVE, state: "ACTIVE_HEADLESS",
+        title: STATUS_TITLE, state: "ACTIVE_HEADLESS",
         checkpoint_manifest_sha256: "7e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c5f8e1b", checkpoint_at_utc: T0,
         sealed_components: sealed("SEALED"), writeback: "STAGING_LEDGER_ONLY", staged_drafts: 0,
         promotion: "Promotion to a new baseline is a separate human-governed step. It is not available here.",
@@ -503,7 +537,7 @@ function branchRecords(): Envelope[] {
     rec({
       id: `BRST-${LIVE}-2`, type: "branch_status", scope: "branch_control", at: t(D, "15:00:00"),
       payload: {
-        title: "Live forward 1", about_branch_id: LIVE, state: "ACTIVE_HEADLESS",
+        title: STATUS_TITLE, state: "ACTIVE_HEADLESS",
         checkpoint_manifest_sha256: "4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c5f8e1b4d7a", checkpoint_at_utc: t(D, "15:00:00"),
         sealed_components: sealed("SEALED"), writeback: "STAGING_LEDGER_ONLY", staged_drafts: 2,
         promotion: "Promotion to a new baseline is a separate human-governed step. It is not available here.",
@@ -512,27 +546,27 @@ function branchRecords(): Envelope[] {
     rec({
       id: `BRST-${WHATIF}`, type: "branch_status", scope: "branch_control", branch: WHATIF, at: t(D, "14:35:00"),
       payload: {
-        title: "What-if draft 1", about_branch_id: WHATIF, state: "DRAFT_UNAPPROVED",
+        title: STATUS_TITLE, state: "DRAFT_UNAPPROVED",
         checkpoint_manifest_sha256: "c2e5b8d1a4c7f0e3b6d9a2c5f8e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5", checkpoint_at_utc: t(D, "14:35:00"),
         sealed_components: { ...sealed("SEALED"), subledger: "NOT_SEALED" }, writeback: "STAGING_LEDGER_ONLY", staged_drafts: 1,
         promotion: "Drafts stay in the branch-scoped staging ledger until a person reviews them.",
       },
     }),
     rec({
-      id: "BRST-scn-c-harvey-2017", type: "branch_status", scope: "branch_control", branch: HARVEY, split: "validation", at: t("2017-08-26", "12:00:00"),
+      id: `BRST-${SCENARIO_C}`, type: "branch_status", scope: "branch_control", branch: SCENARIO_C, split: "validation", at: t("2017-08-26", "12:00:00"),
       payload: {
-        title: "Scenario C: Hurricane Harvey 2017", about_branch_id: HARVEY, state: "SCENARIO_SEPARATE_HISTORY",
+        title: STATUS_TITLE, state: "SCENARIO_SEPARATE_HISTORY",
         checkpoint_manifest_sha256: "f0e3b6d9a2c5f8e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3", checkpoint_at_utc: t("2017-08-26", "12:00:00"),
         sealed_components: sealed("SEALED"), writeback: "NONE", promotion: "Never joins the continuous close chain.",
       },
     }),
     rec({
-      id: "EVT-HARVEY-0001", type: "event", scope: "plant_physics", branch: HARVEY, split: "validation", at: t("2017-08-25", "18:00:00"),
+      id: "EVT-HARVEY-0001", type: "event", scope: "plant_physics", branch: SCENARIO_C, split: "validation", at: t("2017-08-25", "18:00:00"),
       payload: { event_type: "weather.hurricane.landfall_warning", title: "Landfall warning for the refinery site", canary: "HARVEY-BRANCH-CANARY-5d1c" },
     }),
     // Branch KPIs for the read-only comparison.
     rec({ id: "KPI-LIVE-ATP", type: "branch_kpi", scope: "supply_chain_logistics", prov: "DERIVED", at: t(D, "14:12:00"), payload: { kpi: "ULSD Available-to-Promise at Terminal 3", unit: "bbl", value: DELIVERY_BBL } }),
-    rec({ id: "KPI-LIVE-MAR", type: "branch_kpi", scope: "finance_gl", prov: "DERIVED", at: t(D, "14:15:00"), payload: { kpi: "Prorated planning exposure", unit: "USD", value: PRORATED_EXPOSURE_USD } }),
+    rec({ id: "KPI-LIVE-MAR", type: "branch_kpi", scope: "finance_gl", prov: "DERIVED", at: t(D, "14:15:00"), payload: { kpi: "Prorated planning exposure", unit: "USD", value: proratedExposureUsd(hoursEarly) } }),
     rec({ id: "KPI-LIVE-PEN", type: "branch_kpi", scope: "commercial_crm", prov: "DERIVED", at: t(D, "14:30:00"), payload: { kpi: "Estimated shortfall penalty avoided", unit: "USD", value: PENALTY_AVOIDED_USD } }),
     rec({ id: "KPI-WHATIF-ATP", type: "branch_kpi", scope: "supply_chain_logistics", branch: WHATIF, prov: "DERIVED", at: t(D, "14:36:00"), payload: { kpi: "ULSD Available-to-Promise at Terminal 3", unit: "bbl", value: 0 } }),
     rec({ id: "KPI-WHATIF-MAR", type: "branch_kpi", scope: "finance_gl", branch: WHATIF, prov: "DERIVED", at: t(D, "14:36:00"), payload: { kpi: "Prorated planning exposure", unit: "USD", value: 0 } }),
@@ -696,7 +730,13 @@ function grants(): GrantRecord[] {
   return list;
 }
 
-export function buildWorldFixture(): WorldFixture {
+export interface BuildOptions {
+  /** Hours by which the turnaround activity completed early. A test changes it to see what follows from the event. */
+  hoursEarly?: number;
+}
+
+export function buildWorldFixture(options: BuildOptions = {}): WorldFixture {
+  const hoursEarly = options.hoursEarly ?? HOURS_EARLY;
   // A label says where a cutoff sits on the branch and nothing about any record.
   const liveChoices: CutoffChoice[] = [
     { cutoff_utc: T0, label: "World checkpoint" },
@@ -717,13 +757,13 @@ export function buildWorldFixture(): WorldFixture {
       { branch_id: LIVE, parent_branch_id: BASE, fork_at_utc: T0, head_utc: t(D, "15:30:00"), kind: "LIVE_FORWARD", fidelity_tier: "C", label: "Live forward 1" },
       { branch_id: BASE, parent_branch_id: null, fork_at_utc: null, head_utc: T0, kind: "BASELINE", fidelity_tier: "R", label: "World Model v2 baseline (placeholder id)" },
       { branch_id: WHATIF, parent_branch_id: BASE, fork_at_utc: T0, head_utc: t(D, "15:30:00"), kind: "WHAT_IF_DRAFT", fidelity_tier: "C", label: "What-if draft 1" },
-      { branch_id: HARVEY, parent_branch_id: null, fork_at_utc: null, head_utc: t("2017-08-31", "05:00:00"), kind: "SCENARIO", fidelity_tier: "C", label: "Scenario C: Hurricane Harvey 2017" },
+      { branch_id: SCENARIO_C, parent_branch_id: null, fork_at_utc: null, head_utc: t("2017-08-31", "05:00:00"), kind: "SCENARIO", fidelity_tier: "C", label: "Scenario C branch 1" },
     ],
     cutoff_choices: {
       [LIVE]: liveChoices,
       [WHATIF]: liveChoices,
       [BASE]: [{ cutoff_utc: T0, label: "World checkpoint" }],
-      [HARVEY]: [
+      [SCENARIO_C]: [
         { cutoff_utc: t("2017-08-25", "12:00:00"), label: null },
         { cutoff_utc: t("2017-08-26", "12:00:00"), label: null },
         { cutoff_utc: t("2017-08-31", "05:00:00"), label: "Branch head" },
@@ -731,6 +771,6 @@ export function buildWorldFixture(): WorldFixture {
     },
     personas: personas(),
     grants: grants(),
-    records: [...entities(), ...chain(), ...governance(), ...branchRecords(), ...crosswalk(), ...resilience(), ...ice()],
+    records: [...entities(), ...chain(hoursEarly), ...governance(), ...branchRecords(hoursEarly), ...crosswalk(), ...resilience(), ...ice()],
   };
 }

@@ -13,7 +13,7 @@
   },
   "branches": [
     {
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "parent_branch_id": "wm2-baseline",
       "fork_at_utc": "2028-04-01T05:00:00.000000Z",
       "head_utc": "2028-04-02T15:30:00.000000Z",
@@ -40,17 +40,17 @@
       "label": "What-if draft 1"
     },
     {
-      "branch_id": "scn-c-harvey-2017",
+      "branch_id": "scenario-c-01",
       "parent_branch_id": null,
       "fork_at_utc": null,
       "head_utc": "2017-08-31T05:00:00.000000Z",
       "kind": "SCENARIO",
       "fidelity_tier": "C",
-      "label": "Scenario C: Hurricane Harvey 2017"
+      "label": "Scenario C branch 1"
     }
   ],
   "cutoff_choices": {
-    "live-tar5a-early-8h": [
+    "live-forward-01": [
       {
         "cutoff_utc": "2028-04-01T05:00:00.000000Z",
         "label": "World checkpoint"
@@ -108,7 +108,7 @@
         "label": "World checkpoint"
       }
     ],
-    "scn-c-harvey-2017": [
+    "scenario-c-01": [
       {
         "cutoff_utc": "2017-08-25T12:00:00.000000Z",
         "label": null
@@ -996,7 +996,7 @@
       "record_id": "EVT-TAR5A-0001",
       "record_type": "event",
       "grant_scope": "maintenance_tar",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "tar_p6",
@@ -1012,7 +1012,7 @@
         "event_type": "turnaround.activity.completed_early",
         "title": "Unit 5A turnaround activity completed 8 hours early",
         "hours_early": 8,
-        "nats_subject": "ppc.v2.live-tar5a-early-8h.tar_p6.turnaround.activity.completed_early.v1",
+        "nats_subject": "ppc.v2.live-forward-01.tar_p6.turnaround.activity.completed_early.v1",
         "tar_activity_id": "P6-5A-2028-ACT-0412"
       },
       "links": [
@@ -1026,7 +1026,7 @@
       "record_id": "CMMS-CONF-0001",
       "record_type": "cmms_confirmation",
       "grant_scope": "maintenance_tar",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "cmms",
@@ -1063,7 +1063,7 @@
       "record_id": "OTOBS-FI5101-0001",
       "record_type": "ot_observation",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -1093,7 +1093,7 @@
       "record_id": "OP-LOTO-5A-0031",
       "record_type": "operational_permit",
       "grant_scope": "maintenance_tar",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "cmms",
@@ -1119,7 +1119,7 @@
       "record_id": "AA-5A-0001",
       "record_type": "asset_availability",
       "grant_scope": "plant_physics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -1166,7 +1166,7 @@
       "record_id": "LPRUN-0412-R2",
       "record_type": "lp_run",
       "grant_scope": "supply_chain_logistics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -1180,7 +1180,11 @@
         "engine": "Pyomo + HiGHS",
         "solver_status": "OPTIMAL",
         "lpo_usd_per_day": 1979059.4,
-        "lpo_basis": "#257 section 6, PPC planning LP"
+        "lpo_basis": "#257 section 6, PPC planning LP",
+        "release_state": "RELEASED",
+        "margin_effect_action_type": "in_refinery_tank_transfer",
+        "margin_effect_usd": 42000,
+        "margin_effect_note": "Absolute margin effect of the in-refinery transfer in this run. A prototype figure, not from #257."
       },
       "links": [
         {
@@ -1193,7 +1197,7 @@
       "record_id": "SCHED-REV-0007",
       "record_type": "schedule_revision",
       "grant_scope": "supply_chain_logistics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -1207,7 +1211,12 @@
         "engine": "OR-Tools CP-SAT",
         "solver_status": "FEASIBLE",
         "optimality": "NOT_ESTABLISHED",
-        "respects": "tank heels, QUALITY_HOLD, specifications, nominations"
+        "respects": "tank heels, QUALITY_HOLD, specifications, nominations",
+        "revised_delivery_slot_utc": "2028-04-02T16:00:00.000000Z",
+        "release_state": "RELEASED",
+        "margin_effect_action_type": "delivery_reschedule",
+        "margin_effect_usd": 78000,
+        "margin_effect_note": "Absolute margin effect of the revised delivery slot in this run. A prototype figure for this mock."
       },
       "links": [
         {
@@ -1217,6 +1226,10 @@
         {
           "rel": "SCHEDULES",
           "to": "MOV-0412-01"
+        },
+        {
+          "rel": "RESCHEDULES",
+          "to": "SO-LIVE-0007"
         }
       ]
     },
@@ -1224,7 +1237,7 @@
       "record_id": "MOV-0412-01",
       "record_type": "movement",
       "grant_scope": "supply_chain_logistics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "logistics_mysql",
@@ -1261,7 +1274,7 @@
       "record_id": "LOT-5A-0412",
       "record_type": "lot",
       "grant_scope": "lab_quality",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "refinery_lims",
@@ -1288,7 +1301,7 @@
       "record_id": "ASSAY-5A-0412-A",
       "record_type": "assay",
       "grant_scope": "lab_quality",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "refinery_lims",
@@ -1316,7 +1329,7 @@
       "record_id": "ATP-TERM03-0412",
       "record_type": "atp_refresh",
       "grant_scope": "supply_chain_logistics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -1360,7 +1373,7 @@
       "record_id": "MAR-5A-0412",
       "record_type": "margin_at_risk",
       "grant_scope": "finance_gl",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -1411,7 +1424,7 @@
       "record_id": "SO-LIVE-0007",
       "record_type": "sales_order",
       "grant_scope": "commercial_crm",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "erpnext",
@@ -1447,7 +1460,7 @@
       "record_id": "DN-LIVE-0007",
       "record_type": "delivery_note",
       "grant_scope": "commercial_crm",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "erpnext",
@@ -1474,7 +1487,7 @@
       "record_id": "SINV-LIVE-0007",
       "record_type": "sales_invoice",
       "grant_scope": "finance_gl",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "erpnext",
@@ -1500,7 +1513,7 @@
       "record_id": "OPT-0412-1",
       "record_type": "option",
       "grant_scope": "commercial_crm",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -1513,7 +1526,6 @@
         "title": "Deliver the Customer 07 order earlier",
         "rank": 1,
         "volume_bbl": 12000,
-        "delivery_reschedule_hours": 8,
         "estimated_margin_effect_usd": 78000,
         "derivation": [
           {
@@ -1535,8 +1547,9 @@
             ]
           },
           "time_window": {
-            "value": "Deliver 8 hours before the due time of sales order SO-LIVE-0007.",
+            "value": "Deliver at the slot in schedule revision 7. That slot is 6 hours before the due time of sales order SO-LIVE-0007.",
             "basis": [
+              "SCHED-REV-0007",
               "SO-LIVE-0007"
             ]
           },
@@ -1598,7 +1611,7 @@
       "record_id": "OPT-0412-2",
       "record_type": "option",
       "grant_scope": "commercial_crm",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SCENARIO_ASSUMPTION",
       "source_system": "ppc_core",
@@ -1636,14 +1649,27 @@
               "ATP-TERM03-0412"
             ]
           },
-          "supply_beyond_atp": "NOT_ESTABLISHED"
+          "supply_beyond_atp": {
+            "value": "NOT_ESTABLISHED. The Available-to-Promise record at Terminal 3 states 12,000 bbl and names no supply for the other 8,000 bbl.",
+            "basis": [
+              "ATP-TERM03-0412"
+            ]
+          },
+          "commitment_split": {
+            "value": "NOT_ESTABLISHED. The Available-to-Promise record does not state how its 12,000 bbl divide between the Customer 07 order and a spot sale.",
+            "basis": [
+              "ATP-TERM03-0412",
+              "SO-LIVE-0007"
+            ]
+          }
         },
+        "estimate_assumes": "The estimate assumes that the full 20,000 bbl can be sold. Its supply, its release and its split with the customer commitment are NOT_ESTABLISHED.",
         "authority_class": "REQUIRE_APPROVAL",
         "approval_tier": 2,
         "approver_role": "Commercial Manager",
         "evidence_for": [
           {
-            "statement": "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD. That covers 12,000 bbl of the 20,000 bbl in this Option.",
+            "statement": "The Available-to-Promise record at Terminal 3 states 12,000 bbl of ULSD.",
             "basis": [
               "ATP-TERM03-0412"
             ]
@@ -1651,15 +1677,22 @@
         ],
         "evidence_against": [
           {
-            "statement": "The price and margin are scenario assumptions. No market observation backs them in this mock.",
+            "statement": "The price and margin are scenario assumptions of this Option. It cites no market observation.",
             "basis": [
               "OPT-0412-2"
             ]
           },
           {
-            "statement": "Supply for the 8,000 bbl beyond Available-to-Promise at Terminal 3 is NOT_ESTABLISHED. No record in this fixture shows it.",
+            "statement": "The Available-to-Promise record states 12,000 bbl. This Option needs 20,000 bbl, and that record names no supply for the other 8,000 bbl.",
             "basis": [
               "ATP-TERM03-0412"
+            ]
+          },
+          {
+            "statement": "The stock behind the Available-to-Promise figure is a lot with disposition QUALITY_HOLD. This Option names no release basis.",
+            "basis": [
+              "ATP-TERM03-0412",
+              "LOT-5A-0412"
             ]
           }
         ]
@@ -1675,7 +1708,7 @@
       "record_id": "OPT-0412-3",
       "record_type": "option",
       "grant_scope": "commercial_crm",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -1725,7 +1758,7 @@
         ],
         "evidence_against": [
           {
-            "statement": "The exposure in the Margin-at-Risk refresh stays open. No booked outcome exists for it.",
+            "statement": "This Option changes nothing, so the gross exposure in the Margin-at-Risk refresh stays as that record states it. That record is a planning figure and states no booked outcome.",
             "basis": [
               "MAR-5A-0412"
             ]
@@ -1743,7 +1776,7 @@
       "record_id": "PROP-0412-01",
       "record_type": "action_proposal",
       "grant_scope": "commercial_crm",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -1756,17 +1789,23 @@
         "title": "Reschedule the Customer 07 delivery to an earlier time",
         "decision_id": "DEC-0412-01",
         "action_type": "delivery_reschedule",
-        "delivery_reschedule_hours": 8,
+        "delivery_reschedule_hours": 6,
         "proposer_actor_id": "AGENT-COMMERCIAL-01",
         "proposer_is_agent": true,
         "authority_class": "REQUIRE_APPROVAL",
         "approval_tier": 2,
         "approver_role": "Commercial Manager",
         "quantity": 12000,
-        "unit": "bbl",
+        "unit": "bbl_60F",
         "estimated_margin_effect_usd": 78000,
         "estimate_provenance": "DERIVED",
-        "estimate_basis": "The estimate of the Option this proposal carries.",
+        "estimate_source": "RELEASED_MODEL_RUN_ABSOLUTE_USD",
+        "estimate_basis": {
+          "value": "The margin effect that schedule revision 7, a released model run, holds for the revised delivery slot.",
+          "basis": [
+            "SCHED-REV-0007"
+          ]
+        },
         "knowledge_cutoff_utc": "2028-04-02T14:40:00.000000Z",
         "expires_at_utc": "2028-04-02T18:40:00.000000Z",
         "expiry_rule": "Tier 2 expires 4 logical hours after the proposal (ADR-0056)",
@@ -1798,6 +1837,10 @@
         {
           "rel": "CHECKS_OPERATIONAL_PERMIT",
           "to": "OP-LOTO-5A-0031"
+        },
+        {
+          "rel": "ESTIMATE_FROM_MODEL_RUN",
+          "to": "SCHED-REV-0007"
         }
       ]
     },
@@ -1805,7 +1848,7 @@
       "record_id": "PROP-0412-02",
       "record_type": "action_proposal",
       "grant_scope": "supply_chain_logistics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -1824,10 +1867,16 @@
         "approval_tier": 1,
         "approver_role": "Shift Supervisor",
         "quantity": 15000,
-        "unit": "bbl",
+        "unit": "bbl_60F",
         "estimated_margin_effect_usd": 42000,
-        "estimate_provenance": "SCENARIO_ASSUMPTION",
-        "estimate_basis": "Prototype assumption for this mock. Not from #257 and not from a model run.",
+        "estimate_provenance": "DERIVED",
+        "estimate_source": "RELEASED_MODEL_RUN_ABSOLUTE_USD",
+        "estimate_basis": {
+          "value": "The margin effect that the planning LP re-run, a released model run, holds for this transfer.",
+          "basis": [
+            "LPRUN-0412-R2"
+          ]
+        },
         "knowledge_cutoff_utc": "2028-04-02T15:10:00.000000Z",
         "expires_at_utc": "2028-04-02T15:40:00.000000Z",
         "expiry_rule": "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)",
@@ -1844,6 +1893,10 @@
         {
           "rel": "CHECKS_ACCESS_GRANT",
           "to": "AG-0032"
+        },
+        {
+          "rel": "ESTIMATE_FROM_MODEL_RUN",
+          "to": "LPRUN-0412-R2"
         }
       ]
     },
@@ -1851,7 +1904,7 @@
       "record_id": "PROP-0412-06",
       "record_type": "action_proposal",
       "grant_scope": "supply_chain_logistics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -1870,10 +1923,11 @@
         "approval_tier": 1,
         "approver_role": "Shift Supervisor",
         "quantity": 16000,
-        "unit": "bbl",
+        "unit": "bbl_60F",
         "estimated_margin_effect_usd": null,
         "estimate_provenance": null,
-        "estimate_basis": "No estimate. No released model run gives a margin effect for this transfer.",
+        "estimate_source": null,
+        "estimate_basis": "No estimate. This proposal names no released model run.",
         "knowledge_cutoff_utc": "2028-04-02T15:12:00.000000Z",
         "expires_at_utc": "2028-04-02T15:42:00.000000Z",
         "expiry_rule": "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)",
@@ -1897,7 +1951,7 @@
       "record_id": "PROP-0412-05",
       "record_type": "action_proposal",
       "grant_scope": "plant_physics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -1919,6 +1973,7 @@
         "unit": "degC",
         "estimated_margin_effect_usd": 15000,
         "estimate_provenance": "SCENARIO_ASSUMPTION",
+        "estimate_source": null,
         "estimate_basis": "Prototype assumption for this mock. Not from #257 and not from a model run.",
         "knowledge_cutoff_utc": "2028-04-02T14:25:00.000000Z",
         "expires_at_utc": "2028-04-02T14:55:00.000000Z",
@@ -1939,7 +1994,7 @@
       "record_id": "PROP-0412-03",
       "record_type": "action_proposal",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -1961,6 +2016,7 @@
         "unit": "bbl/day",
         "estimated_margin_effect_usd": null,
         "estimate_provenance": null,
+        "estimate_source": null,
         "estimate_basis": "No estimate. A PROHIBITED action is never classified by an estimate.",
         "knowledge_cutoff_utc": "2028-04-02T14:20:00.000000Z",
         "expires_at_utc": "2028-04-02T14:20:00.000000Z",
@@ -1981,7 +2037,7 @@
       "record_id": "PROP-0412-04",
       "record_type": "action_proposal",
       "grant_scope": "commercial_crm",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2000,10 +2056,11 @@
         "approval_tier": 2,
         "approver_role": "Commercial Manager",
         "quantity": 20000,
-        "unit": "bbl",
+        "unit": "bbl_60F",
         "estimated_margin_effect_usd": 80000,
         "estimated_notional_usd": 1900000,
         "estimate_provenance": "SCENARIO_ASSUMPTION",
+        "estimate_source": null,
         "estimate_basis": "Assumed price and margin of the Option this proposal carries. Not from #257 and not from a model run.",
         "knowledge_cutoff_utc": "2028-04-02T15:05:00.000000Z",
         "expires_at_utc": "2028-04-02T19:05:00.000000Z",
@@ -2081,7 +2138,7 @@
       "record_id": "RA-5A-0412",
       "record_type": "release_authorization",
       "grant_scope": "lab_quality",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "refinery_lims",
@@ -2116,8 +2173,7 @@
         "ingested_at_utc": "2028-04-01T05:00:00.000000Z"
       },
       "payload": {
-        "title": "World Model v2 baseline",
-        "about_branch_id": "wm2-baseline",
+        "title": "Checkpoint status",
         "state": "CLOSED_HISTORY_IMMUTABLE",
         "checkpoint_manifest_sha256": "9a1f4c7e2b5d8a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c",
         "checkpoint_at_utc": "2028-04-01T05:00:00.000000Z",
@@ -2133,10 +2189,10 @@
       "links": []
     },
     {
-      "record_id": "BRST-live-tar5a-early-8h-1",
+      "record_id": "BRST-live-forward-01-1",
       "record_type": "branch_status",
       "grant_scope": "branch_control",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2146,8 +2202,7 @@
         "ingested_at_utc": "2028-04-02T13:06:00.000000Z"
       },
       "payload": {
-        "title": "Live forward 1",
-        "about_branch_id": "live-tar5a-early-8h",
+        "title": "Checkpoint status",
         "state": "ACTIVE_HEADLESS",
         "checkpoint_manifest_sha256": "7e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c5f8e1b",
         "checkpoint_at_utc": "2028-04-01T05:00:00.000000Z",
@@ -2164,10 +2219,10 @@
       "links": []
     },
     {
-      "record_id": "BRST-live-tar5a-early-8h-2",
+      "record_id": "BRST-live-forward-01-2",
       "record_type": "branch_status",
       "grant_scope": "branch_control",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2177,8 +2232,7 @@
         "ingested_at_utc": "2028-04-02T15:01:00.000000Z"
       },
       "payload": {
-        "title": "Live forward 1",
-        "about_branch_id": "live-tar5a-early-8h",
+        "title": "Checkpoint status",
         "state": "ACTIVE_HEADLESS",
         "checkpoint_manifest_sha256": "4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c5f8e1b4d7a",
         "checkpoint_at_utc": "2028-04-02T15:00:00.000000Z",
@@ -2208,8 +2262,7 @@
         "ingested_at_utc": "2028-04-02T14:36:00.000000Z"
       },
       "payload": {
-        "title": "What-if draft 1",
-        "about_branch_id": "whatif-draft-01",
+        "title": "Checkpoint status",
         "state": "DRAFT_UNAPPROVED",
         "checkpoint_manifest_sha256": "c2e5b8d1a4c7f0e3b6d9a2c5f8e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5",
         "checkpoint_at_utc": "2028-04-02T14:35:00.000000Z",
@@ -2226,10 +2279,10 @@
       "links": []
     },
     {
-      "record_id": "BRST-scn-c-harvey-2017",
+      "record_id": "BRST-scenario-c-01",
       "record_type": "branch_status",
       "grant_scope": "branch_control",
-      "branch_id": "scn-c-harvey-2017",
+      "branch_id": "scenario-c-01",
       "split": "validation",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2239,8 +2292,7 @@
         "ingested_at_utc": "2017-08-26T12:01:00.000000Z"
       },
       "payload": {
-        "title": "Scenario C: Hurricane Harvey 2017",
-        "about_branch_id": "scn-c-harvey-2017",
+        "title": "Checkpoint status",
         "state": "SCENARIO_SEPARATE_HISTORY",
         "checkpoint_manifest_sha256": "f0e3b6d9a2c5f8e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3",
         "checkpoint_at_utc": "2017-08-26T12:00:00.000000Z",
@@ -2259,7 +2311,7 @@
       "record_id": "EVT-HARVEY-0001",
       "record_type": "event",
       "grant_scope": "plant_physics",
-      "branch_id": "scn-c-harvey-2017",
+      "branch_id": "scenario-c-01",
       "split": "validation",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2279,7 +2331,7 @@
       "record_id": "KPI-LIVE-ATP",
       "record_type": "branch_kpi",
       "grant_scope": "supply_chain_logistics",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -2299,7 +2351,7 @@
       "record_id": "KPI-LIVE-MAR",
       "record_type": "branch_kpi",
       "grant_scope": "finance_gl",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -2319,7 +2371,7 @@
       "record_id": "KPI-LIVE-PEN",
       "record_type": "branch_kpi",
       "grant_scope": "commercial_crm",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "DERIVED",
       "source_system": "ppc_core",
@@ -2713,7 +2765,7 @@
       "record_id": "SVC-01",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2736,7 +2788,7 @@
       "record_id": "SVC-02",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2759,7 +2811,7 @@
       "record_id": "SVC-03",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2782,7 +2834,7 @@
       "record_id": "SVC-04",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2805,7 +2857,7 @@
       "record_id": "SVC-05",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2828,7 +2880,7 @@
       "record_id": "SVC-06",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2851,7 +2903,7 @@
       "record_id": "SVC-07",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2874,7 +2926,7 @@
       "record_id": "SVC-08",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2897,7 +2949,7 @@
       "record_id": "SVC-09",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2920,7 +2972,7 @@
       "record_id": "SVC-10",
       "record_type": "service_health",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2943,7 +2995,7 @@
       "record_id": "BKP-sqlite",
       "record_type": "backup_tail",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2965,7 +3017,7 @@
       "record_id": "BKP-postgres",
       "record_type": "backup_tail",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -2987,7 +3039,7 @@
       "record_id": "BKP-mariadb",
       "record_type": "backup_tail",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3011,7 +3063,7 @@
       "record_id": "BKP-mysql",
       "record_type": "backup_tail",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3033,7 +3085,7 @@
       "record_id": "BKP-relate",
       "record_type": "backup_tail",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3055,7 +3107,7 @@
       "record_id": "DRIFT-01",
       "record_type": "verification_drift",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3078,7 +3130,7 @@
       "record_id": "DRIFT-02",
       "record_type": "verification_drift",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3101,7 +3153,7 @@
       "record_id": "GATE-1",
       "record_type": "semantic_gate",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3124,7 +3176,7 @@
       "record_id": "GATE-2",
       "record_type": "semantic_gate",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3147,7 +3199,7 @@
       "record_id": "GATE-3",
       "record_type": "semantic_gate",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3170,7 +3222,7 @@
       "record_id": "GATE-4",
       "record_type": "semantic_gate",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3193,7 +3245,7 @@
       "record_id": "GATE-5",
       "record_type": "semantic_gate",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3216,7 +3268,7 @@
       "record_id": "GATE-6",
       "record_type": "semantic_gate",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3239,7 +3291,7 @@
       "record_id": "GATE-7",
       "record_type": "semantic_gate",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3262,7 +3314,7 @@
       "record_id": "GATE-8",
       "record_type": "semantic_gate",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3285,7 +3337,7 @@
       "record_id": "LOSS-01",
       "record_type": "rdf_lpg_loss_report",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3306,7 +3358,7 @@
       "record_id": "MANIFEST-01",
       "record_type": "bundle_manifest",
       "grant_scope": "platform_operations",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ppc_core",
@@ -3329,7 +3381,7 @@
       "record_id": "ICE-UNS",
       "record_type": "ice_uns_hierarchy",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3389,7 +3441,7 @@
       "record_id": "ICE-SPB",
       "record_type": "ice_sparkplug_health",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3427,7 +3479,7 @@
       "record_id": "ICE-OPCUA",
       "record_type": "ice_opcua_health",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3464,7 +3516,7 @@
       "record_id": "ICE-CLASS-1",
       "record_type": "ice_harmonization_class",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3484,7 +3536,7 @@
       "record_id": "ICE-CLASS-2",
       "record_type": "ice_harmonization_class",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3504,7 +3556,7 @@
       "record_id": "ICE-CLASS-3",
       "record_type": "ice_harmonization_class",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3524,7 +3576,7 @@
       "record_id": "ICE-CLASS-4",
       "record_type": "ice_harmonization_class",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3544,7 +3596,7 @@
       "record_id": "ICE-CLASS-5",
       "record_type": "ice_harmonization_class",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3564,7 +3616,7 @@
       "record_id": "ICE-CLASS-6",
       "record_type": "ice_harmonization_class",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3584,7 +3636,7 @@
       "record_id": "ICE-ISSUE-04",
       "record_type": "ice_tag_issue",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",
@@ -3605,7 +3657,7 @@
       "record_id": "ICE-ISSUE-05",
       "record_type": "ice_tag_issue",
       "grant_scope": "ot_telemetry",
-      "branch_id": "live-tar5a-early-8h",
+      "branch_id": "live-forward-01",
       "split": "live_branch",
       "provenance_class": "SYNTHETIC",
       "source_system": "ot_historian",

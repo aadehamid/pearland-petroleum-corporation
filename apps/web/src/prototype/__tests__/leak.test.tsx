@@ -2,12 +2,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { formatNumber } from "../clock";
 import { UNRESOLVED, type Envelope } from "../contracts";
 import { linksForRecord } from "../deepLinks";
-import type { WorldFixture } from "../fixtures/buildWorldFixture";
+import { buildWorldFixture, type WorldFixture } from "../fixtures/buildWorldFixture";
 import { buildGraphProjection } from "../graph";
 import { bindContext, buildSnapshot, compareBranches, createMockState, decideCrosswalk, decideProposal, resolveRecord, type MockState } from "../mockServer";
-import { allContexts, between, bind, HARVEY, HEAD, LIVE, renderAllViews, renderView, snap, variant, WHATIF, WORLD } from "./helpers";
+import { allContexts, between, bind, HEAD, LIVE, renderAllViews, renderView, snap, SCENARIO_C, variant, WHATIF, WORLD } from "./helpers";
 import { forbiddenTokens, leaksIn, leaves, oracleAdmitted, oracleCutoff, oracleIds, significantDigits, tokensOf, type Ctx } from "./oracle";
 import { SHARED_VALUES } from "./sharedValues";
 
@@ -237,14 +238,33 @@ describe("each admission predicate, isolated in a variant world", () => {
     const world = variant((w) => { w.records.push(record("V-OTHER-BRANCH", { branch_id: WHATIF }, "2028-04-02T12:00:00.000000Z")); });
     check(world, credit(HEAD, WHATIF), "V-OTHER-BRANCH", true);
     check(world, credit(HEAD, LIVE), "V-OTHER-BRANCH", false);
-    check(world, { actor: "PER-018", branch: HARVEY, cutoff: "2017-08-31T05:00:00.000000Z" }, "V-OTHER-BRANCH", false);
+    check(world, { actor: "PER-018", branch: SCENARIO_C, cutoff: "2017-08-31T05:00:00.000000Z" }, "V-OTHER-BRANCH", false);
   });
 
   it("a role with no grant sees nothing, and a role with every grant still loses future and off-branch records", () => {
     const world = variant((w) => { w.personas.push({ actor_id: "PER-900", role: "No Grants", assignment_id: "ASG-900", is_human: true, note: "variant" }); });
     expect(received(world, createMockState(), { actor: "PER-900", branch: LIVE, cutoff: HEAD }).ids).toEqual([]);
-    const manager = oracleIds(WORLD, { actor: "PER-003", branch: LIVE, cutoff: HEAD });
-    for (const hidden of ["RA-5A-0412", "DN-LIVE-0007", "SINV-LIVE-0007", "CLOSE-2028-05", "EVT-HARVEY-0001", "KPI-WHATIF-ATP"]) expect(manager).not.toContain(hidden);
+    // A role that holds an ALLOW grant for every scope a record uses, from the start of the timeline.
+    const scopes = [...new Set(WORLD.records.map((r) => r.grant_scope))];
+    const everything = variant((w) => {
+      w.personas.push({ actor_id: "PER-901", role: "All Grants", assignment_id: "ASG-901", is_human: true, note: "variant" });
+      scopes.forEach((scope, i) => w.grants.push({ grant_id: `AG-V-ALL-${i}`, role: "All Grants", scope, effect: "ALLOW", valid_from_utc: "2025-07-01T05:00:00.000000Z", valid_until_utc: null, recorded_at_utc: "2025-07-01T05:00:00.000000Z", revoked_at_utc: null }));
+    });
+    const ctx: Ctx = { actor: "PER-901", branch: LIVE, cutoff: HEAD };
+    const all = received(everything, createMockState(), ctx).ids;
+    expect(all).toEqual(oracleIds(everything, ctx));
+    // The grants hide nothing from this role: it gets every scope, and every record of the live branch that is ingested by the cutoff and is not held out.
+    const got = everything.records.filter((r) => all.includes(r.record_id));
+    expect(new Set(got.map((r) => r.grant_scope))).toEqual(new Set(scopes));
+    const liveByCutoff = everything.records.filter((r) => r.branch_id === LIVE && r.split !== "r25_holdout" && r.clocks.ingested_at_utc <= HEAD);
+    expect(liveByCutoff.length).toBeGreaterThan(50);
+    for (const r of liveByCutoff) expect(all, r.record_id).toContain(r.record_id);
+    // What it still loses: a record ingested after the cutoff, a record on a branch outside the lineage, and the held-out record.
+    const lost = everything.records.filter((r) => !all.includes(r.record_id));
+    expect(lost.filter((r) => r.branch_id === LIVE && r.split !== "r25_holdout").every((r) => r.clocks.ingested_at_utc > HEAD)).toBe(true);
+    for (const hidden of ["DN-LIVE-0007", "SINV-LIVE-0007", "CLOSE-2028-05", "EVT-HARVEY-0001", "KPI-WHATIF-ATP"]) expect(lost.map((r) => r.record_id), hidden).toContain(hidden);
+    expect(lost.some((r) => r.split === "r25_holdout")).toBe(true);
+    expect(all.some((id) => everything.records.find((r) => r.record_id === id)!.branch_id === WHATIF)).toBe(false);
   });
 });
 
@@ -279,6 +299,52 @@ describe("own facts and quoted facts", () => {
     });
     const mar = snap("PER-901", HEAD, LIVE, createMockState(), world).records.find((r) => r.record_id === "MAR-5A-0412")!;
     expect(statements(mar.payload.derivation)).toEqual(["Daily rate: 1,979,059.40 USD/day, the lost profit opportunity from the planning LP."]);
+  });
+
+  it("gives the Credit Manager no value that follows the event's interval, apart from the Margin-at-Risk figure itself", () => {
+    // The builder makes the same world for another interval. The event, the asset availability record and the
+    // Margin-at-Risk figure follow the interval. The Credit Manager may see only the last of the three.
+    const figures = (world: WorldFixture) => {
+      const usd = Number(world.records.find((r) => r.record_id === "MAR-5A-0412")!.payload.prorated_planning_exposure_usd);
+      return [String(usd), formatNumber(usd, 2)];
+    };
+    // Every response and every screen for one reader, in every context, before and after a blocked approval. The figure is masked.
+    const everything = (world: WorldFixture, actor: string) => {
+      const state = createMockState();
+      const texts: string[] = [];
+      for (const decided of [false, true]) {
+        if (decided) expect(decideProposal(world, state, bind("PER-014", HEAD, LIVE, world), "PROP-0412-01", "APPROVED")).toMatchObject({ ok: true });
+        for (const ctx of allContexts(world).filter((c) => c.actor === actor)) texts.push(received(world, state, ctx).text);
+      }
+      let text = texts.join("\n");
+      for (const figure of figures(world)) text = text.split(figure).join("<exposure>");
+      return text;
+    };
+    const base = everything(WORLD, "PER-018");
+    expect(base).toContain("<exposure>");
+    expect(figures(WORLD)).toEqual(["659686.47", "659,686.47"]);
+    for (const hoursEarly of [3, 5, 13]) {
+      const other = buildWorldFixture({ hoursEarly });
+      expect(other.records.find((r) => r.record_id === "EVT-TAR5A-0001")!.payload.hours_early).toBe(hoursEarly);
+      expect(figures(other)[0], String(hoursEarly)).not.toBe("659686.47");
+      // Nothing else the Credit Manager receives changes with the interval.
+      expect(everything(other, "PER-018") === base, `interval ${hoursEarly}`).toBe(true);
+      // The comparison can tell: a reader who may see the event receives something else.
+      expect(everything(other, "PER-014") === everything(WORLD, "PER-014"), `interval ${hoursEarly}, Commercial Manager`).toBe(false);
+    }
+    // The reschedule term rests on the schedule revision's own delivery slot and on the order, whatever the interval.
+    for (const hoursEarly of [3, 8, 13]) {
+      const world = buildWorldFixture({ hoursEarly });
+      const payload = (id: string) => world.records.find((r) => r.record_id === id)!.payload;
+      expect(payload("SCHED-REV-0007").revised_delivery_slot_utc).toBe("2028-04-02T16:00:00.000000Z");
+      expect(payload("SO-LIVE-0007").due_at_utc).toBe("2028-04-02T22:00:00.000000Z");
+      expect(payload("PROP-0412-01").delivery_reschedule_hours).toBe(6);
+      expect((payload("OPT-0412-1").terms as Record<string, unknown>).time_window).toEqual({
+        value: "Deliver at the slot in schedule revision 7. That slot is 6 hours before the due time of sales order SO-LIVE-0007.",
+        basis: ["SCHED-REV-0007", "SO-LIVE-0007"],
+      });
+      expect(JSON.stringify(payload("OPT-0412-1"))).not.toContain("delivery_reschedule_hours");
+    }
   });
 
   it("shows the calculation on the screen only when the server returned it, and says nothing otherwise", () => {

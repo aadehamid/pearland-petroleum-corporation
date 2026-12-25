@@ -1,6 +1,10 @@
 import { buildDeepLink, siblingTargets } from "../deepLinks";
 import { Panel, StatePill, type ViewProps } from "../ui";
 
+/** The preview shows a complete example path. A target whose path needs a doctype gets this one. */
+const EXAMPLE_SUBJECT = "example";
+const EXAMPLE_DOCTYPE = "Sales Order";
+
 export function Siblings({ snapshot, handOff }: ViewProps) {
   const ctx = snapshot.context;
   return (
@@ -19,14 +23,14 @@ export function Siblings({ snapshot, handOff }: ViewProps) {
             <td></td>
           </tr>
           {siblingTargets().map((t) => {
-            const link = buildDeepLink(t.key, ctx, "example");
+            const link = buildDeepLink(t.key, ctx, EXAMPLE_SUBJECT, t.path_template.includes("{doctype}") ? EXAMPLE_DOCTYPE : undefined);
             return (
               <tr key={t.key} data-sibling={t.key}>
                 <td>{t.label}</td>
                 <td>{t.owns}</td>
                 <td>{t.carries_context ? "site_id, branch_id, cutoff_utc, as a request" : "Record name only"}</td>
                 <td><StatePill state={t.status} /></td>
-                <td><button type="button" className="chip chip-link" onClick={() => handOff(link)}>Preview hand-off</button></td>
+                <td><button type="button" className="chip chip-link" data-preview-path={link.path} onClick={() => handOff(link)}>Preview hand-off with an example record</button></td>
               </tr>
             );
           })}
