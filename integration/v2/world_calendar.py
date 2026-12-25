@@ -280,9 +280,18 @@ def hour_bucket_micros(day_start: int, at: int) -> int:
     """Return the start of the one-hour bucket that holds ``at``, counted from the day's start.
 
     Buckets are counted in elapsed time, never in wall-clock hours, so the repeated hour of a
-    25-hour day gets two buckets.
+    25-hour day gets two buckets. Both arguments are whole numbers of microseconds. A boolean
+    or a fraction is refused.
     """
+    if type(day_start) is not int or type(at) is not int:
+        raise ValueError("Expected whole numbers of microseconds")
     return day_start + ((at - day_start) // HOUR_MICROS) * HOUR_MICROS
+
+
+def _require_whole_amount(amount: int) -> None:
+    # True adds up as 1 in Python and nan never compares. A rollup adds whole numbers only.
+    if type(amount) is not int:
+        raise ValueError("A rollup adds whole numbers")
 
 
 def hourly_rollup(records: Iterable[tuple[str, int]], day: date) -> tuple[tuple[str, int], ...]:
@@ -290,11 +299,13 @@ def hourly_rollup(records: Iterable[tuple[str, int]], day: date) -> tuple[tuple[
 
     A bucket is one hour of UTC time, named by its start. On a 25-hour day the wall-clock hour
     from 01:00 to 02:00 happens twice, and the two hours stay two buckets. Records outside the
-    day are ignored.
+    day are ignored. An amount is a whole number: a boolean or a fraction is refused, inside
+    the day or outside it.
     """
     start, end = business_day_bounds_micros(day)
     totals = {at: 0 for at in range(start, end, HOUR_MICROS)}
     for ts_utc, amount in records:
+        _require_whole_amount(amount)
         at = utc_z_to_micros(ts_utc)
         if start <= at < end:
             totals[hour_bucket_micros(start, at)] += amount
@@ -302,9 +313,10 @@ def hourly_rollup(records: Iterable[tuple[str, int]], day: date) -> tuple[tuple[
 
 
 def business_day_rollup(records: Iterable[tuple[str, int]]) -> dict[str, int]:
-    """Add up ``(ts_utc, amount)`` records by business day, keyed ``YYYY-MM-DD``."""
+    """Add up ``(ts_utc, amount)`` records by business day, keyed ``YYYY-MM-DD``. An amount is a whole number."""
     totals: dict[str, int] = {}
     for ts_utc, amount in records:
+        _require_whole_amount(amount)
         key = business_day_of(ts_utc).isoformat()
         totals[key] = totals.get(key, 0) + amount
     return totals

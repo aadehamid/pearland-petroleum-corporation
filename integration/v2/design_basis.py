@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import math
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -108,7 +109,8 @@ def control_volume_outflow_bbl(basis: Mapping[str, Any], tank_id: str, line_bbl:
     """Return the barrels that leave one tank when each line moves ``line_bbl[line]`` barrels.
 
     Every line of the tank's Control Volume counts. A line that is not listed in ``line_bbl``
-    moves nothing. A line that does not leave this tank is refused.
+    moves nothing. A line that does not leave this tank is refused. A volume is a finite
+    number that is not negative. A boolean, ``nan`` and an infinite volume are refused.
     """
     volumes = [volume for volume in basis.get("control_volumes", []) if volume["tank_id"] == tank_id]
     if len(volumes) != 1:
@@ -117,6 +119,9 @@ def control_volume_outflow_bbl(basis: Mapping[str, Any], tank_id: str, line_bbl:
     foreign = sorted(set(line_bbl) - allowed)
     if foreign:
         raise ValueError(f"{tank_id}: these lines do not leave the tank: {foreign}")
+    # True counts as 1.0 in Python and nan passes every comparison with 0.
+    if any(type(amount) not in (int, float) or not math.isfinite(amount) for amount in line_bbl.values()):
+        raise ValueError("A volume is a finite number")
     if any(amount < 0 for amount in line_bbl.values()):
         raise ValueError("A line cannot move a negative volume")
     return float(sum(line_bbl.get(line_id, 0.0) for line_id in sorted(allowed)))
