@@ -25,11 +25,13 @@
     },
     "receipt_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "proposal_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "authorization_basis_kind": {
       "type": "string",
@@ -40,18 +42,24 @@
     },
     "authorization_basis_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "idempotency_key": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "source_revisions": {
       "type": "object",
       "minProperties": 1,
       "additionalProperties": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
+      },
+      "propertyNames": {
+        "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/source_system"
       }
     },
     "execution_status": {
@@ -65,18 +73,21 @@
         "string",
         "null"
       ],
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "blocked_reason": {
       "type": [
         "string",
         "null"
       ],
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "branch_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     }
   },
   "allOf": [
@@ -95,7 +106,8 @@
         "properties": {
           "business_effect_id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
           },
           "blocked_reason": {
             "type": "null"
@@ -126,7 +138,8 @@
           },
           "blocked_reason": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
           }
         }
       }

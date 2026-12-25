@@ -214,19 +214,57 @@ def names_digest(names) -> str:
     return hashlib.sha256("\n".join(sorted(names)).encode("utf-8")).hexdigest()
 
 
-def _secondary_exists(root: Path, reference: str) -> bool:
+_SKIPS = frozenset({"skip", "skipIf", "skipUnless", "expectedFailure", "skipTest", "SkipTest"})
+# The files that decide which tests the check script runs.
+TEST_RUNNERS = ("scripts/check.sh", "scripts/verify_tests.py")
+
+
+def _called_names(node: ast.AST) -> set[str]:
+    """Names used as a decorator on ``node`` or called or raised inside it."""
+    found = set()
+    for item in ast.walk(node):
+        target = item.func if isinstance(item, ast.Call) else item
+        if isinstance(target, ast.Attribute):
+            found.add(target.attr)
+        elif isinstance(target, ast.Name):
+            found.add(target.id)
+    return found
+
+
+def _secondary_problem(root: Path, reference: str) -> str:
+    """Return why ``reference`` is not a test the check script runs, or an empty string.
+
+    The test must be a method of a ``unittest.TestCase`` class, must not be skipped or expected
+    to fail, and its file must be named by the check script or its test runner. This is a
+    static check. It does not show that the test discharges the property, which review decides.
+    """
     match = _SECONDARY_RE.fullmatch(reference)
     if not match:
-        return False
+        return "is not written as tests/<file>.py::<Class>.<test_name>"
     path = root / match[1]
     if not path.is_file():
-        return False
+        return "does not exist"
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    return any(
-        isinstance(node, ast.ClassDef) and node.name == match[2]
-        and any(isinstance(item, ast.FunctionDef) and item.name == match[3] for item in node.body)
-        for node in tree.body
-    )
+    for node in tree.body:
+        if not (isinstance(node, ast.ClassDef) and node.name == match[2]):
+            continue
+        for item in node.body:
+            if not (isinstance(item, ast.FunctionDef) and item.name == match[3]):
+                continue
+            bases = {base.attr if isinstance(base, ast.Attribute) else getattr(base, "id", "") for base in node.bases}
+            if "TestCase" not in bases:
+                return "is not a method of a unittest.TestCase class"
+            decorators = {name for owner in (node, item) for decorator in owner.decorator_list
+                          for name in _called_names(decorator)}
+            if (decorators | _called_names(item)) & _SKIPS:
+                return "is skipped or expected to fail"
+            module = match[1][:-3].replace("/", ".")
+            named = re.compile(rf"(?<![\w./])(?:{re.escape(match[1])}|{re.escape(module)})(?![\w])")
+            if not any((root / runner).is_file() and named.search((root / runner).read_text(encoding="utf-8"))
+                       for runner in TEST_RUNNERS):
+                return f"is in a file that {' and '.join(TEST_RUNNERS)} do not run"
+            return ""
+    return "does not exist"
 
 
 def _verify_discharge(stem: str, entry: dict, allow: frozenset[str], props: set[str],
@@ -246,8 +284,9 @@ def _verify_discharge(stem: str, entry: dict, allow: frozenset[str], props: set[
         boundary, secondary, reason = row
         if not boundary.endswith("_boundary") or boundary not in props:
             raise ValueError(f"{stem}.{name}: {boundary} is not a *_boundary property of this module")
-        if not _secondary_exists(root, secondary):
-            raise ValueError(f"{stem}.{name}: secondary test {secondary} does not exist")
+        problem = _secondary_problem(root, secondary)
+        if problem:
+            raise ValueError(f"{stem}.{name}: secondary test {secondary} {problem}")
         rows.append((name, boundary, secondary, reason))
     undischarged = allow - set(table)
     if undischarged and legacy.get(stem) != names_digest(undischarged):
@@ -257,7 +296,48 @@ def _verify_discharge(stem: str, entry: dict, allow: frozenset[str], props: set[
     return tuple(rows)
 
 
+def local_import_closure(paths, root: Path = ROOT) -> list[str]:
+    """Return ``paths`` and every repository file they import, directly or through another file.
+
+    The gate row hashes these files, so a change to code under test makes a saved result stale.
+    """
+    seen: set[Path] = set()
+    todo = [root / path for path in paths]
+    while todo:
+        current = todo.pop()
+        if current in seen or not current.is_file():
+            continue
+        seen.add(current)
+        package = current.parent
+        for node in ast.walk(ast.parse(current.read_text(encoding="utf-8"), filename=str(current))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                base = node.module or ""
+                if node.level:
+                    folder = package
+                    for _ in range(node.level - 1):
+                        folder = folder.parent
+                    prefix = ".".join(folder.relative_to(root).parts)
+                    base = ".".join(part for part in (prefix, base) if part)
+                names = [base] + [f"{base}.{alias.name}" for alias in node.names]
+            else:
+                continue
+            for dotted in filter(None, names):
+                parts = dotted.split(".")
+                for depth in range(1, len(parts) + 1):
+                    folder = root.joinpath(*parts[:depth])
+                    todo.extend((folder.with_suffix(".py"), folder / "__init__.py"))
+    return sorted(path.relative_to(root).as_posix() for path in seen)
+
+
 def _reject_unsupported_imports(stem: str, tree: ast.Module) -> None:
+    """Refuse a check module that itself imports a package CrossHair cannot execute symbolically.
+
+    Only the module's own imports are read. Code under test may reach such a package through
+    another file and still be checked on the paths that do not use it. A property that does
+    need it fails or ends without a conclusion, and either result blocks the gate.
+    """
     found = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -445,9 +525,9 @@ def _record(status: str, reason: str, started_ns: int, modules: dict) -> None:
         return
     from scripts import verification_report as evidence
 
-    sources = sorted(str(p.relative_to(ROOT)) for p in CROSSHAIR_DIR.glob("check_*.py"))
-    paths = [*sources, "verification/crosshair/contracts.toml", "verification/crosshair/report.py",
-             "scripts/check.sh"]
+    sources = sorted(p.relative_to(ROOT).as_posix() for p in CROSSHAIR_DIR.glob("check_*.py"))
+    paths = sorted({*local_import_closure(sources), "verification/crosshair/contracts.toml",
+                    "verification/crosshair/report.py", "scripts/check.sh"})
     evidence.record(
         Path(target), "crosshair", status=status, tool="CrossHair",
         version=CROSSHAIR_WITH[0].partition("==")[2], command=sys.orig_argv,

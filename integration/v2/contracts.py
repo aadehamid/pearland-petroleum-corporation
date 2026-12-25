@@ -5,12 +5,19 @@ derived consumer views) and ADR-0098 (additive 2.0.0 action, outbox and saga con
 server-enforced separation of proposer and approver). Property ID: ``WM2-SCH-01``.
 
 JSON Schema checks the closed keys, types and enums. The checks it cannot express are made
-here: each timestamp is a real instant, each clock set is in order, a derived Chicago value
-matches its UTC clock, the three authority lists share no identifier, and the approver is not
-the proposer. ``problems`` returns every finding and an empty list means the record is valid.
+here: each timestamp is a real instant that the Chicago rule covers, each clock set is in
+order, a derived Chicago value matches its UTC clock, the three authority lists share no
+identifier, and the approver is not the proposer. ``problems`` returns every finding and an
+empty list means the record is valid.
+
+Actor identifiers are canonical ``workforce_v2`` identifiers. Resolving the several native
+handles one person has in the source systems to that identifier is the job of the workforce
+slice (ADR-0093) and happens before a record reaches this module. Two handles of one person
+that were not resolved cannot be told apart here.
 """
 from __future__ import annotations
 
+import copy
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -38,10 +45,15 @@ _CLOCK_SECTIONS = {
 
 
 @lru_cache(maxsize=None)
-def load_schema(name: str) -> Mapping[str, Any]:
+def _schema(name: str) -> Mapping[str, Any]:
     if name not in SCHEMA_NAMES + _SUPPORT_SCHEMAS:
         raise ValueError(f"Unknown v2 schema {name!r}")
     return json.loads((SCHEMA_DIR / f"{name}.schema.json").read_text(encoding="utf-8"))
+
+
+def load_schema(name: str) -> dict[str, Any]:
+    """Return a copy of one schema. A caller that edits it changes nothing here."""
+    return copy.deepcopy(_schema(name))
 
 
 @lru_cache(maxsize=None)
@@ -51,21 +63,25 @@ def _validator(name: str):
 
     resources = []
     for other in SCHEMA_NAMES + _SUPPORT_SCHEMAS:
-        schema = load_schema(other)
+        schema = _schema(other)
         Draft202012Validator.check_schema(schema)
         resources.append((schema["$id"], Resource.from_contents(schema)))
-    return Draft202012Validator(load_schema(name), registry=Registry().with_resources(resources))
+    return Draft202012Validator(_schema(name), registry=Registry().with_resources(resources))
 
 
 def _timestamp_problems(value: Any, path: str) -> list[str]:
-    """Check every ``*_utc`` string in the record, at any depth."""
+    """Check every ``*_utc`` string in the record, at any depth.
+
+    An instant must also be one the Chicago rule covers (2007 to 9998), so that every valid
+    record can be shown in site time and no derived value goes unchecked.
+    """
     found: list[str] = []
     if isinstance(value, Mapping):
         for key in sorted(value):
             child = f"{path}.{key}" if path else str(key)
             if isinstance(key, str) and key.endswith("_utc") and isinstance(value[key], str):
                 try:
-                    clocks.parse_utc_z(value[key])
+                    clocks.project_chicago(value[key])
                 except ValueError as exc:
                     found.append(f"{child}: {exc}")
             else:
@@ -111,8 +127,9 @@ def _superset_problems(record: Mapping[str, Any]) -> list[str]:
                 continue
             try:
                 expected = clocks.project_chicago(utc_value)
-            except ValueError:
-                continue  # the timestamp check reports the UTC value
+            except ValueError as exc:
+                found.append(f"site_projection.clocks.{key}: {section}.{utc_name} cannot be shown in site time: {exc}")
+                continue
             given = projection["clocks"][key]
             if given.get("local") != expected.local or given.get("fold") != expected.fold:
                 found.append(
@@ -121,24 +138,49 @@ def _superset_problems(record: Mapping[str, Any]) -> list[str]:
     return found
 
 
+def same_actor(first: Any, second: Any) -> bool:
+    """True when two actor identifiers name one actor. Letter case and outer spaces do not count."""
+    if not isinstance(first, str) or not isinstance(second, str):
+        return first == second
+    return first.strip().casefold() == second.strip().casefold()
+
+
+def _order_problem(record: Mapping[str, Any], later: str, earlier: str, strict: bool) -> list[str]:
+    """Report ``later`` when it does not follow ``earlier``. Missing or null clocks are skipped."""
+    first, second = record.get(earlier), record.get(later)
+    if not isinstance(first, str) or not isinstance(second, str):
+        return []
+    try:
+        gap = clocks.utc_z_to_micros(second) - clocks.utc_z_to_micros(first)
+    except ValueError:
+        return []  # the timestamp check reports the value
+    if gap < 0:
+        return [f"{later}: earlier than {earlier}"]
+    return [f"{later}: not later than {earlier}"] if strict and gap == 0 else []
+
+
+def _proposal_problems(record: Mapping[str, Any]) -> list[str]:
+    return _order_problem(record, "expires_at_utc", "knowledge_cutoff_utc", strict=True)
+
+
+def _outbox_problems(record: Mapping[str, Any]) -> list[str]:
+    return _order_problem(record, "published_at_utc", "created_at_utc", strict=False)
+
+
 def _authorization_problems(record: Mapping[str, Any]) -> list[str]:
     found: list[str] = []
-    if record.get("proposer_actor_id") == record.get("approver_actor_id"):
+    if same_actor(record.get("proposer_actor_id"), record.get("approver_actor_id")):
         found.append("approver_actor_id: the approver is the proposer")
     if record.get("approver_is_human") is not True:
         found.append("approver_is_human: must be true")
-    try:
-        if clocks.utc_z_to_micros(record["authorization_expiry_utc"]) <= clocks.utc_z_to_micros(
-            record["authorized_at_utc"]
-        ):
-            found.append("authorization_expiry_utc: not later than authorized_at_utc")
-    except (KeyError, ValueError):
-        pass
+    found.extend(_order_problem(record, "authorization_expiry_utc", "authorized_at_utc", strict=True))
     return found
 
 
 _SEMANTIC_CHECKS = {
     "canonical_superset": _superset_problems,
+    "outbox_entry": _outbox_problems,
+    "action_proposal": _proposal_problems,
     "action_authorization": _authorization_problems,
 }
 
@@ -159,8 +201,23 @@ def problems(name: str, record: Any) -> list[str]:
     return found
 
 
+# A proposal in one of these states can carry no approval. PROHIBITED actions are never
+# approvable and an escalated proposal needs a new decision (ADR-0056, policy/engine.py).
+# DENIED and EXPIRED are terminal (ADR-0098).
+UNAPPROVABLE_AUTHORITY_CLASSES = frozenset({"PROHIBITED", "ESCALATE"})
+UNAPPROVABLE_STATUSES = frozenset({"DENIED", "EXPIRED", "ESCALATED"})
+
+
 def authorization_binding_problems(proposal: Mapping[str, Any], authorization: Mapping[str, Any]) -> list[str]:
-    """Check one 2.0.0 authorization against the 2.0.0 proposal it claims to approve."""
+    """Return every reason this 2.0.0 authorization does not approve this 2.0.0 proposal.
+
+    An empty list means an APPROVED decision by a different human actor, signed while the
+    proposal was open, names this proposal, its payload digest, its branch, its proposer, its
+    policy version and its approver role. ``acting_for_assignment_id`` is not compared: on the
+    proposal it records who the proposer acts for, and on the authorization who the approver
+    acts for (ADR-0093). The free-text ``scope`` is not compared either, because no decision
+    record defines how it relates to the proposal.
+    """
     found = [f"proposal.{text}" for text in problems("action_proposal", proposal)]
     found.extend(f"authorization.{text}" for text in problems("action_authorization", authorization))
     if found:
@@ -169,29 +226,37 @@ def authorization_binding_problems(proposal: Mapping[str, Any], authorization: M
         ("proposal_id", "proposal_id"),
         ("payload_digest", "proposal_payload_digest"),
         ("branch_id", "branch_id"),
-        ("proposer_actor_id", "proposer_actor_id"),
         ("policy_version", "policy_version"),
     )
     for proposal_key, authorization_key in pairs:
         if proposal[proposal_key] != authorization[authorization_key]:
             found.append(f"authorization.{authorization_key}: differs from proposal.{proposal_key}")
+    if not same_actor(proposal["proposer_actor_id"], authorization["proposer_actor_id"]):
+        found.append("authorization.proposer_actor_id: differs from proposal.proposer_actor_id")
+    if same_actor(proposal["proposer_actor_id"], authorization["approver_actor_id"]):
+        found.append("authorization.approver_actor_id: the approver is the proposer of the proposal")
     if proposal["approver_role"] != authorization["approver_role"]:
         found.append("authorization.approver_role: differs from proposal.approver_role")
-    if proposal.get("acting_for_assignment_id") != authorization.get("acting_for_assignment_id"):
-        found.append("authorization.acting_for_assignment_id: differs from proposal.acting_for_assignment_id")
-    if clocks.utc_z_to_micros(authorization["authorized_at_utc"]) >= clocks.utc_z_to_micros(
-        proposal["expires_at_utc"]
-    ):
+    if authorization["decision"] != "APPROVED":
+        found.append("authorization.decision: a denial approves nothing")
+    if proposal["authority_class"] in UNAPPROVABLE_AUTHORITY_CLASSES:
+        found.append(f"proposal.authority_class: {proposal['authority_class']} cannot be approved")
+    if proposal["status"] in UNAPPROVABLE_STATUSES:
+        found.append(f"proposal.status: {proposal['status']} cannot be approved")
+    signed = clocks.utc_z_to_micros(authorization["authorized_at_utc"])
+    if signed >= clocks.utc_z_to_micros(proposal["expires_at_utc"]):
         found.append("authorization.authorized_at_utc: the proposal had expired")
+    if signed < clocks.utc_z_to_micros(proposal["knowledge_cutoff_utc"]):
+        found.append("authorization.authorized_at_utc: earlier than proposal.knowledge_cutoff_utc")
     return found
 
 
 def projection_names() -> tuple[str, ...]:
-    return tuple(sorted(load_schema("canonical_superset")["x-ppc-projections"]))
+    return tuple(sorted(_schema("canonical_superset")["x-ppc-projections"]))
 
 
 def _projection(view: str) -> Mapping[str, Any]:
-    views = load_schema("canonical_superset")["x-ppc-projections"]
+    views = _schema("canonical_superset")["x-ppc-projections"]
     if view not in views:
         raise ValueError(f"Unknown projection {view!r}")
     return views[view]

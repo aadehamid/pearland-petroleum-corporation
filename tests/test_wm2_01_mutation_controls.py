@@ -1,7 +1,8 @@
 """Execute the World Model v2 negative controls (issue 264).
 
 Each control must make its test fail on a changed copy and pass again after the change is
-undone. The runner itself is checked with three controls that must be reported as faulty.
+undone, and the failing run must print the text that ties it to the control's claim. The
+runner itself is checked with controls that must be reported as faulty.
 """
 from __future__ import annotations
 
@@ -18,6 +19,11 @@ REQUIRED = {
     "unknown-key-injected", "additional-properties-leak", "timeout-accepted-as-pass",
     "unfinished-check-passes-gate", "crosshair-cutoff-strict-comparison",
     "crosshair-hidden-prefix-rule-widened", "crosshair-unfinished-check-passes-gate",
+    "parser-accepts-naive-timestamp", "naive-timestamp-accepted", "pattern-accepts-trailing-newline",
+    "source-revision-keys-open", "uncovered-instant-accepted", "self-approval-allowed",
+    "self-approval-by-letter-case", "denied-authorization-binds", "prohibited-proposal-approvable",
+    "saved-unfinished-row-reported-stale", "quint-timeout-recorded-as-failure",
+    "replay-timeout-recorded-as-failure", "skipped-second-test-accepted",
 }
 
 
@@ -26,6 +32,7 @@ class NegativeControls(unittest.TestCase):
         names = [control.name for control in controls.CONTROLS]
         self.assertEqual(len(names), len(set(names)))
         self.assertLessEqual(REQUIRED, set(names))
+        self.assertTrue(all(control.expect.strip() for control in controls.CONTROLS))
         before = subprocess.check_output(["git", "status", "--porcelain"], cwd=controls.ROOT)
         with tempfile.TemporaryDirectory() as logs:
             results = controls.run_all(evidence=Path(logs))
@@ -35,6 +42,9 @@ class NegativeControls(unittest.TestCase):
                 restored = (Path(logs) / f"{name}.restored.log").read_text(encoding="utf-8")
                 self.assertIn("outcome code: 3 ", changed, name)
                 self.assertIn("outcome code: 0 ", restored, name)
+                expect = next(control.expect for control in controls.CONTROLS if control.name == name)
+                self.assertIn(expect, changed, name)
+                self.assertNotIn(expect, restored.split("\n\n", 1)[1], name)
         self.assertEqual(saved, sorted(f"{name}.{stage}.log" for name in names for stage in ("changed", "restored")))
         self.assertEqual(set(results), set(names))
         for name, problem in results.items():
@@ -52,6 +62,9 @@ class NegativeControls(unittest.TestCase):
             # A change that breaks the syntax stops the test from running, which is not a failed assertion.
             r"did not fail by assertion on the changed copy \(exit [14]\)":
                 replace(first, new="return ingested_micros <= cutoff_micros +"),
+            # A test that fails for a reason other than the control's claim does not count.
+            "does not print 'text the failing run never prints'":
+                replace(first, expect="text the failing run never prints"),
         }
         with tempfile.TemporaryDirectory() as tmp:
             copy = Path(tmp)

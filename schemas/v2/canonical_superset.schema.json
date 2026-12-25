@@ -18,7 +18,7 @@
     },
     "canonical_event_id": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$(?![\\s\\S])"
     },
     "provenance_class": {
       "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
@@ -66,54 +66,65 @@
       "properties": {
         "contract": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "classification": {
           "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
         },
         "world": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "site": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "branch": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "period": {
           "type": "string",
-          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$(?![\\s\\S])"
         },
         "purpose": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "order": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "commodity": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "terminal": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "customer": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "basis": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "currency": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "producer_commit": {
           "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/git_commit"
@@ -143,7 +154,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "effective_at_utc": {
           "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
@@ -179,11 +191,13 @@
         },
         "title": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "seller": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         }
       }
     },
@@ -200,11 +214,13 @@
       "properties": {
         "id": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "event_type": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "source_system": {
           "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/source_system"
@@ -247,7 +263,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         },
         "revision": {
           "type": "integer",
@@ -326,7 +343,8 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
           },
           "uniqueItems": true
         },
@@ -334,7 +352,8 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
           },
           "uniqueItems": true
         },
@@ -342,7 +361,8 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
           },
           "uniqueItems": true
         }
@@ -364,7 +384,7 @@
           "type": "object",
           "minProperties": 1,
           "propertyNames": {
-            "pattern": "^(contract|event|artifact)\\.[a-z_]+_chicago$"
+            "pattern": "^(contract|event|artifact)\\.[a-z_]+_chicago$(?![\\s\\S])"
           },
           "additionalProperties": {
             "type": "object",

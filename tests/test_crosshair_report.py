@@ -285,16 +285,24 @@ SECONDARY = "tests/test_sample.py::SampleTests.test_alpha"
 REASON = "The search over every integer does not finish."
 
 
+SAMPLE_TEST = (
+    "import unittest\n\n\nclass SampleTests(unittest.TestCase):\n"
+    "    def test_alpha(self):\n        self.assertTrue(True)\n"
+)
+
+
 class InconclusiveDischargeTests(unittest.TestCase):
     """A search that ends without a conclusion is never a proof (ADR-0098)."""
 
-    def _load(self, root: Path, *, allow, discharge=None, legacy=None, test_source=None):
+    def _load(self, root: Path, *, allow, discharge=None, legacy=None, test_source=None,
+              runner="python -m unittest tests.test_sample\n"):
         (root / "check_sample.py").write_text(_sample_source(), encoding="utf-8")
         manifest = root / "contracts.toml"
         manifest.write_text(_sample_manifest(allow=allow, discharge=discharge), encoding="utf-8")
         (root / "tests").mkdir(exist_ok=True)
-        (root / "tests" / "test_sample.py").write_text(
-            test_source or "class SampleTests:\n    def test_alpha(self):\n        pass\n", encoding="utf-8")
+        (root / "tests" / "test_sample.py").write_text(test_source or SAMPLE_TEST, encoding="utf-8")
+        (root / "scripts").mkdir(exist_ok=True)
+        (root / "scripts" / "check.sh").write_text(runner, encoding="utf-8")
         return report.load_inventory(manifest, root, legacy=legacy or {}, root=root)
 
     def test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason(self):
@@ -313,7 +321,7 @@ class InconclusiveDischargeTests(unittest.TestCase):
             "is not a \\*_boundary property of": ["prop_missing_boundary", SECONDARY, REASON],
             "does not exist": ["prop_beta_boundary", "tests/test_sample.py::SampleTests.test_other", REASON],
             "secondary test .* does not exist": ["prop_beta_boundary", "tests/test_absent.py::A.test_alpha", REASON],
-            "secondary test": ["prop_beta_boundary", "see the unit tests", REASON],
+            "is not written as": ["prop_beta_boundary", "see the unit tests", REASON],
             "expected \\[boundary, secondary test, reason\\]": ["prop_beta_boundary", SECONDARY, "  "],
             "expected \\[boundary, secondary test": ["prop_beta_boundary", SECONDARY],
         }
@@ -324,6 +332,40 @@ class InconclusiveDischargeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not in allow_inconclusive"):
                 self._load(Path(tmp), allow=[],
                            discharge={"prop_alpha": ["prop_beta_boundary", SECONDARY, REASON]})
+
+    def test_the_second_test_must_be_one_the_check_script_runs(self):
+        row = {"prop_alpha": ["prop_beta_boundary", SECONDARY, REASON]}
+        cases = {
+            "not a method of a unittest.TestCase class": dict(
+                test_source="class SampleTests:\n    def test_alpha(self):\n        pass\n"),
+            "is skipped or expected to fail": dict(
+                test_source=SAMPLE_TEST.replace("    def test_alpha", "    @unittest.skip('later')\n    def test_alpha")),
+            "is skipped or expected to fail ": dict(
+                test_source=SAMPLE_TEST.replace("class SampleTests", "@unittest.expectedFailure\nclass SampleTests")),
+            "is skipped or expected to fail  ": dict(
+                test_source=SAMPLE_TEST.replace("        self.assertTrue(True)", "        self.skipTest('later')")),
+            "do not run": dict(runner="python -m unittest tests.test_other\n"),
+            "do not run ": dict(runner="python -m unittest tests.test_sample_extra\n"),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for message, options in cases.items():
+                with self.subTest(case=message), self.assertRaisesRegex(ValueError, message.strip()):
+                    self._load(Path(tmp), allow=["prop_alpha"], discharge=row, **options)
+            for runner in ("python -m unittest tests.test_sample\n", "run tests/test_sample.py here\n"):
+                self.assertEqual(len(self._load(Path(tmp), allow=["prop_alpha"], discharge=row, runner=runner)), 1)
+
+    def test_the_gate_row_hashes_the_code_the_properties_call(self):
+        files = report.local_import_closure(["verification/crosshair/check_wm2_contracts.py",
+                                             "verification/crosshair/check_wm2_verification_outcomes.py"])
+        for expected in ("integration/v2/clocks.py", "integration/v2/__init__.py", "integration/__init__.py",
+                         "evaluations/v2_r2_prefix_map.py", "scripts/verification_report.py",
+                         "verification/crosshair/check_wm2_contracts.py"):
+            self.assertIn(expected, files)
+        self.assertEqual(files, sorted(set(files)))
+        every = report.local_import_closure(
+            sorted(p.relative_to(report.ROOT).as_posix() for p in report.CROSSHAIR_DIR.glob("check_*.py")))
+        self.assertGreater(len(every), 40)
+        self.assertTrue(all((report.ROOT / name).is_file() for name in every))
 
     def test_exceptions_from_before_the_rule_are_pinned_and_cannot_grow(self):
         with tempfile.TemporaryDirectory() as tmp:

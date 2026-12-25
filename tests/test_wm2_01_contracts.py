@@ -46,6 +46,7 @@ FROZEN_SHA256 = {
     "schemas/tool_request.schema.json": "b918595243c3cb13abd86e059d8b1cfd42eb0b51f806a579989ec1c7fcbeccec",
     "schemas/tool_response.schema.json": "502c56b93ec707fcda6fc6dd2b7a32d81b7eaf88854eeb84d8939e2fa4270c0f",
     "schemas/world_export_bundle.schema.json": "4eb3b82af79d1f694c94535f5561d8b1d0e4b22836932aed61a4858a01dc6c57",
+    "evaluations/j29_customer_delivery.py": "ab51135e0965ff199f95b4c99437ac60b224b9a7367f071008e6a21afa14c5c0",
 }
 BACKCASTING_SCOPE_KEYS = frozenset({
     "contract", "classification", "world", "site", "branch", "period", "order", "purpose", "commodity",
@@ -70,10 +71,31 @@ def edited(case: dict) -> dict:
     return record
 
 
-def object_schemas(node, path="#"):
-    """Yield every subschema that describes a JSON object with named properties."""
+def string_leaves(node, path=()):
+    """Yield the path and value of every string in a record."""
     if isinstance(node, dict):
-        if "properties" in node and node.get("type") == "object":
+        for key, child in node.items():
+            yield from string_leaves(child, path + (key,))
+    elif isinstance(node, list):
+        for index, child in enumerate(node):
+            yield from string_leaves(child, path + (index,))
+    elif isinstance(node, str):
+        yield path, node
+
+
+def with_value(record: dict, path: tuple, value) -> dict:
+    changed = copy.deepcopy(record)
+    target = changed
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    return changed
+
+
+def object_schemas(node, path="#"):
+    """Yield every subschema that describes a JSON object, with named properties or as a map."""
+    if isinstance(node, dict):
+        if node.get("type") == "object":
             yield path, node
         for key, child in node.items():
             if key != "x-ppc-projections":
@@ -195,6 +217,12 @@ class CutoffRule(unittest.TestCase):
         self.assertEqual(clocks.classify_visibility(None, None, late), clocks.NOT_DELIVERED)
         self.assertEqual(clocks.classify_visibility(self.DELIVERED, None, late), clocks.DELIVERED_NOT_INGESTED)
 
+    def test_an_impossible_stage_order_is_refused(self):
+        with self.assertRaises(ValueError):
+            clocks.classify_visibility_micros(10, 9, 10)
+        with self.assertRaises(ValueError):
+            clocks.classify_visibility(None, self.INGESTED, self.INGESTED)
+
     def test_the_audit_window_is_sixty_seconds_inclusive(self):
         self.assertTrue(clocks.ingest_lag_within_audit_micros(0, 60_000_000))
         self.assertFalse(clocks.ingest_lag_within_audit_micros(0, 60_000_001))
@@ -233,17 +261,108 @@ class ClosedKeySchemas(unittest.TestCase):
                 found = contracts.problems(case["schema"], edited(case))
                 self.assertTrue(any(case["expect"] in text for text in found), found)
 
-    def test_every_object_is_closed_and_every_clock_ends_in_utc(self):
-        stamp = "common.schema.json#/$defs/utc_z_timestamp"
+    def test_every_object_is_closed_and_every_record_clock_ends_in_utc(self):
+        """An object lists its keys, or it is a map whose keys follow a closed rule.
+
+        The only timestamps that are not UTC are the derived Chicago values, and they live only
+        in the ``local`` field under ``site_projection``.
+        """
+        utc = "common.schema.json#/$defs/utc_z_timestamp"
+        chicago = "common.schema.json#/$defs/chicago_timestamp"
+        maps = []
         for name in contracts.SCHEMA_NAMES:
             objects = list(object_schemas(contracts.load_schema(name)))
             self.assertTrue(objects)
             for path, schema in objects:
                 with self.subTest(schema=name, path=path):
-                    self.assertIs(schema.get("additionalProperties"), False)
-                    for key, child in schema["properties"].items():
-                        carries_time = stamp in json.dumps(child)
-                        self.assertEqual(carries_time, key.endswith("_utc"), key)
+                    if "properties" in schema:
+                        self.assertIs(schema.get("additionalProperties"), False)
+                    else:
+                        maps.append(f"{name}{path}")
+                        self.assertIsInstance(schema.get("additionalProperties"), dict)
+                        self.assertTrue({"pattern", "$ref"} & set(schema.get("propertyNames", {})), "open map keys")
+                    for key, child in schema.get("properties", {}).items():
+                        text = json.dumps(child)
+                        self.assertEqual(utc in text, key.endswith("_utc"), key)
+                        if chicago in text:
+                            self.assertIn(key, ("local", "clocks"), key)
+        self.assertEqual(maps, ["canonical_superset#/$defs/site_projection/properties/clocks",
+                                "action_proposal#/properties/expected_source_revisions",
+                                "action_receipt#/properties/source_revisions"])
+
+    def test_a_map_accepts_only_registered_keys(self):
+        for name, path, key in (
+            ("action_proposal", ("expected_source_revisions",), "sap"),
+            ("action_proposal", ("expected_source_revisions",), "executed_at"),
+            ("action_receipt", ("source_revisions",), "sap"),
+            ("canonical_superset", ("site_projection", "clocks"), "event.effective_at"),
+            ("canonical_superset", ("site_projection", "clocks"), "unknown.effective_at_chicago"),
+        ):
+            with self.subTest(schema=name, key=key):
+                record = copy.deepcopy(VECTORS["valid"][name])
+                target = record
+                for part in path:
+                    target = target[part]
+                target[key] = copy.deepcopy(next(iter(target.values())))
+                self.assertTrue(contracts.problems(name, record), f"unregistered map key {key!r} accepted")
+
+    def test_no_text_field_accepts_a_newline_or_an_outer_space(self):
+        """In Python ``$`` also matches before a final newline, so each pattern ends with a lookahead."""
+        checked = 0
+        for name, valid in VECTORS["valid"].items():
+            for path, value in string_leaves(valid):
+                for spelled in (value + "\n", value + " ", " " + value, value + "\r\n"):
+                    with self.subTest(schema=name, path=path, spelled=spelled):
+                        found = contracts.problems(name, with_value(valid, path, spelled))
+                        self.assertTrue(found, f"padded text accepted at {path}")
+                        checked += 1
+        self.assertGreater(checked, 300)
+
+    def test_the_schema_alone_rejects_what_is_not_a_utc_z_timestamp(self):
+        from jsonschema import Draft202012Validator
+
+        stamp = Draft202012Validator(contracts.load_schema("common")["$defs"]["utc_z_timestamp"])
+        self.assertTrue(stamp.is_valid("2026-06-15T12:00:00.000000Z"))
+        for text in ("2026-06-15T12:00:00.000000", "2026-06-15T12:00:00.000000+00:00",
+                     "2026-06-15T07:00:00.000000-05:00", "2026-06-15T12:00:00Z", "2026-06-15T12:00:00.000000Z\n"):
+            with self.subTest(text=text):
+                self.assertFalse(stamp.is_valid(text), f"the schema alone accepted {text!r}")
+
+    def test_an_instant_the_chicago_rule_does_not_cover_is_rejected(self):
+        """Such an instant cannot be shown in site time, so no derived value could be checked."""
+        valid = VECTORS["valid"]["canonical_superset"]
+        for stamp in ("2006-06-15T12:00:00.000000Z", "9999-06-15T12:00:00.000000Z", "0001-01-01T00:00:00.000000Z"):
+            with self.subTest(stamp=stamp):
+                record = with_value(valid, ("event", "effective_at_utc"), stamp)
+                record["site_projection"]["clocks"]["event.effective_at_chicago"] = {
+                    "local": "2026-02-30T07:00:00.000000-05:00", "fold": 1}
+                found = contracts.problems("canonical_superset", record)
+                self.assertTrue(any(text.startswith("event.effective_at_utc: ") for text in found),
+                                f"uncovered instant {stamp} accepted: {found}")
+                with self.assertRaises(ValueError):
+                    contracts.project("j29_contract", with_value(valid, ("contract", "recorded_at_utc"), stamp))
+                proposal = with_value(VECTORS["valid"]["action_proposal"], ("knowledge_cutoff_utc",), stamp)
+                self.assertTrue(contracts.problems("action_proposal", proposal))
+
+    def test_a_caller_cannot_change_the_schema_the_validator_uses(self):
+        schema = contracts.load_schema("canonical_superset")
+        schema["x-ppc-projections"].clear()
+        schema["$defs"]["scope"]["additionalProperties"] = True
+        self.assertEqual(len(contracts.projection_names()), 4)
+        record = with_value(VECTORS["valid"]["canonical_superset"], ("scope", "unreviewed_key"), "x")
+        self.assertTrue(contracts.problems("canonical_superset", record))
+
+    def test_clocks_of_one_record_are_in_order(self):
+        proposal = VECTORS["valid"]["action_proposal"]
+        for expires in (proposal["knowledge_cutoff_utc"], "2026-01-01T00:00:00.000000Z"):
+            with self.subTest(expires=expires):
+                found = contracts.problems("action_proposal", {**proposal, "expires_at_utc": expires})
+                self.assertTrue(any(text.startswith("expires_at_utc: ") for text in found), found)
+        outbox = VECTORS["valid"]["outbox_entry"]
+        early = {**outbox, "published_at_utc": "2026-01-01T00:00:00.000000Z"}
+        self.assertIn("published_at_utc: earlier than created_at_utc", contracts.problems("outbox_entry", early))
+        same_instant = {**outbox, "published_at_utc": outbox["created_at_utc"]}
+        self.assertEqual(contracts.problems("outbox_entry", same_instant), [])
 
     def test_unknown_schema_names_and_non_objects_are_refused(self):
         with self.assertRaises(ValueError):
@@ -276,7 +395,6 @@ class ClosedKeySchemas(unittest.TestCase):
             ("branch_id", "other", "branch_id"),
             ("proposer_actor_id", "ACTOR-EXAMPLE-OTHER", "proposer_actor_id"),
             ("approver_role", "TAR Manager", "approver_role"),
-            ("acting_for_assignment_id", "ASSIGNMENT-EXAMPLE-2", "acting_for_assignment_id"),
             ("approver_actor_id", "ACTOR-EXAMPLE-PROPOSER", "the approver is the proposer"),
         ):
             with self.subTest(key=key):
@@ -287,6 +405,59 @@ class ClosedKeySchemas(unittest.TestCase):
                 "authorization_expiry_utc": "2026-06-15T19:00:00.000000Z"}
         self.assertIn("authorization.authorized_at_utc: the proposal had expired",
                       contracts.authorization_binding_problems(proposal, late))
+        early = {**authorization, "authorized_at_utc": "2026-06-15T00:00:00.000000Z"}
+        self.assertIn("authorization.authorized_at_utc: earlier than proposal.knowledge_cutoff_utc",
+                      contracts.authorization_binding_problems(proposal, early))
+        # The approver may act for another assignment than the proposer does (ADR-0093).
+        delegated = {**authorization, "acting_for_assignment_id": "ASSIGNMENT-EXAMPLE-2"}
+        self.assertEqual(contracts.authorization_binding_problems(proposal, delegated), [])
+
+    def test_an_approver_cannot_pass_as_someone_else_by_spelling(self):
+        proposal, authorization = VECTORS["valid"]["action_proposal"], VECTORS["valid"]["action_authorization"]
+        proposer = proposal["proposer_actor_id"]
+        self.assertNotEqual(proposer, proposer.lower())
+        for spelled in (proposer, proposer.lower(), proposer.swapcase()):
+            with self.subTest(spelled=spelled):
+                changed = {**authorization, "approver_actor_id": spelled}
+                self.assertIn("approver_actor_id: the approver is the proposer",
+                              contracts.problems("action_authorization", changed), f"self-approval as {spelled!r}")
+                self.assertTrue(contracts.authorization_binding_problems(proposal, changed))
+        for spelled in (proposer + " ", " " + proposer, proposer + "\n", " ", "\t"):
+            with self.subTest(spelled=spelled):
+                changed = {**authorization, "approver_actor_id": spelled}
+                self.assertTrue(contracts.problems("action_authorization", changed), f"padded actor {spelled!r}")
+                self.assertTrue(contracts.authorization_binding_problems(proposal, changed))
+        # An authorization that names another proposer cannot hide a self-approval from the binding check.
+        disguised = {**authorization, "proposer_actor_id": "ACTOR-EXAMPLE-OTHER", "approver_actor_id": proposer}
+        self.assertEqual(contracts.problems("action_authorization", disguised), [])
+        self.assertIn("authorization.approver_actor_id: the approver is the proposer of the proposal",
+                      contracts.authorization_binding_problems(proposal, disguised))
+        self.assertTrue(contracts.same_actor("PER-001", " per-001"))
+        self.assertFalse(contracts.same_actor("PER-001", "PER-002"))
+
+    def test_only_an_approval_of_an_approvable_proposal_binds(self):
+        proposal, authorization = VECTORS["valid"]["action_proposal"], VECTORS["valid"]["action_authorization"]
+        denied = {**authorization, "decision": "DENIED", "denial_reason": "The credit limit is exceeded"}
+        self.assertEqual(contracts.problems("action_authorization", denied), [])
+        self.assertIn("authorization.decision: a denial approves nothing",
+                      contracts.authorization_binding_problems(proposal, denied))
+        for changes in ({"authority_class": "PROHIBITED", "status": "POLICY_CHECKED"},
+                        {"authority_class": "ESCALATE", "status": "POLICY_CHECKED"},
+                        {"status": "DENIED"}, {"status": "EXPIRED"}, {"status": "ESCALATED"}):
+            with self.subTest(changes=changes):
+                changed = {**proposal, **changes}
+                self.assertEqual(contracts.problems("action_proposal", changed), [])
+                found = contracts.authorization_binding_problems(changed, authorization)
+                self.assertTrue(any(text.endswith("cannot be approved") for text in found), found)
+
+    def test_a_denial_states_its_reason_and_an_approval_has_none(self):
+        authorization = VECTORS["valid"]["action_authorization"]
+        for changes in ({"decision": "DENIED", "denial_reason": None}, {"decision": "DENIED", "denial_reason": ""},
+                        {"decision": "DENIED", "denial_reason": " "},
+                        {"decision": "APPROVED", "denial_reason": "The credit limit is exceeded"}):
+            with self.subTest(changes=changes):
+                self.assertTrue(contracts.problems("action_authorization", {**authorization, **changes}),
+                                f"accepted {changes}")
 
 
 class ConsumerViews(unittest.TestCase):
@@ -300,7 +471,8 @@ class ConsumerViews(unittest.TestCase):
         self.assertEqual(contracts.expected_keys("backcasting_scope"), BACKCASTING_SCOPE_KEYS)
         self.assertEqual(contracts.expected_keys("backcasting_contract"), BACKCASTING_CONTRACT_KEYS)
         scope = contracts.load_schema("canonical_superset")["$defs"]["scope"]
-        self.assertEqual(set(scope["required"]), set(scope["properties"]), BACKCASTING_SCOPE_KEYS)
+        self.assertEqual(set(scope["required"]), set(scope["properties"]))
+        self.assertEqual(set(scope["properties"]), BACKCASTING_SCOPE_KEYS)
 
     def test_views_are_read_only_and_closed(self):
         for name in contracts.projection_names():
@@ -393,11 +565,20 @@ class R2Prefixes(unittest.TestCase):
         self.assertIn("evaluation/hidden/v2/", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
 
     def test_no_pipeline_file_names_the_hidden_v2_area(self):
-        for folder in ("integration", "source-systems", "ot", "lakehouse", "api", "apps"):
-            for path in (ROOT / folder).rglob("*.py"):
-                if "node_modules" in path.parts:
-                    continue
-                self.assertNotIn("evaluation/hidden/v2", path.read_text(encoding="utf-8", errors="replace"), path)
+        """Every tracked file of the pipeline folders, whatever its type. Only the prefix map may name the area."""
+        folders = ("api", "apps", "automation", "generators", "graph", "infra", "integration", "intelligence",
+                   "lakehouse", "ot", "policy", "semantic", "source-systems")
+        for folder in folders:
+            self.assertTrue((ROOT / folder).is_dir(), folder)
+        tracked = subprocess.check_output(["git", "ls-files", "-z", "--", *folders], cwd=ROOT, text=True).split("\0")
+        scanned = 0
+        for name in filter(None, tracked):
+            path = ROOT / name
+            if name == "infra/r2/r2_prefix_map.yaml" or not path.is_file():
+                continue
+            scanned += 1
+            self.assertNotIn(b"evaluation/hidden/v2", path.read_bytes(), name)
+        self.assertGreater(scanned, 100)
 
 
 if __name__ == "__main__":

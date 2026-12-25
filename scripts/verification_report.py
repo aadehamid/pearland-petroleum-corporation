@@ -207,7 +207,7 @@ def record(path: Path, key: str, *, status: str, tool: str, version: str | None,
         status, reason = "failed", "Live J29 oracle evidence is incomplete"
     if status in {"passed", "counterexample", "cached"} and not (tool and version and command and inputs):
         raise ValueError(f"Missing execution evidence for {key}")
-    if status in BLOCKING and not reason:
+    if status in BLOCKING and not (isinstance(reason, str) and reason.strip()):
         raise ValueError(f"{status} needs a reason for {key}")
     data["results"][key] = {
         "status": status, "tool": tool, "version": version, "command": command,
@@ -240,7 +240,10 @@ def stale(data: dict) -> bool:
             status = row.get("status")
             if status not in {"passed", "cached"}:
                 continue
-            if status == "cached" and row.get("recorded_status") in {"unavailable", "skipped", "failed", "counterexample"}:
+            # A saved row that never passed has no completeness to recheck. That includes the three
+            # unfinished results, which the gate rule reports on their own.
+            if status == "cached" and row.get("recorded_status") in {"unavailable", "skipped", "failed",
+                                                                     "counterexample", *BLOCKING}:
                 continue
             if (data.get("gate") == "checks" and key == "dreal"
                     and (row.get("tool") != "dReal" or not complete_dreal(row.get("version"), row))):
@@ -352,7 +355,7 @@ def finish(path: Path, exit_code: int) -> int:
         raise ValueError("This run is already closed")
     missing = set(data["expected"]) - rows.keys()
     blocked = {key: row["status"] for key, row in sorted(rows.items()) if row["status"] in BLOCKING}
-    rejected = sum(not accepted(data["gate"], key, row) for key, row in rows.items()) - len(blocked)
+    rejected = sum(key not in blocked and not accepted(data["gate"], key, row) for key, row in rows.items())
     omitted = bool(data["omissions"]) or any(r["status"] in {"skipped", "unavailable"} for r in rows.values())
     status = gate_outcome(rejected, len(blocked), len(missing), exit_code, stale(data), omitted)
     if status == "stale":

@@ -25,26 +25,31 @@
     },
     "outbox_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "source_system": {
       "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/source_system"
     },
     "source_transaction_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "event_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "delivery_key": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "branch_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "source_sequence": {
       "type": "integer",

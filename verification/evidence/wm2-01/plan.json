@@ -12,26 +12,38 @@
           "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_01_contracts.ChicagoCalendar tests.test_wm2_01_contracts.CutoffRule, with Hypothesis defaults except max_examples=300 on the zone comparison",
-          "scope": "18 hand-worked instants, the six transition days from 2025-11-02 to 2028-03-12, six local values whose offset is not in force, every hour and the microsecond before it from 2025-10-01 to 2028-04-01 against the zone database, 300 sampled instants from 2007 to 2099, and the cutoff classes on sampled integers.",
+          "scope": "18 hand-worked instants, the six transition days from 2025-11-02 to 2028-03-12, six local values whose offset is not in force, strings that are not UTC Z timestamps, every hour and the microsecond before it from 2025-10-01 to 2028-04-01 against the zone database, 300 sampled instants from 2007 to 2099, the cutoff classes on sampled integers, and two impossible stage orders.",
           "assumptions": [
             "The hand table in fixtures/golden/wm2_chicago_dst_transitions.json is correct for the United States rule in force since 2007.",
             "The tzdata package agrees with the rule for the years sampled. Years before 2007 and after 9998 are refused and are not claimed.",
-            "Sampled inputs do not cover every instant."
+            "Sampled inputs do not cover every instant.",
+            "Importing the test module also reads the files the other test classes use. They are listed as inputs although this check does not run those classes."
           ],
           "control_required": true,
           "inputs": {
             "implementation": [
-              "integration/v2/clocks.py"
+              "integration/v2/clocks.py",
+              "integration/v2/contracts.py",
+              "evaluations/v2_r2_prefix_map.py"
             ],
             "harness": [
               "tests/test_wm2_01_contracts.py",
               "scripts/wm2_mutation_controls.py"
             ],
+            "contracts": [
+              "evaluations/j29_customer_delivery.py"
+            ],
+            "configuration": [
+              "infra/r2/r2_prefix_map.yaml"
+            ],
             "domain": [
-              "fixtures/golden/wm2_chicago_dst_transitions.json"
+              "fixtures/golden/wm2_chicago_dst_transitions.json",
+              "fixtures/golden/wm2_schema_vectors.json"
             ],
             "requirements": [
-              "docs/adr/0092-wm2-canonical-calendar-and-scenario-colocation.md"
+              "docs/adr/0092-wm2-canonical-calendar-and-scenario-colocation.md",
+              "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
+              "docs/adr/0097-wm2-observable-projections-and-four-ontology-bridge.md"
             ]
           }
         },
@@ -46,7 +58,8 @@
           "assumptions": [
             "A confirmed condition is a bounded symbolic check, not a proof (ADR-0090).",
             "The string wrappers that parse timestamps are covered by the finite tables and by calendar-tests, not by an unbounded search.",
-            "The module check_wm2_contracts has no allow_inconclusive entry."
+            "The module check_wm2_contracts has no allow_inconclusive entry.",
+            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 19 modules are not listed as inputs."
           ],
           "control_required": true,
           "inputs": {
@@ -71,7 +84,7 @@
       }
     },
     "WM2-SCH-01": {
-      "requirement": "The v2 schemas are additive and closed: a record with an unknown key, a timestamp that is naive or not UTC Z, a clock named without the _utc suffix or an enum value outside the registered set is rejected, the frozen v1 schemas and ADR-0069 are byte-identical, consumer key sets are derived from the superset schema, the approver is never the proposer, and all five v2 hidden prefixes sit under evaluation/hidden/v2/ with no v2 Hidden Truth tracked in Git (ADR-0096, ADR-0097, ADR-0098).",
+      "requirement": "The v2 schemas are additive and closed: a record with an unknown key, an unregistered map key, a timestamp that is naive or not UTC Z, an instant the Chicago rule does not cover, a clock named without the _utc suffix, padded text or an enum value outside the registered set is rejected. The frozen v1 schemas, ADR-0069 and the J29 module are byte-identical. Consumer key sets are derived from the superset schema. The approver is never the proposer, whatever the letter case, and only an APPROVED decision on an approvable proposal binds. All five v2 hidden prefixes sit under evaluation/hidden/v2/ with no v2 Hidden Truth tracked in Git (ADR-0093, ADR-0096, ADR-0097, ADR-0098).",
       "criticality": "critical",
       "checks": {
         "schema-tests": {
@@ -81,11 +94,14 @@
           "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_01_contracts.FrozenArtifacts tests.test_wm2_01_contracts.ClosedKeySchemas tests.test_wm2_01_contracts.ConsumerViews tests.test_wm2_01_contracts.R2Prefixes, validating with Draft202012Validator and a referencing registry, Hypothesis max_examples=120 on the injected key",
-          "scope": "Six golden valid records, 51 golden invalid records, every object subschema of the six record schemas, 120 sampled unknown keys, the four consumer views against the frozen J29 key sets and the Backcasting key sets written in the test, SHA-256 pins on 15 v1 schema files and ADR-0069, the committed R2 prefix map, and the Git index.",
+          "scope": "Six golden valid records, 51 golden invalid records, every object subschema of the six record schemas including the three maps, 120 sampled unknown keys in objects with named properties, five unregistered map keys, four padded spellings of every string in the golden valid records, the timestamp definition validated without the Python parser, three instants the Chicago rule does not cover, eight spellings of a self-approval, a denial, five proposals that cannot be approved, clock order in a proposal and an outbox entry, the four consumer views against the frozen J29 key sets and the Backcasting key sets written in the test, SHA-256 pins on 15 v1 schema files, ADR-0069 and the J29 module, the committed R2 prefix map, the Git index, and every tracked file of 13 pipeline folders.",
           "assumptions": [
             "The golden vectors are invented examples and do not cover every invalid record.",
             "The Backcasting key sets in the test were copied by hand from the Backcasting repository and are not read from it.",
-            "The schemas are validated as written. No v2 producer or consumer runs in this change."
+            "The schemas are validated as written. No v2 producer or consumer runs in this change.",
+            "Actor identifiers are taken to be canonical workforce_v2 identifiers. Two unresolved native handles of one person are not detected.",
+            "The free-text scope of an authorization is not compared with the proposal. No decision record defines that comparison.",
+            "The scan for the hidden v2 area reads every tracked file of 13 pipeline folders. Those files are not listed as inputs."
           ],
           "control_required": true,
           "inputs": {
@@ -130,9 +146,11 @@
               ".gitignore"
             ],
             "domain": [
-              "fixtures/golden/wm2_schema_vectors.json"
+              "fixtures/golden/wm2_schema_vectors.json",
+              "fixtures/golden/wm2_chicago_dst_transitions.json"
             ],
             "requirements": [
+              "docs/adr/0093-wm2-minimal-workforce-roles-and-authority.md",
               "docs/adr/0096-wm2-storage-topology-relate-primary-and-r2-layout.md",
               "docs/adr/0097-wm2-observable-projections-and-four-ontology-bridge.md",
               "docs/adr/0098-wm2-live-branch-writeback-and-verification-matrix.md"
@@ -149,7 +167,8 @@
           "scope": "Finite tables: eight prefixes for the hidden v2 prefix rule and ten strings that are not UTC Z timestamps. This is a second run of the module that cutoff-and-calendar-symbolic also runs.",
           "assumptions": [
             "A confirmed condition is a bounded symbolic check, not a proof (ADR-0090).",
-            "The tables are finite. Other prefixes and strings are covered by schema-tests."
+            "The tables are finite. Other prefixes and strings are covered by schema-tests.",
+            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 19 modules are not listed as inputs."
           ],
           "control_required": true,
           "inputs": {
@@ -184,19 +203,19 @@
           "version": "standard library unittest of CPython 3.12.13",
           "runtime": "CPython 3.12.13",
           "configuration": "python -m unittest -v tests.test_wm2_01_verification_states tests.test_crosshair_report",
-          "scope": "The gate rule on 324 small inputs against a table written in the test, the three results in saved reports and summaries, the Quint runner on a simulated time limit, the CrossHair reporter on a simulated time limit, an unconfirmed search and a counterexample, the discharge rule on a sample module, and the digests of the 57 exceptions that predate the rule.",
+          "scope": "The gate rule on 324 small inputs against a table written in the test, the three results in live and saved reports and in summaries, saved unfinished rows for dreal, j29-oracle-live and an ordinary check, the counts that finish passes to the gate rule, blank reasons, the Quint model runner and the trace replay on a simulated time limit, the CrossHair reporter on a simulated time limit, an unconfirmed search and a counterexample, the discharge rule on a sample module including a skipped, unexecuted and non-TestCase second test, the files the crosshair row hashes, and the digests of the 57 exceptions that predate the rule.",
           "assumptions": [
             "Time limits are simulated by raising the exception the runner would see. No solver is made to run out of time.",
-            "UNSUPPORTED is produced only for a CrossHair module that imports a listed C extension.",
-            "The repository inventory test also reads every verification/crosshair/check_*.py module. Those files are not listed as inputs here."
+            "UNSUPPORTED is produced only for a CrossHair module that itself imports a listed C extension. A module that reaches one through another file is not marked.",
+            "The second-test rule is static. It does not show that the test discharges the property.",
+            "The repository inventory tests also read every verification/crosshair/check_*.py module and the files they import. Those files are not listed as inputs here."
           ],
           "control_required": true,
           "inputs": {
             "implementation": [
               "scripts/verification_report.py",
               "scripts/quint_checks.py",
-              "verification/crosshair/report.py",
-              "scripts/verify_tests.py"
+              "verification/crosshair/report.py"
             ],
             "harness": [
               "tests/test_wm2_01_verification_states.py",
@@ -205,9 +224,6 @@
             ],
             "contracts": [
               "verification/crosshair/contracts.toml"
-            ],
-            "configuration": [
-              "scripts/check.sh"
             ],
             "requirements": [
               "docs/adr/0090-crosshair-symbolic-checks-for-pure-contracts.md",
@@ -226,7 +242,8 @@
           "assumptions": [
             "A confirmed condition is a bounded symbolic check, not a proof (ADR-0090).",
             "finish computes the counts that gate_outcome receives. That step is covered by report-state-tests, not by this check.",
-            "The module check_wm2_verification_outcomes has no allow_inconclusive entry."
+            "The module check_wm2_verification_outcomes has no allow_inconclusive entry.",
+            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 19 modules are not listed as inputs."
           ],
           "control_required": true,
           "inputs": {
@@ -254,10 +271,11 @@
           "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_mutation_controls --evidence <folder>",
-          "scope": "18 single changes applied one at a time to a disposable copy: 15 must make a named test fail by assertion and 3 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone.",
+          "scope": "28 single changes applied one at a time to a disposable copy: 25 must make a named test fail by assertion and print the text that ties the failure to the claim, and 3 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. For the CrossHair controls the repository reporter must accept the restored module.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
-            "A control shows that its detector notices that change. It does not show the detector notices every fault."
+            "A control shows that its detector notices that change. It does not show the detector notices every fault.",
+            "The copy also holds verification/quint/ and the other 19 CrossHair modules, which no control changes. They are not listed as inputs."
           ],
           "control_required": false,
           "inputs": {
@@ -287,16 +305,37 @@
               "schemas/v2/action_receipt.schema.json",
               "schemas/v2/writeback_step_receipt.schema.json",
               "schemas/v2/workforce_v2_role.schema.json",
-              "verification/crosshair/contracts.toml"
+              "verification/crosshair/contracts.toml",
+              "evaluations/j29_customer_delivery.py",
+              "docs/adr/0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md",
+              "schemas/action_authorization.schema.json",
+              "schemas/action_proposal.schema.json",
+              "schemas/action_receipt.schema.json",
+              "schemas/inbox_receipt.schema.json",
+              "schemas/model_run.schema.json",
+              "schemas/outbox_entry.schema.json",
+              "schemas/policy_thresholds.yaml",
+              "schemas/provisional_adapter_manifest.schema.json",
+              "schemas/release_manifest.schema.json",
+              "schemas/runtime_freeze.yaml",
+              "schemas/scenario_case.schema.json",
+              "schemas/source_event.schema.json",
+              "schemas/tool_request.schema.json",
+              "schemas/tool_response.schema.json",
+              "schemas/world_export_bundle.schema.json"
             ],
             "configuration": [
-              "infra/r2/r2_prefix_map.yaml"
+              "infra/r2/r2_prefix_map.yaml",
+              ".gitignore"
             ],
             "domain": [
               "fixtures/golden/wm2_schema_vectors.json",
               "fixtures/golden/wm2_chicago_dst_transitions.json"
             ],
             "requirements": [
+              "docs/adr/0092-wm2-canonical-calendar-and-scenario-colocation.md",
+              "docs/adr/0096-wm2-storage-topology-relate-primary-and-r2-layout.md",
+              "docs/adr/0097-wm2-observable-projections-and-four-ontology-bridge.md",
               "docs/adr/0098-wm2-live-branch-writeback-and-verification-matrix.md"
             ]
           }

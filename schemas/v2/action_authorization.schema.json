@@ -29,32 +29,33 @@
     },
     "authorization_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "authorized_at_utc": {
       "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
     },
     "proposal_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "proposal_payload_digest": {
       "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/sha256"
     },
     "branch_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "authorization_expiry_utc": {
       "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
     },
     "proposer_actor_id": {
-      "type": "string",
-      "minLength": 1
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/actor_id"
     },
     "approver_actor_id": {
-      "type": "string",
-      "minLength": 1
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/actor_id"
     },
     "approver_role": {
       "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
@@ -64,19 +65,22 @@
     },
     "acting_for_assignment_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "scope": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "policy_version": {
       "type": "string",
-      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
     },
     "policy_check_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "decision": {
       "type": "string",
@@ -86,9 +90,13 @@
       ]
     },
     "denial_reason": {
-      "type": [
-        "string",
-        "null"
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "audit_evidence": {
@@ -113,9 +121,38 @@
         },
         "session_id": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "DENIED"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "properties": {
+          "denial_reason": {
+            "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "denial_reason": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
 }

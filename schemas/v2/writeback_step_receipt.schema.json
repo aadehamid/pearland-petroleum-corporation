@@ -30,19 +30,23 @@
     },
     "step_receipt_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "receipt_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "proposal_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "branch_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "step_index": {
       "type": "integer",
@@ -53,21 +57,24 @@
     },
     "idempotency_key": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "payload_digest": {
       "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/sha256"
     },
     "expected_source_revision": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "observed_source_revision": {
       "type": [
         "string",
         "null"
       ],
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "step_status": {
       "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/execution_status"
@@ -84,21 +91,24 @@
         "string",
         "null"
       ],
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "blocked_reason": {
       "type": [
         "string",
         "null"
       ],
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     },
     "compensates_step_receipt_id": {
       "type": [
         "string",
         "null"
       ],
-      "minLength": 1
+      "minLength": 1,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
     }
   },
   "allOf": [
@@ -117,7 +127,8 @@
         "properties": {
           "business_effect_id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
           },
           "blocked_reason": {
             "type": "null"
@@ -148,7 +159,8 @@
           },
           "blocked_reason": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
           }
         }
       }
@@ -165,7 +177,8 @@
         "properties": {
           "compensates_step_receipt_id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^\\S(?:[^\\n\\r]*\\S)?$(?![\\s\\S])"
           }
         }
       },

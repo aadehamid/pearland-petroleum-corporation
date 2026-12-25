@@ -50,8 +50,9 @@ class GateOutcome(unittest.TestCase):
         self.assertEqual(report.BLOCKING, frozenset(BLOCKING))
         keys = ("kernel", "crosshair", "dreal", "unit5a-edi-live", "po-audit-archive", "po03_mutant_order")
         for status, key, gate in itertools.product(BLOCKING, keys, ("checks", "quint")):
-            row = {"status": status, "reason": "The search did not finish", "input_sha256": {}}
-            self.assertFalse(report.accepted(gate, key, row), (status, key, gate))
+            with self.subTest(status=status, key=key, gate=gate):
+                row = {"status": status, "reason": "The search did not finish", "input_sha256": {}}
+                self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
 
 
 class ReportStates(unittest.TestCase):
@@ -112,10 +113,31 @@ class ReportStates(unittest.TestCase):
         self.assertNotIn("supports no claim", report.summary(saved))
 
     def test_an_unfinished_check_needs_a_reason(self):
-        for status in BLOCKING:
+        for status, reason in itertools.product(BLOCKING, ("", "   ", "\n")):
             path = report.start("checks", ["first"])
-            with self.subTest(status=status), self.assertRaisesRegex(ValueError, "needs a reason"):
-                self.store(path, "first", status, "")
+            with self.subTest(status=status, reason=reason), self.assertRaisesRegex(ValueError, "needs a reason"):
+                self.store(path, "first", status, reason)
+
+    def test_a_saved_unfinished_row_is_not_reported_as_stale(self):
+        """Nothing changed since the run, so the saved report stays INCONCLUSIVE and is not stale."""
+        for key, status in itertools.product(("dreal", "j29-oracle-live", "first"), BLOCKING):
+            with self.subTest(key=key, status=status):
+                path = report.start("checks", [key])
+                self.store(path, key, status)
+                self.assertNotEqual(report.finish(path, 0), 0)
+                saved = report.read_saved(path)
+                self.assertEqual(saved["results"][key]["recorded_status"], status)
+                self.assertFalse(report.stale(saved), f"saved {status} row for {key} reported stale")
+
+    def test_the_gate_counts_a_failure_and_an_unfinished_check_apart(self):
+        """finish hands gate_outcome one count for failures and one for unfinished checks."""
+        path = report.start("checks", ["first", "second", "third"])
+        self.store(path, "first", "failed")
+        self.store(path, "second", "TIMEOUT")
+        self.store(path, "third", "INCONCLUSIVE")
+        with patch.object(report, "gate_outcome", wraps=report.gate_outcome) as rule:
+            report.finish(path, 0)
+        self.assertEqual(rule.call_args.args[:3], (1, 2, 0))
 
     def test_an_optional_check_cannot_use_an_unfinished_result_as_a_skip(self):
         path = report.start("checks", ["dreal"])
@@ -136,6 +158,21 @@ class QuintTimeout(unittest.TestCase):
                     quint.run_case(Path(work) / "run.json", Path(work), ["quint"], quint.QUINT_VERSION, label, 8)
                 self.assertEqual(record.call_count, 1)
                 self.assertEqual(record.call_args.kwargs["status"], expected)
+                self.assertTrue(record.call_args.kwargs["reason"])
+
+
+    def test_a_replay_time_limit_is_recorded_as_timeout(self):
+        for raised, expected in ((subprocess.TimeoutExpired(["python3"], 240), "TIMEOUT"),
+                                 (subprocess.CalledProcessError(2, ["python3"]), "failed")):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as work, \
+                    patch.object(quint.subprocess, "run", side_effect=raised), \
+                    patch.object(quint.evidence, "input_hashes", return_value={}), \
+                    patch.object(quint.evidence, "record") as record:
+                with self.assertRaises(ValueError):
+                    quint.run_replay(Path(work) / "run.json", ["quint"], quint.QUINT_VERSION)
+                self.assertEqual(record.call_count, 1)
+                self.assertEqual((record.call_args.args[1], record.call_args.kwargs["status"]),
+                                 ("po09-traces", expected), "replay outcome")
                 self.assertTrue(record.call_args.kwargs["reason"])
 
 
