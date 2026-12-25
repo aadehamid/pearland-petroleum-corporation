@@ -11,9 +11,10 @@ cannot be applied exactly once, a test that errors instead of failing, a test th
 on the changed copy, or a test that fails without printing the text the control expects is
 reported as a failed control.
 
-The controls in ``LIVE_CONTROLS`` change a Cypher rule and need Relate itself to notice,
-through ``tests/test_wm2_03_relate_live.py``. They run only with ``--live``, on a machine
-where the pinned Relate version is installed. CI does not install Relate and runs the others.
+The controls in ``LIVE_CONTROLS`` change a Cypher rule, the scenario or the reader of
+Relate's answers, and need Relate itself to notice, through
+``tests/test_wm2_03_relate_live.py``. They run only with ``--live``, on a machine where the
+pinned Relate version is installed. CI does not install Relate and runs the others.
 
 Usage: python3 -m scripts.wm2_03_mutation_controls [--evidence DIR] [--live]
   --evidence DIR  Also save the output of each changed and restored run in DIR, as
@@ -55,6 +56,16 @@ STALE = f"{SUITE}.ReleaseManifestTests.test_a_stale_relate_record_answers_nothin
 CANONICAL_BRANCH = '<branch/canonical> a ppcb:Branch ; ppcb:recordId "canonical" ; ppcb:branchId "canonical" .\n'
 SAME_AS = CANONICAL_BRANCH + "<lot/LOT-44> <http://www.w3.org/2002/07/owl#sameAs> <lot/LOT-51> .\n"
 FOR_HOLDOUT = '(?open || (?holdout && ?flag = true))'
+OPTION = '<option/OPT-0001> a ppcb:Option ;'
+OPTION_AS_INSTRUCTION = '<option/OPT-0001> a ppcb:Option, ppcb:Instruction ;'
+LOT_ON_HOLD = '<lot/LOT-44> a ppcb:Lot ; ppcb:recordId "LOT-44" ; ppcb:disposition "DISPATCH" ; ppcb:holdState "QUALITY_HOLD"'
+LOT_CLEARED = '<lot/LOT-44> a ppcb:Lot ; ppcb:recordId "LOT-44" ; ppcb:disposition "DISPATCH" ; ppcb:holdState "RELEASED"'
+SWEEP = f"{SUITE}.SweepTests"
+PYTHON_RULES = f"{SUITE}.GateTests.test_the_python_rules_read_the_graph_and_fail_closed"
+DECIMALS = f"{SUITE}.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value"
+IMPORTS = f"{SUITE}.ReleaseManifestTests.test_an_import_statement_stops_the_release"
+ADAPTER = f"{SUITE}.ReleaseManifestTests.test_a_drifted_adapter_record_stops_the_release"
+OPTION_RULE = f"{SUITE}.OntologyRuleTests.test_an_option_is_neither_an_instruction_nor_a_decision"
 
 
 def slug(name: str) -> str:
@@ -81,13 +92,17 @@ CONTROLS = (
     Control("same-as-injected-oxigraph", "owl:sameAs in the release graph fails gate 5 in Oxigraph SPARQL",
             SCENARIO, CANONICAL_BRANCH, SAME_AS, OXIGRAPH,
             "unexpected row: (https://ppc.local/id/lot/LOT-44 [string], https://ppc.local/id/lot/LOT-51 [string])"),
-    Control("option-typed-as-instruction", "An Option typed as an Instruction fails gate 4",
-            SCENARIO, '<option/OPT-0001> a ppcb:Option ;', '<option/OPT-0001> a ppcb:Option, ppcb:Instruction ;',
-            PYSHACL, "Gate4OptionIsNoInstruction"),
-    Control("quality-hold-cleared-without-a-release", "A passing Assay Result does not clear QUALITY_HOLD without a Release Authorization",
-            SCENARIO, '<lot/LOT-44> a ppcb:Lot ; ppcb:recordId "LOT-44" ; ppcb:disposition "DISPATCH" ; ppcb:holdState "QUALITY_HOLD"',
-            '<lot/LOT-44> a ppcb:Lot ; ppcb:recordId "LOT-44" ; ppcb:disposition "DISPATCH" ; ppcb:holdState "RELEASED"',
-            PYSHACL, "Gate3ReleasedLotNeedsReleaseInForce"),
+    Control("option-typed-as-instruction", "An Option typed as an Instruction fails gate 4 in pyshacl",
+            SCENARIO, OPTION, OPTION_AS_INSTRUCTION, PYSHACL, "Gate4OptionIsNoInstruction"),
+    Control("option-typed-as-instruction-oxigraph", "An Option typed as an Instruction fails gate 4 in Oxigraph SPARQL",
+            SCENARIO, OPTION, OPTION_AS_INSTRUCTION, OXIGRAPH, "unexpected row: (OPT-0001 [string], Instruction [string])"),
+    Control("quality-hold-cleared-without-a-release",
+            "A passing Assay Result does not clear QUALITY_HOLD without a Release Authorization in pyshacl",
+            SCENARIO, LOT_ON_HOLD, LOT_CLEARED, PYSHACL, "Gate3ReleasedLotNeedsReleaseInForce"),
+    Control("quality-hold-cleared-without-a-release-oxigraph",
+            "A passing Assay Result does not clear QUALITY_HOLD without a Release Authorization in Oxigraph SPARQL",
+            SCENARIO, LOT_ON_HOLD, LOT_CLEARED, OXIGRAPH,
+            "unexpected row: (LOT-44 [string], RELEASED [string], 1 [integer], False [boolean])"),
     Control("holdout-read-without-the-flag", "r25_holdout data is not readable without the flag in the Python rule",
             RELEASE, "    return data_split == HOLDOUT_SPLIT and include_holdout is True\n", "    return data_split == HOLDOUT_SPLIT\n",
             STORED, "'P6-09': 'ALLOW'"),
@@ -100,6 +115,9 @@ CONTROLS = (
     Control("colliding-tag-merged", "A native identifier with two accepted meanings stays UNRESOLVED in the Python rule",
             CROSSWALKS, "    return next(iter(found)) if len(found) == 1 else UNRESOLVED\n",
             "    return sorted(found)[0] if found else UNRESOLVED\n", RESOLVER, "the colliding tag TI-101 is merged"),
+    Control("colliding-tag-merged-pyshacl", "An answer that merges a native identifier with two accepted meanings fails gate 5 in pyshacl",
+            CROSSWALKS, "    return next(iter(found)) if len(found) == 1 else UNRESOLVED\n",
+            "    return sorted(found)[0] if found else UNRESOLVED\n", PYSHACL, "Gate5CollidingIdentifierStaysUnresolved"),
     Control("colliding-tag-merged-oxigraph", "A native identifier with two accepted meanings stays UNRESOLVED in Oxigraph SPARQL",
             f"{SPARQL}/resolutions.rq", "?candidates = 1 && !?conflict", "?candidates >= 1 && !?conflict", OXIGRAPH,
             "unexpected row: (P5-03 [string], ppc:tag/"),
@@ -122,9 +140,12 @@ CONTROLS = (
             '"ppcb:identifies", "ppcb:formerlyIdentified", "owl:sameAs"]',
             f"{SUITE}.CrosswalkTests.test_owl_same_as_is_no_mapping_relation", "'owl:sameAs' unexpectedly found"),
     # The bridge ontology.
-    Control("option-made-a-kind-of-decision", "An Option is disjoint with Instruction and Decision and is a kind of neither",
-            ONTOLOGY, "    owl:disjointWith ppcb:Instruction, ppcb:Decision ;\n", "    rdfs:subClassOf ppcb:Decision ;\n",
-            f"{SUITE}.OntologyRuleTests.test_an_option_is_neither_an_instruction_nor_a_decision", "Option is not disjoint with Instruction"),
+    Control("option-no-longer-disjoint", "An Option is disjoint with Instruction and with Decision",
+            ONTOLOGY, "    owl:disjointWith ppcb:Instruction, ppcb:Decision ;\n", "",
+            OPTION_RULE, " : Option is not disjoint with Instruction; Option is not disjoint with Decision"),
+    Control("option-made-a-kind-of-decision", "An Option is a kind of neither an Instruction nor a Decision",
+            ONTOLOGY, "ppcb:Option a owl:Class ;\n", "ppcb:Option a owl:Class ;\n    rdfs:subClassOf ppcb:Decision ;\n",
+            OPTION_RULE, " : Option is a kind of Decision"),
     Control("upstream-ontology-imported", "The bridge imports no ontology",
             ONTOLOGY, "ppcb:Option a owl:Class ;\n",
             "<https://ppc.local/ontology/bridge> owl:imports <https://w3id.org/ds-bp/ontology/> .\n\nppcb:Option a owl:Class ;\n",
@@ -244,6 +265,149 @@ CONTROLS = (
 )
 
 
+NEW_CONTROLS = (
+    # One value, one datatype and one spelling: the Python readers.
+    Control("two-values-read-as-one", "A property with two values names no value to the Python rules",
+            RELEASE, "    return values[0] if len(values) == 1 else None\n", "    return values[0] if values else None\n",
+            PYTHON_RULES, "a probe asked at two instants is answered at one of them"),
+    Control("language-tagged-name-read", "A text with a language tag is no name to the Python rules",
+            RELEASE, "    if not isinstance(value, rdflib.Literal) or value.language is not None:\n        return None\n",
+            "    if not isinstance(value, rdflib.Literal):\n        return None\n",
+            PYTHON_RULES, "a name with a language tag is taken for the name"),
+    Control("identity-read-from-the-seed-file", "The identity rule reads the Crosswalk Assertions of the graph it is asked about",
+            RELEASE, "        assertion_records(graph) if assertions is None else assertions,\n",
+            '        crosswalks.load_seed()["assertions"],\n',
+            PYTHON_RULES, "the identity rule answers from the seed file and not from the graph"),
+    Control("unnamed-reference-resolves", "An accepted assertion whose canonical reference is no named text resolves nothing",
+            CROSSWALKS, "    if not all(_named(reference) for reference in found):\n        return UNRESOLVED\n", "",
+            f"{SUITE}.CrosswalkTests.test_an_accepted_assertion_that_names_nothing_resolves_nothing",
+            "an accepted assertion that names '' resolves to it"),
+    Control("assertion-without-a-clock-passed-over", "An assertion whose validity cannot be read leaves its identifier in doubt",
+            CROSSWALKS, "        if key == wanted and _counts(assertion) and _lacks_a_clock(assertion):\n            return UNRESOLVED\n", "",
+            f"{SUITE}.CrosswalkTests.test_an_assertion_whose_validity_cannot_be_read_leaves_doubt",
+            "a CONFLICT assertion whose valid_from_utc is None is passed over"),
+    Control("unreadable-end-read-as-no-end", "An end of validity that cannot be read is not the same as no end",
+            RELEASE, '    if not _unreadable(graph, node, "validUntilUtc"):\n'
+                     '        clocks_found["valid_until_utc"] = _clock(graph, node, "validUntilUtc")\n',
+            '    clocks_found["valid_until_utc"] = _clock(graph, node, "validUntilUtc")\n',
+            PYTHON_RULES, "a grant whose validUntilUtc cannot be read allows"),
+    Control("unreadable-assertion-end-read-as-no-end", "An assertion whose end of validity cannot be read resolves nothing",
+            RELEASE, '        if not _unreadable(graph, node, "validUntilUtc"):\n'
+                     '            record["valid_to_utc"] = _clock(graph, node, "validUntilUtc")\n',
+            '        record["valid_to_utc"] = _clock(graph, node, "validUntilUtc")\n',
+            PYTHON_RULES, "an assertion whose validUntilUtc cannot be read resolves"),
+    # A decimal that is no finite number.
+    Control("not-a-number-reaches-pyshacl", "A graph with a decimal that is no number is refused before pyshacl compares it",
+            RELEASE, "    if not_finite:\n", "    if False:\n",
+            broken("pyshacl", "a conversion factor is no number"), "pyshacl raises InvalidOperation on: a conversion factor is no number"),
+    Control("unreadable-oxigraph-answer-is-no-finding", "An answer of Oxigraph that its column cannot take is a finding",
+            RELEASE, '            found[name] = [f"Oxigraph returns a value its column cannot take: {exc}"]\n',
+            "            found[name] = []\n", broken("oxigraph", "a conversion factor is no number"),
+            "Oxigraph, the queries whose rows changed on: a conversion factor is no number"),
+    Control("unreadable-relate-cell-is-no-finding", "A recorded cell of Relate that its column cannot take is a finding",
+            RELEASE, '                found[name] = [f"the record holds a value its column cannot take: {exc}"]\n',
+            "                found[name] = []\n", DECIMALS, "a recorded cell that is no number is no finding"),
+    Control("infinite-cell-read-as-a-number", "A cell of Relate that is no finite number is refused",
+            RELEASE, '    if not number.is_finite():\n'
+                     '        raise ValueError(f"{source} gave {value!r} in a decimal column, which is no finite number")\n', "",
+            DECIMALS, "the cell 'Inf' of Relate is read as a number"),
+    Control("infinite-value-equals-any-number", "An infinite value equals no number in the comparison of rows",
+            RELEASE, "        if not (got.is_finite() and wanted.is_finite()):\n            return False\n", "",
+            DECIMALS, "Infinity is taken for 1.5"),
+    Control("expected-decimal-written-as-a-number", "An expected decimal is written as decimal text",
+            RELEASE, '        if not isinstance(value, str):\n'
+                     '            raise ValueError(f"Expected cell {value!r} is not written as decimal text")\n', "",
+            DECIMALS, "the expected cell 1.5 is read as a number"),
+    # Imports and the adapter record stop the release.
+    Control("import-does-not-stop-the-release", "An owl:imports statement stops the release",
+            RELEASE, '    failures.extend(f"owl:imports: {line}" for line in imports)\n', "",
+            IMPORTS, "an import in the ontology does not stop the release"),
+    Control("import-not-said-in-the-manifest", "The manifest says whether the release holds an owl:imports statement",
+            RELEASE, '        "blanket_owl_imports": bool(imports),\n', '        "blanket_owl_imports": False,\n',
+            IMPORTS, "the manifest of a release with an import says it has none"),
+    Control("drifted-adapter-does-not-stop-the-release", "An adapter record that is no sound pin stops the release",
+            RELEASE, '    failures.extend(f"adapter: {problem}" for problem in adapter_problems(adapter))\n', "",
+            ADAPTER, "a drifted module pin does not stop the release"),
+    Control("module-pin-not-compared-by-the-release", "The release build compares every module pin with the package index",
+            RELEASE, '                found.append(f"the pin of the module {name} is not the one the package index lists")\n',
+            "                pass\n", ADAPTER, "is not the one the package index lists"),
+    Control("two-classes-under-one-label", "Two classes never share one label in the property graph",
+            RELEASE, '            if catalog["labels"].setdefault(label, str(obj)) != str(obj):\n'
+                     '                skip(subject, predicate, obj, "the label already stands for another class")\n'
+                     '                continue\n', '            catalog["labels"][label] = str(obj)\n',
+            f"{SUITE}.LossReportTests.test_two_terms_with_one_name_in_the_property_graph_are_not_merged",
+            "two terms share one name in the property graph"),
+    Control("two-predicates-under-one-relationship-type", "Two predicates never share one relationship type in the property graph",
+            RELEASE, '            if catalog["relationship_types"].setdefault(name, str(predicate)) != str(predicate):\n'
+                     '                skip(subject, predicate, obj, "the relationship type already stands for another predicate")\n'
+                     '                continue\n', '            catalog["relationship_types"][name] = str(predicate)\n',
+            f"{SUITE}.LossReportTests.test_two_terms_with_one_name_in_the_property_graph_are_not_merged",
+            "two terms share one name in the property graph"),
+    Control("blank-node-kept-as-a-text", "A statement that points at a blank node is listed as not projected",
+            RELEASE, "        if isinstance(subject, rdflib.BNode) or isinstance(obj, rdflib.BNode):\n",
+            "        if isinstance(subject, rdflib.BNode):\n",
+            f"{SUITE}.LossReportTests.test_a_statement_that_is_not_projected_is_listed_and_stops_the_release",
+            "a decision considered a blank node"),
+    # The shapes that let the engines be compared.
+    deactivated("RecordHasOneIdentifier", "A class of a namespace the property graph does not name",
+                "a record has a class of another namespace"),
+    deactivated("RecordIdentifierNamesOneRecord", "Two Datasets with one identifier", "two Datasets share one identifier"),
+    deactivated("OneValueOneDatatypeOneSpelling", "A property no engine reads", "a record states a property no engine reads"),
+    Control("person-written-in-any-spelling", "A person identifier has one spelling, so the Python rule and the graph engines read one person",
+            SHAPES, r'    sh:property [ sh:path ppcb:principalPersonId ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^PER-[0-9]+$(?![\\s\\S])" ;',
+            "    sh:property [ sh:path ppcb:principalPersonId ; sh:maxCount 1 ; sh:datatype xsd:string ;",
+            broken("pyshacl", "a grant names its person in small letters"), "pyshacl on: a grant names its person in small letters"),
+    Control("wildcard-channel-accepted", "A grant for every channel is refused, because only the Python rule reads a wildcard",
+            SHAPES, r'    sh:property [ sh:path ppcb:channel ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[a-z][a-z0-9_]*$(?![\\s\\S])" ;',
+            "    sh:property [ sh:path ppcb:channel ; sh:maxCount 1 ; sh:datatype xsd:string ;",
+            f"{SWEEP}.test_the_sampled_changes_are_refused_or_answered_alike", "only a stored-answer shape refuses the graph"),
+    Control("second-revocation-instant-accepted", "A Release Authorization has at most one revocation recording instant",
+            SHAPES, '    sh:property [ sh:path ppcb:revocationRecordedAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;\n'
+                    '                  sh:message "A Release Authorization has at most one revocation recording instant." ] ;\n', "",
+            broken("pyshacl", "a Release Authorization in force holds two revocation recording instants"),
+            "pyshacl on: a Release Authorization in force holds two revocation recording instants"),
+    Control("resolution-probe-without-a-native-identifier", "A resolution probe names exactly one native identifier",
+            SHAPES, '    sh:property [ sh:path ppcb:nativeId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;\n'
+                    '                  sh:message "A resolution probe names exactly one native identifier." ] ;\n', "",
+            broken("pyshacl", "a resolution probe names no native identifier"), "pyshacl on: a resolution probe names no native identifier"),
+    Control("access-probe-without-a-person", "An access probe names exactly one person",
+            SHAPES, '    sh:property [ sh:path ppcb:principalPersonId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;\n'
+                    '                  sh:message "An access probe names exactly one person." ] ;\n', "",
+            broken("pyshacl", "an access probe names no person"), "pyshacl on: an access probe names no person"),
+    Control("revision-ingested-before-its-delivery", "An Artifact Revision is ingested at or after its delivery",
+            SHAPES, "sh:path ppcb:deliveredAtUtc ; sh:lessThanOrEquals ppcb:ingestedAtUtc ;", "sh:path ppcb:deliveredAtUtc ;",
+            broken("pyshacl", "a revision is ingested before it is delivered"), "pyshacl on: a revision is ingested before it is delivered"),
+    Control("conflict-needs-a-reference-in-the-shape", "A CONFLICT assertion counts in the shape of gate 5 whatever else it states",
+            SHAPES, "              OPTIONAL { ?b ppcb:canonicalRef ?other }\n", "              ?b ppcb:canonicalRef ?other .\n",
+            broken("pyshacl", "a conflicting assertion names no reference"), "pyshacl on: a conflicting assertion names no reference"),
+    Control("dataset-identifier-in-any-letter-case", "A Dataset identifier is written in small letters",
+            SHAPES, r'    sh:property [ sh:path ppcb:recordId ; sh:pattern "^[a-z][a-z0-9_]*$(?![\\s\\S])" ;',
+            "    sh:property [ sh:path ppcb:recordId ;",
+            broken("pyshacl", "a Dataset identifier is written in capital letters"),
+            "pyshacl on: a Dataset identifier is written in capital letters"),
+    # The queries: the rows show both periods, and both engines read the same classes.
+    Control("entry-shown-with-the-period-of-its-close", "The rows of gate 8 show the period of each entry",
+            f"{SPARQL}/close_entries.rq", "  ?e ppcb:recordId ?entry ; ppcb:period ?entry_period ; ppcb:onBranch ?eb .\n",
+            "  ?e ppcb:recordId ?entry ; ppcb:onBranch ?eb .\n  BIND(?close_period AS ?entry_period)\n",
+            broken("oxigraph", "an entry of another period is in the close"),
+            "Oxigraph, the queries whose rows changed on: an entry of another period is in the close"),
+    Control("dataset-class-not-read-by-oxigraph", "Oxigraph and Relate read the same classes, so both leave out a probe whose Dataset is none",
+            f"{SPARQL}/access_decisions.rq", "  ?ds a ppcb:Dataset .\n", "",
+            broken("engines_agree", "the Dataset of a grant is typed as a Unit"),
+            "the queries on which Oxigraph and Relate differ on: the Dataset of a grant is typed as a Unit"),
+    # The record of the whole sweep.
+    Control("sweep-record-of-another-relate-version", "The record of the whole sweep counts only for the pinned Relate version",
+            "semantic/gates/v2/sweep_record.json", '"relate_version": "1.4.0"', '"relate_version": "1.3.9"',
+            f"{SWEEP}.test_the_record_of_the_whole_sweep_is_of_the_present_rules", "('1.3.9', 'OBSERVED')"),
+    Control("shape-changed-without-a-new-sweep", "A changed shape makes the record of the whole sweep stale",
+            SHAPES, "# Every record: the three shapes that let the engines be compared\n",
+            "# Every record: the three shapes that let the engines be compared.\n",
+            f"{SWEEP}.test_the_record_of_the_whole_sweep_is_of_the_present_rules",
+            "the whole sweep was recorded for another state of these inputs"),
+)
+CONTROLS = (*CONTROLS, *NEW_CONTROLS)
+
+
 LIVE = "tests.test_wm2_03_relate_live.LiveRelateTests"
 LIVE_SOUND = f"{LIVE}.test_2_relate_returns_the_recorded_rows_of_the_sound_graph"
 LIVE_BROKEN = f"{LIVE}.test_3_relate_returns_the_recorded_rows_of_every_broken_gate"
@@ -261,6 +425,35 @@ LIVE_CONTROLS = (
     Control("live-self-issued-release-clears-a-lot", "Relate itself answers that a requester cannot issue their own release",
             "semantic/gates/v2/cypher/lot_states.cypher", "      AND g.issuedBy <> g.requestedBy\n", "", LIVE_BROKEN,
             "broken_gate='the requester issues the Release Authorization'"),
+    # The other three changes issue 266 names, on Relate itself.
+    Control("live-same-as-injected", "Relate itself finds owl:sameAs in the release graph",
+            SCENARIO, CANONICAL_BRANCH, SAME_AS, LIVE_SOUND, "Relate returns other rows than the recorded ones for: same_as_links"),
+    Control("live-option-typed-as-instruction", "Relate itself shows an Option that is typed as an Instruction",
+            SCENARIO, OPTION, OPTION_AS_INSTRUCTION, LIVE_SOUND, "Relate returns other rows than the recorded ones for: record_classes"),
+    Control("live-quality-hold-cleared-without-a-release", "Relate itself shows a lot that is cleared with no release in force",
+            SCENARIO, LOT_ON_HOLD, LOT_CLEARED, LIVE_SOUND, "Relate returns other rows than the recorded ones for: lot_states"),
+    Control("live-colliding-tag-merged", "Relate itself leaves a native identifier with two accepted meanings UNRESOLVED",
+            "semantic/gates/v2/cypher/resolutions.cypher", "    WHEN size(refs) = 1 AND NOT EXISTS {\n",
+            "    WHEN size(refs) >= 1 AND NOT EXISTS {\n", LIVE_SOUND, "Relate returns other rows than the recorded ones for: resolutions"),
+    # The guards that make Relate leave out the rows Oxigraph leaves out, and the reader of Relate's answers.
+    Control("live-row-for-a-unit-without-a-code", "Relate itself returns no conversion row for a unit without a code",
+            "semantic/gates/v2/cypher/unit_conversions.cypher",
+            "WHERE o.recordId IS NOT NULL AND o.sourceValue IS NOT NULL AND u.unitCode IS NOT NULL AND k.factor IS NOT NULL\n"
+            "  AND t.unitCode IS NOT NULL\n", "", LIVE_BROKEN, "broken_gate='a unit has no code'"),
+    Control("live-row-for-a-probe-without-a-person", "Relate itself returns no access row for a probe that names no person",
+            ACCESS_CYPHER, "WHERE p.recordId IS NOT NULL AND p.principalPersonId IS NOT NULL AND p.action IS NOT NULL",
+            "WHERE p.recordId IS NOT NULL AND p.action IS NOT NULL", LIVE_BROKEN, "broken_gate='an access probe names no person'"),
+    Control("live-row-for-a-probe-without-an-identifier", "Relate itself returns no resolution row for a probe that names no native identifier",
+            "semantic/gates/v2/cypher/resolutions.cypher", " AND p.nativeId IS NOT NULL\n", "\n", LIVE_BROKEN,
+            "broken_gate='a resolution probe names no native identifier'"),
+    Control("live-same-as-list-not-unwound", "Relate itself returns one row for each owl:sameAs statement of a record",
+            "semantic/gates/v2/cypher/same_as_links.cypher", "UNWIND s.owl_sameAs AS object\nRETURN s.iri AS subject, object\n",
+            "RETURN s.iri AS subject, s.owl_sameAs AS object\n", LIVE_BROKEN,
+            "broken_gate='owl:sameAs links a record to two things that are no records'"),
+    Control("live-answer-cut-at-a-line-separator", "An answer of Relate is read one line at a time, and a line ends only at a line feed",
+            RELEASE, '    for line in output.split("\\n"):\n', "    for line in output.splitlines():\n",
+            f"{LIVE}.test_6_a_text_with_a_line_separator_comes_back_from_relate_whole",
+            "the answer of Relate is cut at a line separator inside a text"),
 )
 
 

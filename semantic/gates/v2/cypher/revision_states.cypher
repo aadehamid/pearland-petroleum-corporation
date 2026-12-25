@@ -1,9 +1,10 @@
 // Gate 1, point-in-time decision reconstruction: the state of every Artifact Revision at the cutoff of a Decision.
 // Same rule as sparql/revision_states.rq. The accessible branch needs each of its three conditions to be true, so a
 // missing value closes access instead of opening it.
+// A Decision records no channel, so a READ grant on any channel counts here.
 MATCH (d:Decision), (r:ArtifactRevision)-[:ofDataset]->(ds:Dataset)
-WHERE r.deliveredAtUtc IS NOT NULL AND r.ingestedAtUtc IS NOT NULL
-  AND d.cutoffUtc IS NOT NULL AND d.decidedBy IS NOT NULL
+WHERE r.recordId IS NOT NULL AND r.deliveredAtUtc IS NOT NULL AND r.ingestedAtUtc IS NOT NULL
+  AND d.recordId IS NOT NULL AND d.cutoffUtc IS NOT NULL AND d.decidedBy IS NOT NULL
 WITH d, r, ds,
   EXISTS {
     MATCH (g:AccessGrant)-[:ofDataset]->(ds)

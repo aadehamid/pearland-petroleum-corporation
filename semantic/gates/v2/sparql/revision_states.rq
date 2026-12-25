@@ -6,11 +6,13 @@
 # A grant is in force when it was recorded by the cutoff, the cutoff lies in its validity interval and no revocation
 # has started. A revocation starts at the later of its recording and its effective time.
 # An ALLOW grant that holds only one of the two revocation instants gives nothing. Such a DENY grant still denies.
+# A Decision records no channel, so a READ grant on any channel counts here.
 PREFIX ppcb: <https://ppc.local/ontology/bridge#>
 SELECT ?decision ?revision ?state WHERE {
   ?d a ppcb:Decision ; ppcb:recordId ?decision ; ppcb:cutoffUtc ?cutoff ; ppcb:decidedBy ?person .
   ?r a ppcb:ArtifactRevision ; ppcb:recordId ?revision ; ppcb:deliveredAtUtc ?delivered ;
      ppcb:ingestedAtUtc ?ingested ; ppcb:ofDataset ?ds .
+  ?ds a ppcb:Dataset .
   BIND(EXISTS {
       ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action "READ" ; ppcb:ofDataset ?ds ;
          ppcb:effect "ALLOW" ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .

@@ -154,6 +154,114 @@
       },
       "cypher_seed_sha256": "d35f39104753b8db4d183d1d22089919b7dbe05b10dcf2f63e3d5a7b6b71e383"
     },
+    "a DENY grant has no recording instant": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "ALLOW"
+          ],
+          [
+            "P6-02",
+            "ALLOW"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ],
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "d3b4b73478725deea42323958fae3eaa3066a7095ef67406904dcc43cab2a78d"
+    },
+    "a Dataset identifier is written in capital letters": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "de411b273b23afca5b18ce284e0756576635802e6e84092c8ad0fb44124fd260"
+    },
+    "a Lot is asked about at two instants": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "d3253f3a9c6eea80a227dd77d8fd70a77e5ce871259e3cbfd39e7afc605095aa"
+    },
     "a Potential Exposure carries an amount": {
       "changed_rows": {
         "exposure_and_impact": [
@@ -269,9 +377,115 @@
       },
       "cypher_seed_sha256": "44fdb92dc60628c8a799d76b03504ce1288d3acd9f0cac48697a6c15ab8462c3"
     },
+    "a Release Authorization in force holds two revocation recording instants": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "67f8eacd6d1811cf6340281e200e243d7f823b9222d7168023c6c809f7758112"
+    },
     "a backdated grant allows before it was recorded": {
       "changed_rows": {},
       "cypher_seed_sha256": "977f03c8a427578f335384e8ef094432d0e920d1672a07d05517df18f2d79044"
+    },
+    "a conflicting assertion names no reference": {
+      "changed_rows": {
+        "resolutions": [
+          [
+            "P5-01",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-02",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-03",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-04",
+            "ppc:tag/REFA.CDU.TI_1002.PV"
+          ],
+          [
+            "P5-05",
+            "ppc:tag/REFA.FCC.TI_4002.PV"
+          ],
+          [
+            "P5-06",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-07",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-08",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-09",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-10",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-11",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-12",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-13",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-14",
+            "ppc:customer/CUST-07"
+          ],
+          [
+            "P5-15",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-16",
+            "ppc:customer/CUST-07"
+          ],
+          [
+            "P5-17",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-18",
+            "ppc:unit/5A"
+          ],
+          [
+            "P5-19",
+            "ppc:sales_order/SO-704-1"
+          ],
+          [
+            "P5-20",
+            "UNRESOLVED"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "710bde6248bf9e1d5fa5b6bae1a1f1f4b49156abbfffe6495d89858bc70afad6"
+    },
+    "a conversion factor is no number": {
+      "changed_rows": {
+        "unit_conversions": [
+          [
+            "OBS-0001",
+            "8.5",
+            "ppmw",
+            "NaN",
+            "P1",
+            "NaN"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "57232086c76d146552255a5d3f07cdb7339ce9c84d6f5eebdc770201a9c1d8a5"
     },
     "a dataset has no data split": {
       "changed_rows": {
@@ -336,28 +550,334 @@
       },
       "cypher_seed_sha256": "28ebda100e95b2323b65adf5d8077d41aa1a026dc8d3e591d2024152dcec2472"
     },
+    "a grant covers every action": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "DENY"
+          ],
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ],
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "8beb6d6d9aeb481a6ed778b487b54ab1156f01b73809d84462b60c964a9d5a23"
+    },
     "a grant in force is stored as a denial": {
       "changed_rows": {},
       "cypher_seed_sha256": "4e9e2bcf993c063a87ddde66c1b79867018cfcf5773c47b34feebbd258983051"
+    },
+    "a grant names its person in small letters": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "DENY"
+          ],
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ],
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "a8f9327fb2a50f50f5d0c333376e1ef957417b146202d725a12c2d1343533cd2"
+    },
+    "a grant points at a Dataset that is no record": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "DENY"
+          ],
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ],
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "573b632a3cf254e13470857bf8572778640e07cadf217c56dfa605c5ce0675a0"
     },
     "a ledger entry names no Branch": {
       "changed_rows": {
         "close_entries": [
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0001",
+            "2026-06",
             "canonical",
             "OWN"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0001",
+            "2026-06",
             "canonical",
             "ANCESTOR"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0004",
+            "2026-06",
             "fork-ulsd-split-01",
             "OWN"
           ]
@@ -448,16 +968,14 @@
             "QUALITY_HOLD",
             1,
             false
-          ],
-          [
-            null,
-            "QUALITY_HOLD",
-            0,
-            false
           ]
         ]
       },
       "cypher_seed_sha256": "dc753a8141d440fa349ee0d7fd93609b7cde2d3441780d372bf48849953463cc"
+    },
+    "a record states a property no engine reads": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "c3b331487a5d1ab14968bef37a75402135e2367c40a2ae66c518450bd4bbb478"
     },
     "a release for blending clears a lot for dispatch": {
       "changed_rows": {
@@ -540,6 +1058,89 @@
       "changed_rows": {},
       "cypher_seed_sha256": "f137790b73d2f90b14d1f8b5aa3cc7f5180c66e975e4f279372f8cf4831e39f8"
     },
+    "a resolution probe names no native identifier": {
+      "changed_rows": {
+        "resolutions": [
+          [
+            "P5-02",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-03",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-04",
+            "ppc:tag/REFA.CDU.TI_1002.PV"
+          ],
+          [
+            "P5-05",
+            "ppc:tag/REFA.FCC.TI_4002.PV"
+          ],
+          [
+            "P5-06",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-07",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-08",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-09",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-10",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-11",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-12",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-13",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-14",
+            "ppc:customer/CUST-07"
+          ],
+          [
+            "P5-15",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-16",
+            "ppc:customer/CUST-07"
+          ],
+          [
+            "P5-17",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-18",
+            "ppc:unit/5A"
+          ],
+          [
+            "P5-19",
+            "ppc:sales_order/SO-704-1"
+          ],
+          [
+            "P5-20",
+            "UNRESOLVED"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "6b5a48e2e1c8ae305aea2984ec4de9572f7968327ff5fab8b860c7f66383865d"
+    },
     "a retired tag name still resolves after its rename": {
       "changed_rows": {},
       "cypher_seed_sha256": "98c29de57861f725450f3ffab760896bb7231edbf6f8b8fe6cd10a9a3b24b49c"
@@ -581,6 +1182,10 @@
       },
       "cypher_seed_sha256": "51e1dbf277d075104885b3e63922b6471dc3cd6e096d79e47c872495a99718c6"
     },
+    "a revision is ingested before it is delivered": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "ba85c12c2d84aa5fd2680668cfba404bcad1cfacfe91ee80e0b97ac9bc9cd508"
+    },
     "a revoked grant still allows": {
       "changed_rows": {},
       "cypher_seed_sha256": "916a3d3e57b3bbc68030e36f8e72e4d0c1ba55b7f0b9c555fc8e4a01396be11a"
@@ -618,31 +1223,13 @@
     },
     "a unit conversion has no factor": {
       "changed_rows": {
-        "unit_conversions": [
-          [
-            "OBS-0001",
-            "8.5",
-            "ppmw",
-            null,
-            "P1",
-            null
-          ]
-        ]
+        "unit_conversions": []
       },
       "cypher_seed_sha256": "c5804a690a9a094831dcda920bdb1b7269ffc137176d0c0c66c8f9de009a1b33"
     },
     "a unit has no code": {
       "changed_rows": {
-        "unit_conversions": [
-          [
-            "OBS-0001",
-            "8.5",
-            "ppmw",
-            "0.0001",
-            null,
-            0.0008500000000000001
-          ]
-        ]
+        "unit_conversions": []
       },
       "cypher_seed_sha256": "20daa760d7b3a6db30e319f3e43e98d5c46fbb82e5f684d1d57a2961202d193a"
     },
@@ -883,42 +1470,141 @@
       "changed_rows": {},
       "cypher_seed_sha256": "bb883eac8a8762873ac1882a931c42f27f38c326098b9e5b1fd6d197df6a24b4"
     },
+    "an access probe names no person": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "7fc510c6724a94fc7660f153ed53ac80a61fb932292ba12fcb8fe1c9814c2d27"
+    },
+    "an amount has ten decimal places": {
+      "changed_rows": {
+        "exposure_and_impact": [
+          [
+            "EXP-0001",
+            "POTENTIAL_EXPOSURE",
+            null,
+            null,
+            "SYNTHETIC"
+          ],
+          [
+            "IMP-0001",
+            "QUANTIFIED_IMPACT",
+            "1250000.0000000001",
+            "USD/day",
+            "DERIVED"
+          ],
+          [
+            "IMP-0002",
+            "QUANTIFIED_IMPACT",
+            "2000000.00",
+            "USD/day",
+            "SCENARIO_ASSUMPTION"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "0166ba7cfa04078ab1918ca5e23e15fe41b44e72e13cca7d60cc98a53f48a0cb"
+    },
     "an entry of a fork leaks into the close of its parent": {
       "changed_rows": {
         "close_entries": [
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0001",
+            "2026-06",
             "canonical",
             "OWN"
           ],
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0002",
+            "2026-06",
             "canonical",
             "OWN"
           ],
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0004",
+            "2026-06",
             "fork-ulsd-split-01",
             "LEAK"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0001",
+            "2026-06",
             "canonical",
             "ANCESTOR"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0002",
+            "2026-06",
             "canonical",
             "ANCESTOR"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0004",
+            "2026-06",
             "fork-ulsd-split-01",
             "OWN"
           ]
@@ -931,37 +1617,49 @@
         "close_entries": [
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0001",
+            "2026-06",
             "canonical",
             "OWN"
           ],
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0002",
+            "2026-06",
             "canonical",
             "OWN"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0001",
+            "2026-06",
             "canonical",
             "ANCESTOR"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0002",
+            "2026-06",
             "canonical",
             "ANCESTOR"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0003",
+            "2017-08",
             "scn-c-harvey-2017",
             "LEAK"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0004",
+            "2026-06",
             "fork-ulsd-split-01",
             "OWN"
           ]
@@ -969,42 +1667,101 @@
       },
       "cypher_seed_sha256": "e0cc68c70fe25dc29cf6f445223fdde6797d48c2c5865d19e14f624528ef3a3b"
     },
+    "an entry of another period is in the close": {
+      "changed_rows": {
+        "close_entries": [
+          [
+            "PC-2026-06-CANONICAL",
+            "2026-06",
+            "LE-0001",
+            "2026-06",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-CANONICAL",
+            "2026-06",
+            "LE-0002",
+            "2026-05",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "2026-06",
+            "LE-0001",
+            "2026-06",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "2026-06",
+            "LE-0002",
+            "2026-05",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "2026-06",
+            "LE-0004",
+            "2026-06",
+            "fork-ulsd-split-01",
+            "OWN"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "0c05fe9f5b2d53b43cd68a3259b3bd362941f14effdb591be3b5ffaae3e006b7"
+    },
     "an entry of scn-c-harvey-2017 leaks into the close of the Canonical World": {
       "changed_rows": {
         "close_entries": [
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0001",
+            "2026-06",
             "canonical",
             "OWN"
           ],
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0002",
+            "2026-06",
             "canonical",
             "OWN"
           ],
           [
             "PC-2026-06-CANONICAL",
+            "2026-06",
             "LE-0003",
+            "2017-08",
             "scn-c-harvey-2017",
             "LEAK"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0001",
+            "2026-06",
             "canonical",
             "ANCESTOR"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0002",
+            "2026-06",
             "canonical",
             "ANCESTOR"
           ],
           [
             "PC-2026-06-FORK",
+            "2026-06",
             "LE-0004",
+            "2026-06",
             "fork-ulsd-split-01",
             "OWN"
           ]
@@ -1029,6 +1786,21 @@
         "unit_conversions": []
       },
       "cypher_seed_sha256": "9b8a0738b1ef69e5baed46a348ca048bfaf636f122504761e1cbec4f04bb715c"
+    },
+    "owl:sameAs links a record to two things that are no records": {
+      "changed_rows": {
+        "same_as_links": [
+          [
+            "https://ppc.local/id/lot/LOT-44",
+            "https://ppc.local/native/ot_historian/dcs-cdu/TI-101"
+          ],
+          [
+            "https://ppc.local/id/lot/LOT-44",
+            "https://ppc.local/native/ot_historian/dcs-dht/TI-101"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "8dfbe83c1557b68505aa076cb3ba2be8b2d6b4e1f8026c01af2e44a2cfc19c7f"
     },
     "owl:sameAs links two records": {
       "changed_rows": {
@@ -1110,6 +1882,73 @@
       },
       "cypher_seed_sha256": "98131fe2c2b19cdb5f5fd6d8b7de10f205c418e931438c676f3061622ade874c"
     },
+    "the Dataset of a grant is typed as a Unit": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ],
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "001ea3f1e697e4c1dd927f531a02da41455ac7da85abde2a543d5b50d6f4291f"
+    },
     "the answer to a probe was stored before its dataset lost its split": {
       "changed_rows": {
         "access_decisions": [
@@ -1180,6 +2019,10 @@
     "the conflicting area code 510 is resolved to unit 5A": {
       "changed_rows": {},
       "cypher_seed_sha256": "db54ce00291747e0ca98a1b0b856199e123a6357a1e083d597bdd6d7f49076a8"
+    },
+    "the cutoff of a decision is written as a text": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "8e8269439af30bff27368e38e158fd3472d7c99164c90983b6c9fe60b1bfd35b"
     },
     "the decision implements a draft that was never issued": {
       "changed_rows": {},
@@ -1393,6 +2236,10 @@
       },
       "cypher_seed_sha256": "26e1a30cc0edba4ed2bdf5751c82d26f4d0b61034b54f55af6046f6fd489ac78"
     },
+    "the instant of a probe has no time zone": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "f45ababa4399b8396882798e9e808c50ca7fef2340fecbe4d586be0d2ae57007"
+    },
     "the process that consumes a data product is named as its owner": {
       "changed_rows": {},
       "cypher_seed_sha256": "e175440c67c0b0632d11a821aafbac6736618092ef25bc812e535dfd3f72b265"
@@ -1599,22 +2446,26 @@
     "the stored answer is UNRESOLVED where one accepted assertion names one reference": {
       "changed_rows": {},
       "cypher_seed_sha256": "883d3f5cd95cc1887d6d68c643a15aad95a80b1b652a39225661349f326bda80"
+    },
+    "two Datasets share one identifier": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "a98864bebaa631ee092e455b638b5ceecec3534b0d1c87a187cc05cb398506fb"
     }
   },
   "provenance_class": "OBSERVED",
   "query_sha256": {
-    "access_decisions": "af28dc31ec02d4c365e1d171d2381414e4af188c41c5925b322a9de0701ecc5b",
-    "close_entries": "4721d9c4ddc015c2addf775716a9a95551a5eb19f4387024d17e746d070a3065",
-    "data_product_placements": "9bc4b8c8453fa3212d57189248b8a2523553e16888de4a05151d8b7adfc1c39a",
-    "exposure_and_impact": "fb742f1d2e660ca35e3b16f5508ebeb0ae6633879d5ee10bda75d1103c1579d4",
-    "lot_states": "323082dd60e3ef47d619a34ed1f3936cc17defac274beb523e1cbba3b86243e2",
-    "record_classes": "f69f83828a59ac5a42b02caa530a564893175ea09b56bd630d9174324dc73cda",
-    "resolutions": "7cc74592e7e48b88eef35b01f4a10342690413f6a616fe15da8887e78274a719",
-    "revision_states": "86290089002e260b267b3631bd1fa983b2fc2d4a38831f4000a3286e2a9b2aca",
-    "same_as_links": "d9880dc999d92b74738857bb88c969236e5f8ee19322a4335b5c1fe95d39d7e5",
-    "unit_conversions": "ee5341d5d7f97c48eb7ddda486103e94f2997a28a22533ac975afcc2b2f32e55",
-    "used_revisions": "0b94d8659bdabebc1d619ff981b2a70abaea0e1be993166ae988785b53d86d7e",
-    "valid_instructions": "71d8dfec1a5f7f49bd924c32528559f3ae13ef9f43a3e02c34825aba5b137935"
+    "access_decisions": "66dd09ac4b96075d63ff421c2c548435be70ddd788aa70a5cac333506b4468ea",
+    "close_entries": "45ce9d613dc1fa0bec2880c9b73dfbbd1b3542ac7600de2615b924dff40b2dde",
+    "data_product_placements": "8e4daa87249245440628b09cb765fbf5f11bae5e0afdf9959272cb3f09835816",
+    "exposure_and_impact": "bd847f02b78d24955bf6bdabd602d851f6e4edce34916ef071ae8371b6e07a36",
+    "lot_states": "58bf8c3b884a2b4f99cd7840c776f713bd2590d53373152ae430caa306063da5",
+    "record_classes": "f99e7653b54cdf78fc7a99096749e22fa2938569a3db823447f66ee6aed579ea",
+    "resolutions": "1bc1aea16974c3f11dd7ab7906771ac52f14f25692c0b6355c8bad3c96c90822",
+    "revision_states": "acdfadd843a6f51121940528d8d575fae4e4a800744c11b223c9ac50bd4e6f99",
+    "same_as_links": "2f70c2821d68d82e5da9a8207530454f1cc9ae601c41738137392b46889e4166",
+    "unit_conversions": "6d5811d2ced1dfe5c46468ca75bf336a277fd4473fcbd730ab42a95f622a7db4",
+    "used_revisions": "5182937cbfb8d4eb9460699c376796600df52603d610427219d7d09e6906fb99",
+    "valid_instructions": "f0d40ffa49ffcd12e1631468d3e5d9a13c131f61d5a376146ac1e28cd9119929"
   },
   "relate_version": "1.4.0",
   "schema_version": "2.0.0",

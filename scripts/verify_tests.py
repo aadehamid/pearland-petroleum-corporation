@@ -146,16 +146,19 @@ SUITES = {
                            "verification/crosshair/contracts.toml")),
     "v2-semantic": Suite("WM2-ONT-01 · v2 semantic release: the EPM adapter pins, Crosswalk Assertions, the eight "
                          "release gates in pyshacl, Oxigraph SPARQL and the recorded Relate Cypher runs, the "
-                         "RDF-to-LPG loss report and their negative controls",
+                         "RDF-to-LPG loss report, the sweep of one-statement changes and their negative controls",
                          ("tests/test_wm2_03_semantic_release.py", "tests/test_wm2_03_mutation_controls.py"),
                          ("rdflib", "pyshacl", "pyoxigraph", "jsonschema", "referencing", "pyyaml", "deltalake", "pyarrow"),
-                         ("integration/v2/semantic_release.py", "integration/v2/crosswalks.py",
+                         # Every repository module the two test modules load, and every file those modules read.
+                         ("integration/__init__.py", "integration/v2/__init__.py",
+                          "integration/v2/semantic_release.py", "integration/v2/crosswalks.py",
                           "integration/v2/authority.py", "integration/v2/workforce.py", "integration/v2/clocks.py",
+                          "integration/v2/world_calendar.py",
                           "scripts/build_semantic_release.py", "scripts/wm2_03_mutation_controls.py",
                           "scripts/wm2_mutation_controls.py", "tests/test_wm2_03_relate_live.py",
                           "semantic/ontology/v2/ppc_bridge.ttl", "semantic/shapes/v2/ppc_bridge.shacl.ttl",
                           "semantic/gates/v2/scenario.ttl", "semantic/gates/v2/expected_rows.json",
-                          "semantic/gates/v2/relate_broken_gates.json",
+                          "semantic/gates/v2/relate_broken_gates.json", "semantic/gates/v2/sweep_record.json",
                           *(f"semantic/gates/v2/{folder}/{name}.{ending}"
                             for folder, ending in (("sparql", "rq"), ("cypher", "cypher"))
                             for name in ("access_decisions", "close_entries", "data_product_placements",
@@ -169,6 +172,10 @@ SUITES = {
                           "semantic/release/v2/relate_evidence.json",
                           "schemas/v2/common.schema.json", "schemas/v2/crosswalk_assertion.schema.json",
                           "schemas/v2/semantic_adapter_v2.schema.json", "schemas/v2/semantic_release.schema.json",
+                          # integration/v2/workforce.py loads these into one registry to check the workforce slice.
+                          "schemas/v2/workforce_v2.schema.json", "schemas/v2/workforce_v2_role.schema.json",
+                          "schemas/v2/access_grant.schema.json", "schemas/v2/release_authorization.schema.json",
+                          "schemas/v2/operational_permit.schema.json", "schemas/v2/r22_decision_record.schema.json",
                           "fixtures/golden/workforce_v2.json")),
 }
 # "crosshair" is recorded by verification/crosshair/report.py when check.sh runs every module.

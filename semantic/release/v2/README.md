@@ -15,7 +15,7 @@ The inputs are in other folders:
 - `semantic/ontology/v2/ppc_bridge.ttl` is the bridge ontology.
 - `semantic/shapes/v2/ppc_bridge.shacl.ttl` holds the shapes that `pyshacl` checks.
 - `semantic/crosswalks/v2/crosswalk_assertions.yaml` holds the Crosswalk Assertion seeds.
-- `semantic/gates/v2/` holds the gate scenario, the SPARQL and Cypher queries, the expected rows and `relate_broken_gates.json`.
+- `semantic/gates/v2/` holds the gate scenario, the SPARQL and Cypher queries, the expected rows, `relate_broken_gates.json` and `sweep_record.json`.
 - `semantic/adapters/v2/epm.adapter.json` pins the upstream release `downstream-ontology-1.0.1`.
 
 ## The gates
@@ -26,7 +26,21 @@ Eight release gates and one unit-conversion rule must pass before the build writ
 2. Oxigraph answers the SPARQL queries.
 3. Relate answers the Cypher queries on the property graph that the release graph is projected to.
 
-The answers are compared with `semantic/gates/v2/expected_rows.json`. A person wrote those rows from the scenario. No program writes or changes them.
+The answers are compared with `semantic/gates/v2/expected_rows.json`. The coding agent worked those rows out from the scenario and wrote them by hand. No program writes or changes them, and no person has checked them row by row.
+
+The build also stops when the ontology, the shapes, the scenario or the release graph holds an `owl:imports` statement, and when the adapter record is no sound pin of the upstream release.
+
+## One rule for all engines
+
+The three engines and the Python rules of `WM2-02` read a value in different ways. Relate holds two values of one property as a list, compares an instant as text and holds no statement about a thing without a class. The Python rules trim a name and fold its letter case. So the release rests on one rule:
+
+> On a graph that conforms to the shapes, `pyshacl`, Oxigraph, Relate and the Python rules give the same answers, and the property graph carries the whole graph. `pyshacl` refuses every other graph.
+
+Three shapes carry the rule. Every subject is a record with a class and one identifier. An identifier names one record. And a closed shape lists every property a record may state, with one datatype and one spelling for each value.
+
+A sweep tests the rule. It changes one statement of the stated graph at a time, in 9073 ways, and asks `pyshacl` about each changed graph. `pyshacl` refuses 6707 of them. On each of the other 2366 the Python rules, Oxigraph and Relate must agree, and they do. `semantic/gates/v2/sweep_record.json` is the record of that run. It names the SHA-256 of the ontology, of the shapes, of each query, of the Python rule modules and of the list of changes. The tests run a sample of 565 changes on every run and fail when the record is of another state of those files.
+
+The sweep changes one statement at a time and takes its values from the graph. It does not try two changes together.
 
 ## Check the release
 
@@ -43,11 +57,12 @@ uv run --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --
 Relate is a program outside the Python packages, and CI does not install it. CI reads two recorded runs in its place:
 
 - `relate_evidence.json` for the sound release graph.
-- `semantic/gates/v2/relate_broken_gates.json` for each of the 64 broken gates that the property graph can show.
+- `semantic/gates/v2/relate_broken_gates.json` for each of the 84 broken gates that the property graph can show.
+- `semantic/gates/v2/sweep_record.json` for the whole sweep.
 
-Each record names the SHA-256 of the seed statements and of each Cypher query it was made from. If the scenario, a broken gate, the projection or a query changes, the record is stale and the tests fail until someone records a new run.
+Each of the first two names the SHA-256 of the seed statements and of each Cypher query it was made from. If the scenario, a broken gate, the projection or a query changes, the record is stale and the tests fail until someone records a new run. The sweep record is stale after a change to the ontology, the shapes, a query, the scenario, the Crosswalk Assertions or one of `integration/v2/semantic_release.py`, `crosswalks.py`, `authority.py` and `clocks.py`.
 
-Where Relate v1.4.0 is installed, `scripts/check.sh` also runs `tests/test_wm2_03_relate_live.py`. That file asks Relate itself and compares its answers with both records. It also changes three Cypher rules, one at a time in a disposable copy, and requires Relate to give other answers each time.
+Where Relate v1.4.0 is installed, `scripts/check.sh` also runs `tests/test_wm2_03_relate_live.py`. That file asks Relate itself and compares its answers with both records. It runs the sample of the sweep with Relate. It also makes 12 changes to a Cypher rule, the scenario or the reader of Relate's answers, one at a time in a disposable copy, and requires a test that asks Relate to fail each time.
 
 ## After a change
 
@@ -56,6 +71,10 @@ If you change the ontology, the shapes, the scenario, the Crosswalk Assertions, 
 1. If the change is meant to change an answer, edit `semantic/gates/v2/expected_rows.json` by hand first.
 2. Run `python3 scripts/build_semantic_release.py --record-relate`. It writes all three files in this folder, and it writes nothing if a gate finds something.
 3. Run `python3 -m tests.test_wm2_03_relate_live --record`. It writes `semantic/gates/v2/relate_broken_gates.json`.
-4. Run `scripts/check.sh`.
+4. Run `python3 -m tests.test_wm2_03_relate_live --sweep`. It takes about nine minutes on 24 processors. It writes `semantic/gates/v2/sweep_record.json` only when no two engines disagree, and it prints each disagreement otherwise. A disagreement means a shape is missing: tighten the shapes until `pyshacl` refuses that graph, or change the engines until they agree.
+5. If the counts of the sweep changed, update `STATED_STATEMENTS`, `CHANGES_BY_KIND` and `SAMPLED_AND_ACCEPTED` in `tests/test_wm2_03_semantic_release.py`.
+6. Run `scripts/check.sh`.
+
+A change to `integration/v2/authority.py` or `integration/v2/clocks.py` alone needs step 4, because the sweep compares those rules with the graph engines.
 
 A change to the meaning of a term, a new upstream release or a new gate also needs a new `semantic_release_version` in `integration/v2/semantic_release.py`.

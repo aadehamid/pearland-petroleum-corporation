@@ -2,7 +2,7 @@
 
 Property ID: ``WM2-ONT-01``. Decision: ADR-0097.
 
-The oracle is ``semantic/gates/v2/expected_rows.json``. A person wrote those rows from the
+The oracle is ``semantic/gates/v2/expected_rows.json``. Those rows were written by hand from the
 scenario, and no program wrote or changed them. Each gate is asked three ways: ``pyshacl``
 validates the release graph against the shapes, Oxigraph answers the SPARQL queries and Relate
 answers the Cypher queries. The tests then break each gate on purpose, one change at a time,
@@ -14,23 +14,38 @@ for the sound release graph and ``semantic/gates/v2/relate_broken_gates.json`` f
 gate. Both records are tied by SHA-256 to the seed statements and the Cypher texts they were
 made from, so a changed scenario, fixture, projection or query makes them stale.
 ``tests/test_wm2_03_relate_live.py`` runs Relate itself and writes the second record.
+
+The engines are also compared with each other. On a graph the shapes accept, Oxigraph and
+Relate must return the same rows, and the Python rules of issue 265 must give the same
+answers. For each broken gate the rows of Oxigraph and the recorded rows of Relate are
+compared exactly, and ``ENGINES_DIFFER`` names every query on which the two differ and why.
+The sweep at the end changes one statement of the stated graph at a time. It asks ``pyshacl``
+about each changed graph and, where ``pyshacl`` accepts it, compares the engines. This file
+runs a sample of the sweep without Relate. ``semantic/gates/v2/sweep_record.json`` is the
+record of the whole sweep with Relate, tied by SHA-256 to the rules it was run on.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import logging
+import os
 import tempfile
 import unittest
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import timedelta, timezone
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator, Sequence
 
 import rdflib
-from rdflib.namespace import OWL, RDF
+from rdflib.namespace import OWL, RDF, RDFS, XSD
 
-from integration.v2 import authority as au
 from integration.v2 import clocks, crosswalks as xw, semantic_release as sr
 from integration.v2 import workforce as wf
 
@@ -85,22 +100,32 @@ class Broken:
     """One change that breaks one gate.
 
     ``stage`` says where the change is made: in the hand-written scenario before the answers
-    are computed, or in the finished release graph, which is how a stored answer is changed.
-    ``shapes`` are the shapes that must report it and no other shape may. ``rows`` gives, for
-    each SPARQL and Cypher query that must show the change, a text one of its differences
-    from the expected rows must hold.
+    are computed, in the stated graph, which holds the Crosswalk Assertions too, or in the
+    finished release graph, which is how a stored answer is changed. ``shapes`` are the shapes
+    that must report it and no other shape may. ``rows`` gives, for each SPARQL query that
+    must show the change, a text one of its differences from the expected rows must hold.
+    The Cypher queries must show the same, except where ``relate_rows`` says what Relate
+    shows instead. ``ENGINES_DIFFER`` then gives the reason for each query that differs.
     """
     name: str
     stage: str
     change: Callable[[rdflib.Graph], None]
     shapes: frozenset[str]
     rows: dict[str, str] = field(default_factory=dict)
+    relate_rows: dict[str, str] | None = None
+
+    def rows_of_relate(self) -> dict[str, str]:
+        return self.rows if self.relate_rows is None else self.relate_rows
 
     def graph(self) -> rdflib.Graph:
         if self.stage == "scenario":
             scenario = sr.load_scenario()
             self.change(scenario)
             return sr.release_graph(scenario=scenario)
+        if self.stage == "stated":
+            graph = sr.stated_graph()
+            self.change(graph)
+            return sr.release_graph(stated=graph)
         graph = copy_of(release())
         self.change(graph)
         return graph
@@ -141,6 +166,14 @@ def same_as(graph: rdflib.Graph) -> None:
 
 def same_as_between_records(graph: rdflib.Graph) -> None:
     graph.add((rec("lot/LOT-44"), OWL.sameAs, rec("lot/LOT-51")))
+
+
+NATIVE_TAGS = ("https://ppc.local/native/ot_historian/dcs-cdu/TI-101", "https://ppc.local/native/ot_historian/dcs-dht/TI-101")
+
+
+def same_as_from_a_record_to_two_things(graph: rdflib.Graph) -> None:
+    for tag in NATIVE_TAGS:
+        graph.add((rec("lot/LOT-44"), OWL.sameAs, rdflib.URIRef(tag)))
 
 
 def drop_record(path: str) -> Callable[[rdflib.Graph], None]:
@@ -193,6 +226,50 @@ def late_reliance(graph: rdflib.Graph) -> None:
 
 def used_without_a_link(graph: rdflib.Graph) -> None:
     graph.add((DEC, PROV.used, rec("revision/REV-B1")))
+
+
+def put(path: str, name: str, value: Any) -> Callable[[rdflib.Graph], None]:
+    return lambda graph: replace(graph, rec(path), B[name], value)
+
+
+def also(path: str, name: str, value: Any) -> Callable[[rdflib.Graph], None]:
+    return lambda graph: graph.add((rec(path), B[name], value))
+
+
+def class_of_another_namespace(graph: rdflib.Graph) -> None:
+    graph.add((rec("lot/LOT-52"), RDF.type, rdflib.URIRef("https://example.org/ontology#Batch")))
+
+
+def option_that_is_a_blank_node(graph: rdflib.Graph) -> None:
+    graph.add((DEC, B.consideredOption, rdflib.BNode("no-record")))
+
+
+def grant_for_a_dataset_that_is_no_record(graph: rdflib.Graph) -> None:
+    replace(graph, rec("access-grant/AG-G01"), B.ofDataset, rec("dataset/unknown"))
+
+
+def dataset_typed_as_a_unit(graph: rdflib.Graph) -> None:
+    graph.remove((rec("dataset/commercial_orders"), RDF.type, B.Dataset))
+    graph.add((rec("dataset/commercial_orders"), RDF.type, B.Unit))
+
+
+def two_revocation_recordings(graph: rdflib.Graph) -> None:
+    """Two recording instants and one effective instant, all a year after the instant asked about."""
+    release_authorization = rec("release-authorization/RA-LOT-51-1")
+    graph.add((release_authorization, B.revocationRecordedAtUtc, instant("2027-06-16T15:00:00.000000Z")))
+    graph.add((release_authorization, B.revocationRecordedAtUtc, instant("2027-06-17T15:00:00.000000Z")))
+    graph.add((release_authorization, B.revocationEffectiveAtUtc, instant("2027-06-16T15:00:00.000000Z")))
+
+
+def conflict_without_a_reference(graph: rdflib.Graph) -> None:
+    """A CONFLICT assertion for the identifier of XW-0001 that names no reference and no relation."""
+    accepted, conflict = rec("crosswalk-assertion/XW-0001"), rec("crosswalk-assertion/XW-9001")
+    graph.add((conflict, RDF.type, B.CrosswalkAssertion))
+    graph.add((conflict, B.recordId, rdflib.Literal("XW-9001")))
+    graph.add((conflict, B.status, rdflib.Literal("CONFLICT")))
+    for name in ("sourceSystem", "sourceNamespace", "nativeId", "stewardRef", "provenanceClass", "validFromUtc"):
+        for value in graph.objects(accepted, B[name]):
+            graph.add((conflict, B[name], value))
 
 
 BROKEN: tuple[Broken, ...] = (
@@ -259,7 +336,8 @@ BROKEN: tuple[Broken, ...] = (
     Broken("the decision implements an Option", "scenario", implement("option/OPT-0001"),
            frozenset({"Gate1DecisionHasCutoffAndDecider", "Gate1ImplementedInstructionValidAtCutoff"})),
     # Gate 5
-    Broken("owl:sameAs links a native tag to a canonical tag", "release", same_as, frozenset({"Gate5NoSameAs"}),
+    Broken("owl:sameAs links a native tag to a canonical tag", "release", same_as,
+           frozenset({"Gate5NoSameAs", "OneValueOneDatatypeOneSpelling", "RecordHasOneIdentifier"}),
            {"same_as_links": "unexpected row: (https://ppc.local/native/ot_historian/dcs-cdu/TI-101 [string], "
                              "https://ppc.local/id/tag/REFA.CDU.TI_1002.PV [string])"}),
     Broken("the colliding tag TI-101 is merged into one of its two meanings", "release",
@@ -324,15 +402,22 @@ BROKEN: tuple[Broken, ...] = (
     # Gate 8
     Broken("an entry of a fork leaks into the close of its parent", "scenario", include("PC-2026-06-CANONICAL", "LE-0004"),
            frozenset({"Gate8CloseIncludesOnlyItsOwnLine"}),
-           {"close_entries": "unexpected row: (PC-2026-06-CANONICAL [string], LE-0004 [string], fork-ulsd-split-01 [string], LEAK [string])"}),
+           {"close_entries": "unexpected row: (PC-2026-06-CANONICAL [string], 2026-06 [string], LE-0004 [string], 2026-06 [string], "
+                             "fork-ulsd-split-01 [string], LEAK [string])"}),
     Broken("an entry of scn-c-harvey-2017 leaks into the close of the Canonical World", "scenario", include("PC-2026-06-CANONICAL", "LE-0003"),
            frozenset({"Gate8CloseIncludesOnlyItsOwnLine"}),
-           {"close_entries": "unexpected row: (PC-2026-06-CANONICAL [string], LE-0003 [string], scn-c-harvey-2017 [string], LEAK [string])"}),
+           {"close_entries": "unexpected row: (PC-2026-06-CANONICAL [string], 2026-06 [string], LE-0003 [string], 2017-08 [string], "
+                             "scn-c-harvey-2017 [string], LEAK [string])"}),
     Broken("an entry of a sibling Branch leaks into the close of a fork", "scenario", include("PC-2026-06-FORK", "LE-0003"),
            frozenset({"Gate8CloseIncludesOnlyItsOwnLine"}),
-           {"close_entries": "unexpected row: (PC-2026-06-FORK [string], LE-0003 [string], scn-c-harvey-2017 [string], LEAK [string])"}),
-    Broken("owl:sameAs links two records", "release", same_as_between_records, frozenset({"Gate5NoSameAs"}),
+           {"close_entries": "unexpected row: (PC-2026-06-FORK [string], 2026-06 [string], LE-0003 [string], 2017-08 [string], "
+                             "scn-c-harvey-2017 [string], LEAK [string])"}),
+    Broken("owl:sameAs links two records", "release", same_as_between_records,
+           frozenset({"Gate5NoSameAs", "OneValueOneDatatypeOneSpelling"}),
            {"same_as_links": "unexpected row: (https://ppc.local/id/lot/LOT-44 [string], https://ppc.local/id/lot/LOT-51 [string])"}),
+    Broken("owl:sameAs links a record to two things that are no records", "release", same_as_from_a_record_to_two_things,
+           frozenset({"Gate5NoSameAs", "OneValueOneDatatypeOneSpelling", "RecordHasOneIdentifier"}),
+           {"same_as_links": f"unexpected row: (https://ppc.local/id/lot/LOT-44 [string], {NATIVE_TAGS[1]} [string])"}),
     Broken("a resolution probe has no answer", "release", drop_record("identity-resolution/P5-05"), frozenset({"Gate5ProbeHasOneAnswer"})),
     Broken("an identity resolution names no reference", "release", drop("identity-resolution/P5-05", "resolvedRef"), frozenset({"Gate5IdentityResolutionShape"})),
     Broken("a Crosswalk Assertion states owl:sameAs", "release",
@@ -360,7 +445,7 @@ BROKEN: tuple[Broken, ...] = (
            {"record_classes": "unexpected row: (INS-0002 [string], Decision [string])"}),
     Broken("a Branch has no branch identifier", "scenario", drop("branch/scn-c-harvey-2017", "branchId"), frozenset({"Gate8BranchShape"})),
     Broken("a ledger entry names no Branch", "scenario", drop("ledger-entry/LE-0002", "onBranch"), frozenset({"Gate8CloseIncludesOnlyItsOwnLine", "Gate8LedgerEntryShape"}),
-           {"close_entries": "expected row is missing: (PC-2026-06-CANONICAL [string], LE-0002 [string]"}),
+           {"close_entries": "expected row is missing: (PC-2026-06-CANONICAL [string], 2026-06 [string], LE-0002 [string]"}),
     Broken("a unit has no code", "scenario", drop("unit/P1", "unitCode"), frozenset({"UnitShape"}),
            {"unit_conversions": "expected row is missing"}),
     # The unit rule
@@ -368,6 +453,68 @@ BROKEN: tuple[Broken, ...] = (
            frozenset({"UnitConversionShape"}), {"unit_conversions": "expected row is missing"}),
     Broken("an observation has no unit", "scenario", drop("observation/OBS-0001", "inUnit"),
            frozenset({"ObservationShape"}), {"unit_conversions": "expected row is missing"}),
+    # Every record: a class, one identifier, and each value once, with one datatype and in one spelling.
+    Broken("a record states a property no engine reads", "scenario", also("lot/LOT-52", "reviewNote", rdflib.Literal("checked")),
+           frozenset({"OneValueOneDatatypeOneSpelling"})),
+    Broken("a Lot is asked about at two instants", "scenario", also("lot/LOT-52", "atUtc", instant("2026-06-17T15:00:00.000000Z")),
+           frozenset({"Gate3LotShape", "OneValueOneDatatypeOneSpelling"}),
+           {"lot_states": "unexpected row: (LOT-52 [string], QUALITY_HOLD [string], 0 [integer], False [boolean])"}, relate_rows={}),
+    Broken("the cutoff of a decision is written as a text", "scenario",
+           put("decision/DEC-0001", "cutoffUtc", rdflib.Literal("2026-06-14T15:00:00.000000Z")),
+           frozenset({"Gate1DecisionHasCutoffAndDecider", "Gate1ImplementedInstructionValidAtCutoff", "OneValueOneDatatypeOneSpelling"}),
+           {"valid_instructions": "expected row is missing: (DEC-0001 [string], INS-0001 [string])",
+            "revision_states": "unexpected row: (DEC-0001 [string], REV-A1 [string], null)"}, relate_rows={}),
+    Broken("the instant of a probe has no time zone", "scenario",
+           put("access-probe/P6-01", "atUtc", rdflib.Literal("2026-06-14T15:00:00", datatype=XSD.dateTime)),
+           frozenset({"OneValueOneDatatypeOneSpelling"})),
+    Broken("a grant names its person in small letters", "scenario", set_text("access-grant/AG-G01", "principalPersonId", "per-114"),
+           frozenset({"Gate1RelianceOnRevisionAvailableAtCutoff", "Gate6StoredAnswerIsTheAnswerOfTheGrants", "OneValueOneDatatypeOneSpelling"}),
+           {"revision_states": "unexpected row: (DEC-0001 [string], REV-A1 [string], EXCLUDED_NO_ACCESS [string])",
+            "access_decisions": "unexpected row: (P6-01 [string], DENY [string])"}),
+    Broken("a grant covers every action", "scenario", set_text("access-grant/AG-G01", "action", "*"),
+           frozenset({"Gate1RelianceOnRevisionAvailableAtCutoff", "Gate6StoredAnswerIsTheAnswerOfTheGrants", "OneValueOneDatatypeOneSpelling"}),
+           {"revision_states": "unexpected row: (DEC-0001 [string], REV-A1 [string], EXCLUDED_NO_ACCESS [string])",
+            "access_decisions": "unexpected row: (P6-01 [string], DENY [string])"}),
+    Broken("an amount has ten decimal places", "scenario", put("impact/IMP-0001", "amount", rdflib.Literal(Decimal("1250000.0000000001"))),
+           frozenset({"OneValueOneDatatypeOneSpelling"}),
+           {"exposure_and_impact": "unexpected row: (IMP-0001 [string], QUANTIFIED_IMPACT [string], 1250000.0000000001 [decimal]"}),
+    Broken("a conversion factor is no number", "scenario",
+           put("unit-conversion/ppmw-to-P1", "factor", rdflib.Literal("NaN", datatype=XSD.decimal)),
+           frozenset({"OneValueOneDatatypeOneSpelling"}), {"unit_conversions": "which is no finite number"}),
+    Broken("a grant points at a Dataset that is no record", "scenario", grant_for_a_dataset_that_is_no_record,
+           frozenset({"Gate1RelianceOnRevisionAvailableAtCutoff", "Gate6AccessGrantShape", "RecordHasOneIdentifier"}),
+           {"revision_states": "unexpected row: (DEC-0001 [string], REV-A1 [string], EXCLUDED_NO_ACCESS [string])",
+            "access_decisions": "unexpected row: (P6-01 [string], DENY [string])"}),
+    Broken("a record has a class of another namespace", "scenario", class_of_another_namespace, frozenset({"RecordHasOneIdentifier"})),
+    Broken("a decision considered a blank node", "scenario", option_that_is_a_blank_node,
+           frozenset({"Gate1DecisionHasCutoffAndDecider", "OneValueOneDatatypeOneSpelling", "RecordHasOneIdentifier"})),
+    Broken("two Datasets share one identifier", "scenario", set_text("dataset/finance_close", "recordId", "commercial_orders"),
+           frozenset({"Gate6StoredAnswerIsTheAnswerOfTheGrants", "RecordIdentifierNamesOneRecord"})),
+    Broken("a Dataset identifier is written in capital letters", "scenario", set_text("dataset/r25_scores", "recordId", "R25_SCORES"),
+           frozenset({"Gate6DatasetShape"})),
+    Broken("the Dataset of a grant is typed as a Unit", "scenario", dataset_typed_as_a_unit,
+           frozenset({"Gate1RevisionShape", "Gate6AccessGrantShape", "Gate6ProbeHasOneAnswer", "UnitShape"}),
+           {"revision_states": "expected row is missing: (DEC-0001 [string], REV-A1 [string], RELIED_ON [string])",
+            "access_decisions": "expected row is missing: (P6-01 [string], ALLOW [string])"}),
+    # What a probe asks, and the clocks of a record.
+    Broken("a resolution probe names no native identifier", "stated", drop("resolution-probe/P5-01", "nativeId"),
+           frozenset({"Gate5ProbeHasOneAnswer"}), {"resolutions": "expected row is missing: (P5-01 [string], ppc:unit/5A [string])"}),
+    Broken("an access probe names no person", "scenario", drop("access-probe/P6-01", "principalPersonId"),
+           frozenset({"Gate6ProbeHasOneAnswer"}), {"access_decisions": "expected row is missing: (P6-01 [string], ALLOW [string])"}),
+    Broken("a Release Authorization in force holds two revocation recording instants", "scenario", two_revocation_recordings,
+           frozenset({"Gate3ReleaseAuthorizationShape", "OneValueOneDatatypeOneSpelling"})),
+    Broken("a revision is ingested before it is delivered", "scenario",
+           put("revision/REV-B1", "ingestedAtUtc", instant("2026-06-01T00:00:00.000000Z")), frozenset({"Gate1RevisionShape"})),
+    Broken("a DENY grant has no recording instant", "scenario", drop("access-grant/AG-G03", "recordedAtUtc"),
+           frozenset({"Gate6AccessGrantShape", "Gate6StoredAnswerIsTheAnswerOfTheGrants"}),
+           {"revision_states": "unexpected row: (DEC-0001 [string], REV-D1 [string], ACCESSIBLE_NOT_RELIED_ON [string])",
+            "access_decisions": "unexpected row: (P6-02 [string], ALLOW [string])"}),
+    Broken("a conflicting assertion names no reference", "stated", conflict_without_a_reference,
+           frozenset({"Gate5CrosswalkAssertionShape"}), {"resolutions": "unexpected row: (P5-01 [string], UNRESOLVED [string])"}),
+    Broken("an entry of another period is in the close", "scenario", set_text("ledger-entry/LE-0002", "period", "2026-05"),
+           frozenset({"Gate8CloseIncludesOnlyItsOwnLine"}),
+           {"close_entries": "unexpected row: (PC-2026-06-CANONICAL [string], 2026-06 [string], LE-0002 [string], 2026-05 [string], "
+                             "canonical [string], OWN [string])"}),
 )
 
 
@@ -408,10 +555,31 @@ def schema_errors(schema_path: Path, document: Any) -> list[str]:
 
 
 BROKEN_RELATE_PATH = sr.GATES_DIR / "relate_broken_gates.json"
-# A statement about a thing that is no record is not projected, so the property graph cannot show it.
-# The loss report lists it, and the release stops there.
-NOT_PROJECTED = "owl:sameAs links a native tag to a canonical tag"
-PROJECTED = tuple(broken for broken in BROKEN if broken.name != NOT_PROJECTED)
+# A statement about a thing that is no record, a class of a namespace the projection does not name and a statement
+# that points at a blank node are not projected, so the property graph cannot show them. The loss report lists
+# each, and the release stops there. pyshacl refuses all three.
+SAME_AS_OF_NO_RECORD = "owl:sameAs links a native tag to a canonical tag"
+NOT_PROJECTED = frozenset({SAME_AS_OF_NO_RECORD, "a record has a class of another namespace", "a decision considered a blank node"})
+PROJECTED = tuple(broken for broken in BROKEN if broken.name not in NOT_PROJECTED)
+
+# Every query on which Oxigraph and Relate answer a broken gate differently, with the reason. pyshacl refuses each
+# of these graphs, so none is a graph the engines must agree on. A fixture that is not listed here gets the same
+# rows from both engines for all twelve queries, which BrokenGateTests checks.
+# Relate holds an instant as UTC text, so a cutoff that is written as a text gives the statements of the sound
+# graph. The datatype is kept in the catalog only, which the loss report says. pyshacl refuses the graph.
+SEED_OF_THE_SOUND_GRAPH = "the cutoff of a decision is written as a text"
+_TEXT_CUTOFF = ("Relate holds every instant as text, so it is loaded with the statements of the sound graph and gives the "
+                "sound rows. Oxigraph does not compare a text with an instant.")
+ENGINES_DIFFER: dict[tuple[str, str], str] = {
+    ("a Lot is asked about at two instants", "lot_states"):
+        "Oxigraph answers once for each of the two instants, which gives two rows. Relate holds the two instants as one "
+        "list, which gives one row.",
+    ("the cutoff of a decision is written as a text", "valid_instructions"): _TEXT_CUTOFF,
+    ("the cutoff of a decision is written as a text", "revision_states"): _TEXT_CUTOFF,
+    ("a conversion factor is no number", "unit_conversions"):
+        "Each engine returns NaN in the row, and the reader of the rows refuses it from either, so there are no two "
+        "answers to compare.",
+}
 
 
 def recorded_broken_run(name: str, record: dict[str, Any] | None = None, sound: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -429,6 +597,376 @@ def recorded_broken_run(name: str, record: dict[str, Any] | None = None, sound: 
         "query_sha256": record["query_sha256"],
         "rows": {**sound["rows"], **entry["changed_rows"]},
     }
+
+
+# ---------------------------------------------------------------------------------------
+# One statement changed at a time
+# ---------------------------------------------------------------------------------------
+
+# The shapes that hold a stored answer to the rule. Each recomputes the answer in SPARQL.
+STORED_ANSWER_SHAPES = frozenset({
+    "Gate6StoredAnswerIsTheAnswerOfTheGrants", "Gate5CollidingIdentifierStaysUnresolved",
+    "Gate5ResolutionRestsOnOneAcceptedAssertion", "Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt",
+})
+
+
+@dataclass(frozen=True)
+class Change:
+    """One statement of the stated graph taken away, added or replaced."""
+    kind: str
+    subject: Any
+    predicate: Any
+    old: Any
+    new: Any
+
+    def apply(self, graph: rdflib.Graph) -> None:
+        if self.old is not None:
+            graph.remove((self.subject, self.predicate, self.old))
+        if self.new is not None:
+            graph.add((self.subject, self.predicate, self.new))
+
+    def label(self) -> str:
+        old = "nothing" if self.old is None else self.old.n3()
+        new = "nothing" if self.new is None else self.new.n3()
+        return f"{self.kind}: <{self.subject}> <{self.predicate}> {old} becomes {new}"
+
+
+def _term_key(term: Any) -> tuple[str, str]:
+    return (type(term).__name__, term.n3())
+
+
+def other_spellings(value: Any) -> list[tuple[str, Any]]:
+    """Return the ways one value is written wrongly: another kind, another datatype or another spelling."""
+    if isinstance(value, rdflib.URIRef):
+        return [("a text in the place of a record", rdflib.Literal(str(value))),
+                ("a blank node in the place of a record", rdflib.BNode("changed")),
+                ("a thing that is no record", rdflib.URIRef(str(value) + "-unknown"))]
+    found: list[tuple[str, Any]] = [("a record in the place of a value", rec("lot/LOT-44"))]
+    if value.datatype == XSD.dateTime:
+        moment = value.toPython()
+        found += [
+            ("an instant as a text", rdflib.Literal(str(value))),
+            ("an instant in another offset", rdflib.Literal(moment.astimezone(timezone(timedelta(hours=-5))))),
+            ("an instant without a zone", rdflib.Literal(moment.replace(tzinfo=None))),
+            ("a date in the place of an instant", rdflib.Literal(moment.date())),
+            ("an instant one microsecond later", rdflib.Literal(moment + timedelta(microseconds=1))),
+            ("an instant one microsecond earlier", rdflib.Literal(moment - timedelta(microseconds=1))),
+        ]
+    elif value.datatype == XSD.decimal:
+        number = value.toPython()
+        found += [
+            ("a decimal as a text", rdflib.Literal(str(value))),
+            ("a decimal as a double", rdflib.Literal(float(number))),
+            ("a decimal with ten decimal places", rdflib.Literal(number + Decimal("0.0000000001"))),
+            ("a decimal that is no number", rdflib.Literal("NaN", datatype=XSD.decimal)),
+            ("a decimal of twelve digits", rdflib.Literal(number + Decimal("100000000000"))),
+        ]
+    elif value.datatype == XSD.boolean:
+        found += [("a boolean as a text", rdflib.Literal(str(value))), ("the other boolean", rdflib.Literal(not value.toPython())),
+                  ("a number in the place of a boolean", rdflib.Literal(1))]
+    else:
+        text = str(value)
+        found += [
+            ("a text with a space after it", rdflib.Literal(text + " ")),
+            ("a text with a space before it", rdflib.Literal(" " + text)),
+            ("a text with a line break after it", rdflib.Literal(text + "\n")),
+            ("a text with a language tag", rdflib.Literal(text, lang="en")),
+            ("a wildcard", rdflib.Literal("*")),
+            ("an empty text", rdflib.Literal("")),
+        ]
+        if text:
+            # A value of the same form that no other record states: a digit after a digit, a letter of the same case after a letter.
+            more = "9" if text[-1].isdigit() else ("X" if text.isupper() else "x")
+            found.append(("a value no other record states", rdflib.Literal(text + more)))
+        if text.swapcase() != text:
+            found.append(("a text in the other letter case", rdflib.Literal(text.swapcase())))
+        if text.isdigit():
+            found.append(("a number in the place of a text", rdflib.Literal(int(text))))
+    return found
+
+
+def one_statement_changes(stated: rdflib.Graph) -> list[Change]:
+    """Return every change the sweep makes to the stated graph, in a fixed order.
+
+    Each statement is taken away. It is given a second value. Its value is replaced by other
+    values the same property has elsewhere: by all of them when there are at most five, and
+    by the two nearest in sorted order when there are more. Its value is written in each way
+    :func:`other_spellings` gives, except for a class statement. And an instant is replaced
+    by the nearest other instants of the whole graph.
+    """
+    triples = sorted(stated, key=lambda triple: (str(triple[0]), str(triple[1]), _term_key(triple[2])))
+    values: dict[Any, list[Any]] = {}
+    for _, predicate, value in triples:
+        if value not in values.setdefault(predicate, []):
+            values[predicate].append(value)
+    for found in values.values():
+        found.sort(key=_term_key)
+    instants = sorted({value for _, _, value in triples if isinstance(value, rdflib.Literal) and value.datatype == XSD.dateTime},
+                      key=lambda value: value.toPython())
+    changes: list[Change] = []
+    for subject, predicate, value in triples:
+        changes.append(Change("the statement is taken away", subject, predicate, value, None))
+        choices = values[predicate]
+        others = [choice for choice in choices if choice != value]
+        if others:
+            at = choices.index(value)
+            near = [choices[(at + 1) % len(choices)], choices[(at - 1) % len(choices)]]
+            swaps = others if len(others) <= 5 else list(dict.fromkeys(near))
+            changes += [Change("another value of the same property", subject, predicate, value, other) for other in swaps]
+            changes.append(Change("a second value", subject, predicate, None, near[0]))
+        elif isinstance(value, rdflib.Literal) and value.datatype in (None, XSD.string):
+            changes.append(Change("a second value", subject, predicate, None, rdflib.Literal(str(value) + "-2")))
+        if predicate != RDF.type:
+            changes += [Change(kind, subject, predicate, value, new) for kind, new in other_spellings(value)]
+        if value in instants:
+            # The instant just before and just after in the whole graph, whatever property states it. A probe then
+            # asks exactly at the start or the end of a grant, where a rule that reads < for <= would show.
+            at = instants.index(value)
+            for other in dict.fromkeys((instants[(at + 1) % len(instants)], instants[(at - 1) % len(instants)])):
+                if other != value:
+                    changes.append(Change("the nearest other instant of the graph", subject, predicate, value, other))
+    return changes
+
+
+@lru_cache(maxsize=1)
+def stated() -> rdflib.Graph:
+    return sr.stated_graph()
+
+
+@lru_cache(maxsize=1)
+def all_changes() -> tuple[Change, ...]:
+    return tuple(one_statement_changes(stated()))
+
+
+def sampled_changes() -> list[int]:
+    """Return the changes the offline sweep tries: for each property, the first statement with each kind of change."""
+    first: dict[tuple[Any, str], int] = {}
+    for index, change in enumerate(all_changes()):
+        first.setdefault((change.predicate, change.kind), index)
+    return sorted(first.values())
+
+
+@contextmanager
+def parsed_queries_kept() -> Iterator[None]:
+    """Let rdflib parse each SPARQL text once while the block runs.
+
+    ``pyshacl`` hands rdflib the text of a SPARQL constraint once for every focus node, and
+    rdflib parses it each time, which is most of the time one validation takes. Inside this
+    block a parsed text is kept and used again. Nothing else changes: the same query is
+    evaluated on the same graph with the same bindings. The sweep validates thousands of
+    graphs and uses this. The tests of the broken gates and of the release graph do not.
+    """
+    from rdflib.plugins.sparql import processor
+    from rdflib.plugins.sparql.algebra import translateQuery
+    from rdflib.plugins.sparql.parser import parseQuery
+
+    original = processor.SPARQLProcessor.query
+    kept: dict[Any, Any] = {}
+
+    def query(self, strOrQuery, initBindings=None, initNs=None, base=None, DEBUG=False):
+        if isinstance(strOrQuery, str):
+            key = (strOrQuery, base, tuple(sorted((initNs or {}).items())))
+            if key not in kept:
+                kept[key] = translateQuery(parseQuery(strOrQuery), base, initNs)
+            strOrQuery = kept[key]
+        return original(self, strOrQuery, initBindings, initNs, base, DEBUG)
+
+    processor.SPARQLProcessor.query = query
+    try:
+        yield
+    finally:
+        processor.SPARQLProcessor.query = original
+
+
+def oxigraph_answers(graph: rdflib.Graph) -> dict[str, list[tuple[Any, ...]]]:
+    """The typed rows Oxigraph returns for each of the twelve gate queries."""
+    store = sr.oxigraph_store(graph)
+    return {name: sr.sparql_rows(store, (sr.SPARQL_DIR / f"{name}.rq").read_text(encoding="utf-8"), query["columns"])
+            for name, query in EXPECTED.items()}
+
+
+def python_answers(graph: rdflib.Graph) -> dict[str, dict[Any, Any]]:
+    """The answers of the three Python rules of issue 265, under the name of the query that asks the same."""
+    return {
+        "access_decisions": {sr._text(graph, probe, "recordId"): sr.access_answer(graph, probe)
+                             for probe in sr._of_class(graph, "AccessProbe")},
+        "resolutions": {sr._text(graph, probe, "recordId"): sr.identity_answer(graph, probe)
+                        for probe in sr._of_class(graph, "ResolutionProbe")},
+        "lot_states": sr.release_answers(graph),
+    }
+
+
+# The column of each query that holds the answer of a Python rule. The first column names the probe or the Lot.
+PYTHON_ANSWER_COLUMN = {"access_decisions": 1, "resolutions": 1, "lot_states": 3}
+
+
+def engine_differences(graph: rdflib.Graph, relate: str | None = None) -> list[str]:
+    """Return every way the engines disagree about a graph. For a graph the shapes accept there must be none.
+
+    The property graph must carry every statement. The Python rules must give the answers of
+    the Oxigraph rows. With ``relate``, the path of the Relate program, Relate must return
+    the rows Oxigraph returns for all twelve queries.
+    """
+    lpg = sr.project_lpg(graph)
+    found = [f"the property graph does not carry: {row['subject']} {row['predicate']} ({row['reason']})" for row in lpg["not_projected"]]
+    try:
+        oxigraph = oxigraph_answers(graph)
+    except ValueError as exc:
+        return found + [f"Oxigraph: {exc}"]
+    python = python_answers(graph)
+    for name, column in PYTHON_ANSWER_COLUMN.items():
+        engine = {row[0]: row[column] for row in oxigraph[name]}
+        for key in sorted(set(engine) | set(python[name]), key=str):
+            if key not in engine or key not in python[name] or engine[key] != python[name][key]:
+                found.append(f"{name}, {key}: the Python rule gives {python[name].get(key, 'no answer')!r} "
+                             f"and Oxigraph gives {engine.get(key, 'no row')!r}")
+    if relate is not None and not lpg["not_projected"]:
+        run = sr.record_relate_evidence(relate, lpg)
+        for name, query in EXPECTED.items():
+            try:
+                rows = sr.typed_relate_rows(run["rows"][name], query)
+            except ValueError as exc:
+                found.append(f"{name}: {exc}")
+                continue
+            found += [f"{name}, Relate against Oxigraph: {difference}"
+                      for difference in sr.row_differences(rows, oxigraph[name], decimal_digits=sr.CYPHER_DECIMAL_DIGITS)]
+    return found
+
+
+def judge_change(index: int, relate: str | None = None) -> dict[str, Any]:
+    """Make one change, build the release graph from it and say what the shapes and the engines make of it.
+
+    The result holds the shapes that refuse the graph and the problems found. A problem is an
+    exception in a Python rule, a disagreement between engines about a graph the shapes
+    accept, or a graph that only a stored-answer shape refuses: there the Python rule that
+    computed the answer and the SPARQL of the shape disagree, and no other shape saw why.
+    """
+    change = all_changes()[index]
+    graph = copy_of(stated())
+    change.apply(graph)
+    noise = logging.getLogger("rdflib.term")
+    level = noise.level
+    noise.setLevel(logging.ERROR)  # rdflib warns about each literal it cannot read. The shapes report those.
+    try:
+        try:
+            graph = sr.release_graph(stated=graph)
+        except Exception as exc:  # noqa: BLE001  A rule that raises has not failed closed.
+            return {"index": index, "shapes": [], "problems": [f"the Python rules raise {type(exc).__name__}: {exc}"]}
+        with parsed_queries_kept():
+            shapes = sorted(violated_shapes(graph))
+        if shapes:
+            only_stored = set(shapes) <= STORED_ANSWER_SHAPES
+            return {"index": index, "shapes": shapes,
+                    "problems": ["only a stored-answer shape refuses the graph: " + ", ".join(shapes)] if only_stored else []}
+        return {"index": index, "shapes": [], "problems": engine_differences(graph, relate)}
+    finally:
+        noise.setLevel(level)
+
+
+def judge_changes(indexes: Sequence[int], relate: str | None = None) -> list[dict[str, Any]]:
+    """Judge many changes, several at a time on a machine with several processors."""
+    workers = min(len(indexes), os.cpu_count() or 1)
+    if workers <= 1:
+        return [judge_change(index, relate) for index in indexes]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(judge_change, indexes, [relate] * len(indexes), chunksize=max(1, len(indexes) // (workers * 8))))
+
+
+def sweep_problems(results: Sequence[dict[str, Any]]) -> list[str]:
+    changes = all_changes()
+    return [f"{changes[result['index']].label()}: {problem}" for result in results for problem in result["problems"]]
+
+
+SWEEP_RECORD_PATH = sr.GATES_DIR / "sweep_record.json"
+# The Python rules the sweep compares with the graph engines, and the readers that feed them.
+PYTHON_RULES = ("integration/v2/authority.py", "integration/v2/clocks.py", "integration/v2/crosswalks.py",
+                "integration/v2/semantic_release.py")
+# Counted once from the stated graph. A changed scenario, seed or kind of change shows here first.
+STATED_STATEMENTS = 831
+CHANGES_BY_KIND: dict[str, int] = {
+    "a blank node in the place of a record": 60,
+    "a boolean as a text": 14,
+    "a date in the place of an instant": 117,
+    "a decimal as a double": 4,
+    "a decimal as a text": 4,
+    "a decimal of twelve digits": 4,
+    "a decimal that is no number": 4,
+    "a decimal with ten decimal places": 4,
+    "a number in the place of a boolean": 14,
+    "a number in the place of a text": 5,
+    "a record in the place of a value": 655,
+    "a second value": 816,
+    "a text in the other letter case": 509,
+    "a text in the place of a record": 60,
+    "a text with a language tag": 520,
+    "a text with a line break after it": 520,
+    "a text with a space after it": 520,
+    "a text with a space before it": 520,
+    "a thing that is no record": 60,
+    "a value no other record states": 520,
+    "a wildcard": 520,
+    "an empty text": 520,
+    "an instant as a text": 117,
+    "an instant in another offset": 117,
+    "an instant one microsecond earlier": 117,
+    "an instant one microsecond later": 117,
+    "an instant without a zone": 117,
+    "another value of the same property": 1439,
+    "the nearest other instant of the graph": 234,
+    "the other boolean": 14,
+    "the statement is taken away": 831,
+}
+SAMPLED_AND_ACCEPTED = (565, 107)
+
+
+def sweep_key() -> dict[str, Any]:
+    """Return what a recorded sweep is tied to: the changes it made and every rule it ran them through.
+
+    The list of changes names every statement of the stated graph, so it stands for the scenario and the
+    Crosswalk Assertions. The ontology gives the class closure of every swept graph.
+    """
+    return {
+        "changes_sha256": hashlib.sha256("\n".join(change.label() for change in all_changes()).encode("utf-8")).hexdigest(),
+        "shapes_sha256": sha256(sr.SHAPES_PATH),
+        "ontology_sha256": sha256(sr.ONTOLOGY_PATH),
+        "sparql_queries": {name: sha256(sr.SPARQL_DIR / f"{name}.rq") for name in sorted(EXPECTED)},
+        "cypher_queries": {name: sha256(sr.CYPHER_DIR / f"{name}.cypher") for name in sorted(EXPECTED)},
+        "python_rules": {name: sha256(ROOT / name) for name in PYTHON_RULES},
+        "engine_versions": sr.installed_engine_versions(),
+    }
+
+
+def sweep_record(results: Sequence[dict[str, Any]], relate_version: str) -> dict[str, Any]:
+    """Return the record of a whole sweep: how many changed graphs each kind of change gave and how many pyshacl accepted."""
+    changes = all_changes()
+    by_kind: dict[str, dict[str, int]] = {}
+    for result in results:
+        row = by_kind.setdefault(changes[result["index"]].kind, {"changes": 0, "accepted": 0})
+        row["changes"] += 1
+        row["accepted"] += 0 if result["shapes"] or result["problems"] else 1
+    accepted = sum(row["accepted"] for row in by_kind.values())
+    return {
+        "schema_version": sr.SEMANTIC_RELEASE_VERSION,
+        "provenance_class": "OBSERVED",
+        "relate_version": relate_version,
+        **sweep_key(),
+        "changes": len(results),
+        "accepted": accepted,
+        "refused": len(results) - accepted,
+        "by_kind": dict(sorted(by_kind.items())),
+        "problems": sweep_problems(results),
+    }
+
+
+def engine_row_differences(graph: rdflib.Graph, relate_rows: dict[str, list[list[Any]]], query: str) -> list[str]:
+    """Return how the rows Relate gave for one query differ from the rows Oxigraph gives for it."""
+    text = (sr.SPARQL_DIR / f"{query}.rq").read_text(encoding="utf-8")
+    try:
+        oxigraph = sr.sparql_rows(sr.oxigraph_store(graph), text, EXPECTED[query]["columns"])
+        relate = sr.typed_relate_rows(relate_rows[query], EXPECTED[query])
+    except ValueError as exc:
+        return [f"an engine returns a value its column cannot take: {exc}"]
+    return sr.row_differences(relate, oxigraph, decimal_digits=sr.CYPHER_DECIMAL_DIGITS)
 
 
 ADAPTER = json_file(sr.ADAPTER_PATH)
@@ -481,6 +1019,9 @@ class AdapterPinTests(unittest.TestCase):
             self.assertIn(item["module"], modules, item["item_id"])
             for part in ("summary", "upstream_record", "ppc_rule"):
                 self.assertTrue(item[part].strip(), f"{item['item_id']} has no {part}")
+
+    def test_the_release_build_checks_the_same_pins(self):
+        self.assertEqual(sr.adapter_problems(), [], "the release build refuses the committed adapter record")
 
     def test_nothing_imports_the_upstream_ontology(self):
         self.assertIs(ADAPTER["import_policy"]["blanket_owl_imports"], False)
@@ -548,6 +1089,30 @@ class CrosswalkTests(unittest.TestCase):
             self.assertEqual(self.resolve([{**one, "mapping_relation": relation}]), xw.UNRESOLVED, f"{relation} is taken as an identity")
         self.assertEqual(self.resolve([{**one, "mapping_relation": "skos:exactMatch"}]), "ppc:unit/5A")
 
+    def test_an_accepted_assertion_that_names_nothing_resolves_nothing(self):
+        one = dict(self.SEED["assertions"][0])
+        self.assertEqual(self.resolve([one]), "ppc:unit/5A")
+        for nameless in ("", "  ", None, 5):
+            self.assertEqual(self.resolve([{**one, "canonical_ref": nameless}]), xw.UNRESOLVED,
+                             f"an accepted assertion that names {nameless!r} resolves to it")
+            self.assertEqual(self.resolve([one, {**one, "assertion_id": "XW-9003", "canonical_ref": nameless}]), xw.UNRESOLVED,
+                             f"a second accepted assertion that names {nameless!r} leaves no doubt")
+
+    def test_an_assertion_whose_validity_cannot_be_read_leaves_doubt(self):
+        one = dict(self.SEED["assertions"][0])
+        for status in ("CONFLICT", "ACCEPTED"):
+            other = {**one, "assertion_id": "XW-9004", "canonical_ref": "ppc:unit/5B", "status": status}
+            for clock, unread in (("valid_from_utc", None), ("valid_from_utc", "2026-06-01"), ("valid_from_utc", 5),
+                                  ("valid_to_utc", "2026-06-01"), ("valid_to_utc", 5)):
+                self.assertEqual(self.resolve([one, {**other, clock: unread}]), xw.UNRESOLVED,
+                                 f"a {status} assertion whose {clock} is {unread!r} is passed over")
+            for clock in ("valid_from_utc", "valid_to_utc"):
+                without = {key: value for key, value in other.items() if key != clock}
+                self.assertEqual(self.resolve([one, without]), xw.UNRESOLVED, f"a {status} assertion without {clock} is passed over")
+        # A rejected mapping and one of another identifier never count, whatever their clocks say.
+        for harmless in ({"status": "REJECTED"}, {"native_id": "511"}):
+            self.assertEqual(self.resolve([one, {**one, "assertion_id": "XW-9004", "valid_from_utc": None, **harmless}]), "ppc:unit/5A")
+
     def test_validity_is_half_open_and_the_identifier_is_compared_exactly(self):
         one = {**self.SEED["assertions"][0], "valid_to_utc": "2026-07-01T05:00:00.000000Z"}
         start, end = (clocks.utc_z_to_micros(one[field]) for field in ("valid_from_utc", "valid_to_utc"))
@@ -607,13 +1172,59 @@ class OntologyRuleTests(unittest.TestCase):
         self.assertEqual(list(release().triples((None, OWL.sameAs, None))), [])
 
     def test_an_option_is_neither_an_instruction_nor_a_decision(self):
+        # Every rule is checked before the test fails, so one broken rule cannot hide another.
+        found = []
         for other in ("Instruction", "Decision"):
-            self.assertTrue(self.disjoint("Option", other), f"Option is not disjoint with {other}")
-            self.assertNotIn(other, self.superclasses("Option"), f"Option is a kind of {other}")
-            self.assertNotIn("Option", self.superclasses(other), f"{other} is a kind of Option")
-        self.assertTrue(self.disjoint("Instruction", "Decision"))
-        self.assertTrue(self.disjoint("AssayResult", "ReleaseAuthorization"), "an Assay Result may be a Release Authorization")
-        self.assertTrue(self.disjoint("PotentialExposure", "QuantifiedImpact"), "a Potential Exposure may be a Quantified Impact")
+            if not self.disjoint("Option", other):
+                found.append(f"Option is not disjoint with {other}")
+            if other in self.superclasses("Option"):
+                found.append(f"Option is a kind of {other}")
+            if "Option" in self.superclasses(other):
+                found.append(f"{other} is a kind of Option")
+        for one, other, problem in (
+            ("Instruction", "Decision", "an Instruction may be a Decision"),
+            ("AssayResult", "ReleaseAuthorization", "an Assay Result may be a Release Authorization"),
+            ("PotentialExposure", "QuantifiedImpact", "a Potential Exposure may be a Quantified Impact"),
+        ):
+            if not self.disjoint(one, other):
+                found.append(problem)
+        self.assertEqual(found, [], "; ".join(found))
+
+    def test_the_value_shape_lists_every_property_the_ontology_declares(self):
+        from rdflib.collection import Collection
+
+        sh = rdflib.Namespace("http://www.w3.org/ns/shacl#")
+        shapes = rdflib.Graph().parse(sr.SHAPES_PATH, format="turtle")
+        shape = rdflib.URIRef(sr.VALUE_SHAPE)
+        self.assertIn((shape, sh.closed, rdflib.Literal(True)), shapes, "the value shape is not closed")
+        listed = {shapes.value(constraint, sh.path): constraint for constraint in shapes.objects(shape, sh.property)}
+        self.assertEqual(len(listed), len(list(shapes.objects(shape, sh.property))), "a property is listed twice")
+        values = set(self.ONTOLOGY.subjects(RDF.type, OWL.DatatypeProperty))
+        links = set(self.ONTOLOGY.subjects(RDF.type, OWL.ObjectProperty))
+        self.assertFalse(values & links)
+        # The upstream terms the scenario uses: a label, the PROV-O statement of gate 2 and the two placements of gate 7.
+        upstream_links = {PROV.used, DSBP.produces, DSBP.consumes}
+        self.assertEqual(sorted(listed), sorted((values | links | upstream_links | {RDFS.label}) - {B.recordId}),
+                         "the value shape does not list exactly the properties a record may state")
+        found = []
+        for name in sorted(listed):
+            constraint = listed[name]
+            datatype, kind = shapes.value(constraint, sh.datatype), shapes.value(constraint, sh.nodeKind)
+            if name in links | upstream_links:
+                if kind != sh.IRI or datatype is not None:
+                    found.append(f"{name} links two records and its value is not required to be an IRI")
+                continue
+            if shapes.value(constraint, sh.maxCount) != rdflib.Literal(1):
+                found.append(f"{name} may be stated more than once")
+            declared = self.ONTOLOGY.value(name, RDFS.range)
+            if datatype is None or (declared is not None and declared != datatype) or (declared is None and datatype != XSD.string):
+                found.append(f"{name} has the range {declared} and the value shape gives it the datatype {datatype}")
+            if name != RDFS.label and shapes.value(constraint, sh.pattern) is None:
+                found.append(f"{name} may be written in more than one spelling")
+        self.assertEqual(found, [])
+        # The identifier is the one property the closed shape leaves to another shape, which requires exactly one.
+        self.assertEqual({str(item) for item in Collection(shapes, shapes.value(shape, sh.ignoredProperties))},
+                         {str(RDF.type), str(B.recordId)})
 
     def test_a_process_step_correspondence_is_not_functional(self):
         self.assertIn((B.correspondsToStep, RDF.type, OWL.ObjectProperty), self.ONTOLOGY)
@@ -719,33 +1330,97 @@ class GateTests(unittest.TestCase):
     def test_the_python_rule_of_wm2_02_gives_the_same_release_answers(self):
         graph = release()
         roles = wf.issuer_roles(SLICE, "ISSUE_RELEASE_AUTHORIZATION")
-        in_graph = {str(graph.value(policy, B.roleName)) for policy in graph.subjects(RDF.type, B.AuthorityPolicy)
-                    if str(graph.value(policy, B.authority)) == "ISSUE_RELEASE_AUTHORIZATION"}
-        self.assertEqual(in_graph, set(roles), "the scenario and the workforce slice name other issuer roles")
+        self.assertEqual(set(sr.release_issuer_roles(graph)), set(roles), "the scenario and the workforce slice name other issuer roles")
+        self.assertEqual(len(sr.release_records(graph)), 2)
+        expected = {row[0]: row[3] for row in EXPECTED["lot_states"]["rows"]}
+        self.assertEqual(sr.release_answers(graph, roles), expected, "authority.lot_release_in_force and the hand-written rows disagree")
+        self.assertEqual(sr.release_answers(graph), expected)
+        self.assertEqual(sorted(answer for answer in expected.values()), [False, False, False, True])
 
-        def clock(node, name):
-            value = graph.value(node, B[name])
-            return None if value is None else clocks.format_utc_z(value.toPython())
+    def test_the_python_rules_read_the_graph_and_fail_closed(self):
+        """A record the rules cannot read gives no access, no identity and no release, and raises nothing."""
+        later = instant("2026-06-14T15:00:01.000000Z")
 
-        releases = []
-        for node in graph.subjects(RDF.type, B.ReleaseAuthorization):
-            revoked = clock(node, "revocationRecordedAtUtc")
-            releases.append({
-                "record_kind": au.RELEASE_AUTHORIZATION, "lot_id": str(graph.value(graph.value(node, B.forLot), B.recordId)),
-                "disposition": str(graph.value(node, B.disposition)), "issuer_role": str(graph.value(node, B.issuerRole)),
-                "issuer_person_id": str(graph.value(node, B.issuedBy)), "requested_by_person_id": str(graph.value(node, B.requestedBy)),
-                "recorded_at_utc": clock(node, "recordedAtUtc"), "valid_from_utc": clock(node, "validFromUtc"),
-                "valid_until_utc": clock(node, "validUntilUtc"),
-                "revocation": None if revoked is None else {"recorded_at_utc": revoked, "effective_at_utc": clock(node, "revocationEffectiveAtUtc")},
-            })
-        self.assertEqual(len(releases), 2)
-        answers = {}
-        for lot in graph.subjects(RDF.type, B.Lot):
-            answers[str(graph.value(lot, B.recordId))] = au.lot_release_in_force(
-                releases, lot_id=str(graph.value(lot, B.recordId)), disposition=str(graph.value(lot, B.disposition)),
-                at=clocks.utc_z_to_micros(clock(lot, "atUtc")), issuer_roles=roles)
-        self.assertEqual(answers, {row[0]: row[3] for row in EXPECTED["lot_states"]["rows"]},
-                         "authority.lot_release_in_force and the hand-written rows disagree")
+        def changed(change: Callable[[rdflib.Graph], None]) -> rdflib.Graph:
+            graph = copy_of(stated())
+            change(graph)
+            return graph
+
+        probe, resolution, lot = rec("access-probe/P6-01"), rec("resolution-probe/P5-01"), "LOT-51"
+        sound = stated()
+        self.assertEqual((sr.access_answer(sound, probe), sr.identity_answer(sound, resolution), sr.release_answers(sound)[lot]),
+                         ("ALLOW", "ppc:unit/5A", True))
+        # The identity rule reads the assertions of the graph it is asked about.
+        rejected = changed(set_text("crosswalk-assertion/XW-0001", "status", "REJECTED"))
+        self.assertEqual(sr.identity_answer(rejected, resolution), xw.UNRESOLVED,
+                         "the identity rule answers from the seed file and not from the graph")
+        # Two values of one property name no value. Either instant alone would give the sound answer.
+        self.assertEqual(sr.access_answer(changed(also("access-probe/P6-01", "atUtc", later)), probe), "DENY",
+                         "a probe asked at two instants is answered at one of them")
+        self.assertEqual(sr.identity_answer(changed(also("resolution-probe/P5-01", "atUtc", later)), resolution), xw.UNRESOLVED,
+                         "a resolution probe asked at two instants is answered at one of them")
+        twice = changed(also("release-authorization/RA-LOT-51-1", "recordedAtUtc", instant("2026-06-01T15:00:00.000000Z")))
+        self.assertIs(sr.release_answers(twice)[lot], False, "a release recorded at two instants is read at one of them")
+        # A text with a language tag is no name, and an instant without a time zone is no instant.
+        tagged = changed(put("access-grant/AG-G01", "principalPersonId", rdflib.Literal("PER-114", lang="en")))
+        self.assertEqual(sr.access_answer(tagged, probe), "DENY", "a name with a language tag is taken for the name")
+        zoneless = rdflib.Literal("2026-06-14T15:00:00", datatype=XSD.dateTime)
+        self.assertEqual(sr.access_answer(changed(put("access-probe/P6-01", "atUtc", zoneless)), probe), "DENY")
+        self.assertEqual(sr.identity_answer(changed(put("resolution-probe/P5-01", "atUtc", zoneless)), resolution), xw.UNRESOLVED)
+        # An end or a revocation that cannot be read is not the same as none.
+        for name in ("validUntilUtc", "revocationRecordedAtUtc"):
+            self.assertEqual(sr.access_answer(changed(put("access-grant/AG-G01", name, zoneless)), probe), "DENY",
+                             f"a grant whose {name} cannot be read allows")
+            self.assertIs(sr.release_answers(changed(put("release-authorization/RA-LOT-51-1", name, zoneless)))[lot], False,
+                          f"a release whose {name} cannot be read clears the lot")
+        for name in ("validFromUtc", "validUntilUtc"):
+            self.assertEqual(sr.identity_answer(changed(put("crosswalk-assertion/XW-0001", name, zoneless)), resolution), xw.UNRESOLVED,
+                             f"an assertion whose {name} cannot be read resolves")
+        # A missing value closes too.
+        for name in ("atUtc", "principalPersonId", "action", "channel", "ofDataset"):
+            self.assertEqual(sr.access_answer(changed(drop("access-probe/P6-01", name)), probe), "DENY", f"a probe without {name} is allowed")
+        for name in ("recordedAtUtc", "validFromUtc", "effect", "principalPersonId", "ofDataset"):
+            self.assertEqual(sr.access_answer(changed(drop("access-grant/AG-G01", name)), probe), "DENY", f"a grant without {name} allows")
+        for name in ("atUtc", "sourceSystem", "sourceNamespace", "nativeId"):
+            self.assertEqual(sr.identity_answer(changed(drop("resolution-probe/P5-01", name)), resolution), xw.UNRESOLVED,
+                             f"a resolution probe without {name} resolves")
+        for name in ("recordedAtUtc", "validFromUtc", "issuedBy", "requestedBy", "issuerRole", "disposition", "forLot"):
+            self.assertIs(sr.release_answers(changed(drop("release-authorization/RA-LOT-51-1", name)))[lot], False,
+                          f"a release without {name} clears the lot")
+        # A probe without an identifier gets no answer record, and the build goes on to the shapes.
+        nameless = sr.release_graph(stated=changed(drop("access-probe/P6-01", "recordId")))
+        self.assertEqual(list(nameless.subjects(B.answersProbe, probe)), [])
+
+    def test_a_decimal_that_is_no_finite_number_is_no_value(self):
+        one = [("A", Decimal("1.5"))]
+        self.assertEqual(sr.row_differences(one, one), [])
+        for bad in ("Infinity", "-Infinity", "NaN"):
+            for digits in (sr.CYPHER_DECIMAL_DIGITS, None):
+                self.assertNotEqual(sr.row_differences([("A", Decimal(bad))], one, decimal_digits=digits), [], f"{bad} is taken for 1.5")
+                self.assertNotEqual(sr.row_differences(one, [("A", Decimal(bad))], decimal_digits=digits), [], f"1.5 is taken for {bad}")
+                self.assertNotEqual(sr.row_differences([("A", Decimal(bad))], [("A", Decimal(bad))], decimal_digits=digits), [],
+                                    f"{bad} is taken as equal to itself")
+        # Relate prints an infinite product as the text Inf, and Python would read that text as a decimal.
+        for printed in ("Inf", "-Inf", "Infinity", "NaN", float("inf"), float("nan"), "twelve", True, ["1.5"]):
+            with self.assertRaises(ValueError, msg=f"the cell {printed!r} of Relate is read as a number"):
+                sr.typed_relate_rows([[printed]], {"datatypes": ["decimal"]})
+        self.assertEqual(sr.typed_relate_rows([["1.50"], [2], [0.25]], {"datatypes": ["decimal"]}),
+                         [(Decimal("1.50"),), (Decimal(2),), (Decimal("0.25"),)])
+        self.assertEqual(sr.expected_rows({"columns": ["factor"], "datatypes": ["decimal"], "rows": [["1.50"]]}), [(Decimal("1.50"),)])
+        for written in ("Infinity", "NaN", 1.5, True):
+            with self.assertRaises(ValueError, msg=f"the expected cell {written!r} is read as a number"):
+                sr.expected_rows({"columns": ["factor"], "datatypes": ["decimal"], "rows": [[written]]})
+        # A recorded Relate cell that is no number is a finding of its query, and it stops the release.
+        evidence = json_file(sr.RELATE_EVIDENCE_PATH)
+        query = EXPECTED["unit_conversions"]
+        column = max(index for index, datatype in enumerate(query["datatypes"]) if datatype == "decimal")
+        infinite = {**evidence, "rows": {**evidence["rows"], "unit_conversions": [
+            [("Inf" if index == column else cell) for index, cell in enumerate(row)] for row in evidence["rows"]["unit_conversions"]]}}
+        found = sr.relate_evidence_problems(infinite, sr.project_lpg(release()), EXPECTED)["unit_conversions"]
+        self.assertEqual(len(found), 1, "a recorded cell that is no number is no finding")
+        self.assertIn("which is no finite number", found[0])
+        failures = sr.build_release(infinite)["failures"]
+        self.assertTrue(any(line.startswith("Relate Cypher (recorded) unit_conversions: ") for line in failures), failures)
 
     def test_rows_are_compared_exactly(self):
         query = {"columns": ["lot", "count", "ok"], "datatypes": ["string", "integer", "boolean"], "rows": [["A", 1, True], ["B", 0, False]]}
@@ -777,36 +1452,72 @@ class BrokenGateTests(unittest.TestCase):
 
     def shapes_report(self, name: str) -> None:
         broken = BROKEN_BY_NAME[name]
-        self.assertEqual(sorted(violated_shapes(broken_graph(name))), sorted(broken.shapes), f"pyshacl on: {name}")
+        try:
+            reported = violated_shapes(broken_graph(name))
+        except ArithmeticError as exc:  # pyshacl raises one when it compares a value that is no number
+            self.fail(f"pyshacl raises {type(exc).__name__} on: {name}")
+        self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 
-    def rows_show(self, name: str, problems: dict[str, list[str]], engine: str) -> None:
-        broken = BROKEN_BY_NAME[name]
+    def rows_show(self, name: str, problems: dict[str, list[str]], engine: str, wanted: dict[str, str]) -> None:
         changed = changed_queries(problems)
-        self.assertEqual(sorted(changed), sorted(broken.rows), f"{engine}, the queries whose rows changed on: {name}")
-        for query, text in broken.rows.items():
+        self.assertEqual(sorted(changed), sorted(wanted), f"{engine}, the queries whose rows changed on: {name}")
+        for query, text in wanted.items():
             self.assertTrue(any(text in problem for problem in changed[query]), f"{engine} {query} on: {name}: {changed[query]}")
 
     def sparql_shows(self, name: str) -> None:
-        self.rows_show(name, sr.sparql_gate_problems(broken_graph(name), EXPECTED), "Oxigraph")
+        self.rows_show(name, sr.sparql_gate_problems(broken_graph(name), EXPECTED), "Oxigraph", BROKEN_BY_NAME[name].rows)
 
     def recorded_cypher_shows(self, name: str) -> None:
         problems = sr.relate_evidence_problems(recorded_broken_run(name), sr.project_lpg(broken_graph(name)), EXPECTED)
         self.assertEqual(problems.pop("record"), [], f"the recorded Relate run of the broken gate is stale: {name}")
-        self.rows_show(name, problems, "Relate (recorded)")
+        self.rows_show(name, problems, "Relate (recorded)", BROKEN_BY_NAME[name].rows_of_relate())
+
+    def engines_agree(self, name: str) -> None:
+        """Oxigraph and the recorded Relate run return the same rows, except for the queries ``ENGINES_DIFFER`` lists."""
+        graph = broken_graph(name)
+        recorded = recorded_broken_run(name)
+        self.assertEqual(recorded["cypher_seed_sha256"], sr.relate_evidence_key(sr.project_lpg(graph), EXPECTED)["cypher_seed_sha256"],
+                         f"the recorded Relate run of the broken gate is stale: {name}")
+        differing = sorted(query for query in EXPECTED if engine_row_differences(graph, recorded["rows"], query))
+        listed = sorted(query for fixture, query in ENGINES_DIFFER if fixture == name)
+        self.assertEqual(differing, listed, f"the queries on which Oxigraph and Relate differ on: {name}")
+
+    def test_every_difference_between_the_engines_has_a_reason_and_a_refused_graph(self):
+        for (name, query), reason in ENGINES_DIFFER.items():
+            self.assertIn(name, {broken.name for broken in PROJECTED}, "the table names a broken gate that Relate never ran")
+            self.assertIn(query, EXPECTED)
+            self.assertTrue(reason.strip(), f"no reason for {query} on: {name}")
+            self.assertTrue(BROKEN_BY_NAME[name].shapes, f"pyshacl accepts a graph the engines differ on: {name}")
+        # What a fixture says Relate shows instead of Oxigraph is a difference, and it is in the table.
+        for broken in PROJECTED:
+            if broken.relate_rows is not None:
+                self.assertTrue(any(fixture == broken.name for fixture, _ in ENGINES_DIFFER), broken.name)
+        # The sound graph gets the same rows from both engines for all twelve queries.
+        sound = json_file(sr.RELATE_EVIDENCE_PATH)["rows"]
+        self.assertEqual([query for query in EXPECTED if engine_row_differences(release(), sound, query)], [])
 
     def test_the_record_of_the_broken_gates_holds_each_projected_gate_once(self):
         record = json_file(BROKEN_RELATE_PATH)
         sound = json_file(sr.RELATE_EVIDENCE_PATH)
         self.assertEqual(sorted(record["fixtures"]), sorted(broken.name for broken in PROJECTED))
-        self.assertEqual(len(PROJECTED), len(BROKEN) - 1)
+        self.assertEqual(len(PROJECTED), len(BROKEN) - len(NOT_PROJECTED))
+        self.assertLessEqual(NOT_PROJECTED, set(BROKEN_BY_NAME))
         self.assertEqual((record["relate_version"], record["provenance_class"]), (sr.RELATE_VERSION, "OBSERVED"))
         self.assertEqual(record["sound_cypher_seed_sha256"], sound["cypher_seed_sha256"],
                          "the broken gates were recorded against another sound graph than the recorded one")
         self.assertEqual(record["query_sha256"], sound["query_sha256"])
         for broken in PROJECTED:
             entry = record["fixtures"][broken.name]
-            self.assertEqual(sorted(entry["changed_rows"]), sorted(broken.rows), broken.name)
-            self.assertNotEqual(entry["cypher_seed_sha256"], sound["cypher_seed_sha256"], broken.name)
+            self.assertEqual(sorted(entry["changed_rows"]), sorted(broken.rows_of_relate()), broken.name)
+            if broken.name == SEED_OF_THE_SOUND_GRAPH:
+                self.assertEqual(entry["cypher_seed_sha256"], sound["cypher_seed_sha256"], broken.name)
+            else:
+                self.assertNotEqual(entry["cypher_seed_sha256"], sound["cypher_seed_sha256"], broken.name)
+        # The one break Relate is given no sign of: the catalog alone says that the cutoff is a text.
+        graph = broken_graph(SEED_OF_THE_SOUND_GRAPH)
+        self.assertEqual(sr.project_lpg(graph)["catalog"]["properties"]["cutoffUtc"]["datatype"], str(XSD.string))
+        self.assertEqual(sr.project_lpg(release())["catalog"]["properties"]["cutoffUtc"]["datatype"], str(XSD.dateTime))
+        self.assertTrue(BROKEN_BY_NAME[SEED_OF_THE_SOUND_GRAPH].shapes)
 
     def test_a_stale_record_of_a_broken_gate_shows_nothing(self):
         name = "the requester issues the Release Authorization"
@@ -829,8 +1540,9 @@ def _add_broken_gate_tests() -> None:
         name = broken.name
         setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
         setattr(BrokenGateTests, f"test_oxigraph__{slug(name)}", lambda self, name=name: self.sparql_shows(name))
-        if name != NOT_PROJECTED:
+        if name not in NOT_PROJECTED:
             setattr(BrokenGateTests, f"test_relate_recorded__{slug(name)}", lambda self, name=name: self.recorded_cypher_shows(name))
+            setattr(BrokenGateTests, f"test_engines_agree__{slug(name)}", lambda self, name=name: self.engines_agree(name))
 
 
 _add_broken_gate_tests()
@@ -853,16 +1565,40 @@ class LossReportTests(unittest.TestCase):
         self.assertEqual((report["round_trip"]["triples_missing_after_rebuild"], report["round_trip"]["triples_added_by_rebuild"]), (0, 0))
 
     def test_a_statement_that_is_not_projected_is_listed_and_stops_the_release(self):
-        graph = broken_graph(NOT_PROJECTED)
+        graph = broken_graph(SAME_AS_OF_NO_RECORD)
         lpg = sr.project_lpg(graph)
         self.assertEqual([(row["predicate"], row["reason"]) for row in lpg["not_projected"]],
                          [(str(OWL.sameAs), "the subject has no class and so is no node")])
         report = sr.loss_report(graph, sr.load_ontology(), lpg)
         self.assertEqual(report["round_trip"]["triples_missing_after_rebuild"], 1, "a dropped statement is not counted as lost")
+        for name, reason in (("a record has a class of another namespace", "the class is of a namespace the projection does not name"),
+                             ("a decision considered a blank node", "a blank node is no record and no value")):
+            other = broken_graph(name)
+            dropped = sr.project_lpg(other)
+            self.assertEqual([row["reason"] for row in dropped["not_projected"]], [reason], name)
+            self.assertEqual(sr.loss_report(other, sr.load_ontology(), dropped)["round_trip"]["triples_missing_after_rebuild"], 1, name)
         # Between two records the same statement is carried, and the Cypher gate query finds it.
         carried = sr.project_lpg(broken_graph("owl:sameAs links two records"))
         self.assertEqual(carried["not_projected"], [])
         self.assertIn("owl_sameAs", {relationship["type"] for relationship in carried["relationships"]})
+
+    def test_two_terms_with_one_name_in_the_property_graph_are_not_merged(self):
+        # skos_Concept of the bridge would get the label that skos:Concept has, and prov_used the type that prov:used has.
+        graph = copy_of(release())
+        self.assertIn("skos_Concept", sr.project_lpg(graph)["catalog"]["labels"])
+        self.assertIn("prov_used", sr.project_lpg(graph)["catalog"]["relationship_types"])
+        graph.add((rec("lot/LOT-52"), RDF.type, B["skos_Concept"]))
+        graph.add((rec("lot/LOT-52"), B["prov_used"], rec("lot/LOT-51")))
+        lpg = sr.project_lpg(graph)
+        # The name stays with the term that is met first, and every statement of the other term is left out and listed.
+        self.assertEqual({(row["predicate"], row["reason"]) for row in lpg["not_projected"]}, {
+            (str(RDF.type), "the label already stands for another class"),
+            (str(B["prov_used"]), "the relationship type already stands for another predicate"),
+        }, "two terms share one name in the property graph")
+        report = sr.loss_report(graph, sr.load_ontology(), lpg)
+        self.assertEqual((report["round_trip"]["triples_missing_after_rebuild"], report["round_trip"]["triples_added_by_rebuild"]),
+                         (len(lpg["not_projected"]), 0), "the rebuilt graph says of a record what the release graph does not say")
+        self.assertLessEqual({"RecordHasOneIdentifier", "OneValueOneDatatypeOneSpelling"}, violated_shapes(graph), "pyshacl accepts the graph")
 
 
 class ReleaseManifestTests(unittest.TestCase):
@@ -927,6 +1663,62 @@ class ReleaseManifestTests(unittest.TestCase):
         self.assertNotEqual(sr.relate_evidence_problems(self.evidence, changed_lpg, EXPECTED)["record"], [],
                             "the recorded run of the sound graph is taken for a changed graph")
 
+    def test_an_import_statement_stops_the_release(self):
+        files = {"ontology": sr.load_ontology(), "shapes": rdflib.Graph().parse(sr.SHAPES_PATH, format="turtle"),
+                 "scenario": sr.load_scenario(), "release graph": release()}
+        self.assertEqual(sr.import_statements(files), [])
+        bridge, upstream = rdflib.URIRef("https://ppc.local/ontology/bridge"), rdflib.URIRef(UPSTREAM["namespace"])
+        for name in files:
+            one = rdflib.Graph()
+            one.add((bridge, OWL.imports, upstream))
+            self.assertEqual(sr.import_statements({name: one}), [f"{name}: {bridge} imports {upstream}"])
+        ontology = sr.load_ontology()
+        ontology.add((bridge, OWL.imports, upstream))
+        built = sr.build_release(ontology=ontology)
+        self.assertIn(f"owl:imports: ontology: {bridge} imports {upstream}", built["failures"],
+                      "an import in the ontology does not stop the release")
+        self.assertIs(built["manifest"]["blanket_owl_imports"], True, "the manifest of a release with an import says it has none")
+        self.assertTrue(any(line.startswith("manifest: ") for line in built["failures"]), "the schema takes a manifest with an import")
+        self.assertIs(self.built["manifest"]["blanket_owl_imports"], False)
+
+    def test_a_drifted_adapter_record_stops_the_release(self):
+        def drifted(change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+            adapter = copy.deepcopy(ADAPTER)
+            change(adapter)
+            return adapter
+
+        def set_in(*keys: Any, value: Any) -> Callable[[dict[str, Any]], None]:
+            def change(adapter: dict[str, Any]) -> None:
+                target = adapter
+                for key in keys[:-1]:
+                    target = target[key]
+                target[keys[-1]] = value
+            return change
+
+        first = UPSTREAM["modules"][0]["module"]
+        cases = (
+            (set_in("approved_upstream_release", "modules", 0, "sha256", value="0" * 64),
+             f"the pin of the module {first} is not the one the package index lists"),
+            (set_in("approved_upstream_release", "modules", 0, "shapes_sha256", value="0" * 64),
+             f"the pin of the module {first} is not the one the package index lists"),
+            (set_in("approved_upstream_release", "package_index", "sha256", value="0" * 64), "the package index mirror is not the pinned file"),
+            (set_in("approved_upstream_release", "commit", value="0" * 40), "the package index mirror names another commit than the adapter pins"),
+            (set_in("v1_adapter", "sha256", value="0" * 64), "the v1 adapter record changed"),
+            (set_in("approved_upstream_release", "package_index", "mirror_path", value="semantic/adapters/contracts/epm/none.json"),
+             "the package index mirror is missing"),
+        )
+        for change, problem in cases:
+            self.assertEqual(sr.adapter_problems(drifted(change)), [problem])
+        for change in (set_in("maturity_status", value="PROVISIONAL_COMMIT_PIN"), set_in("extra", value=1),
+                       set_in("import_policy", "blanket_owl_imports", value=True),
+                       lambda adapter: adapter["approved_upstream_release"]["modules"].pop()):
+            found = sr.adapter_problems(drifted(change))
+            self.assertEqual(len(found), 1)
+            self.assertTrue(found[0].startswith("the adapter record breaks its schema: "), found)
+        built = sr.build_release(adapter=drifted(cases[0][0]))
+        self.assertIn(f"adapter: {cases[0][1]}", built["failures"], "a drifted module pin does not stop the release")
+        self.assertEqual(self.built["failures"], [])
+
     def test_a_finding_of_any_engine_stops_the_release(self):
         clean = {"shacl": [], "sparql": {name: [] for name in EXPECTED}, "cypher_recorded": {"record": [], **{name: [] for name in EXPECTED}}}
         self.assertEqual(sr.gate_failures(clean), [])
@@ -940,6 +1732,73 @@ class ReleaseManifestTests(unittest.TestCase):
         self.assertTrue(any("Gate5NoSameAs" in line for line in failures), failures)
         self.assertTrue(any(line.startswith("Oxigraph SPARQL same_as_links") for line in failures), failures)
         self.assertTrue(any(line.startswith("Relate Cypher (recorded) record") for line in failures), failures)
+        # A graph that cannot be projected or compared stops the release with findings, and nothing is raised.
+        for name in ("a conversion factor is no number", "a decision considered a blank node", "the instant of a probe has no time zone"):
+            graph = broken_graph(name)
+            failures = sr.gate_failures(sr.gate_results(graph, sr.project_lpg(graph), self.evidence))
+            self.assertTrue(any(line.startswith("pyshacl: ") for line in failures), name)
+
+
+class SweepTests(unittest.TestCase):
+    """One statement of the stated graph is changed at a time. A graph the shapes accept gets one answer from every engine."""
+
+    maxDiff = None
+
+    def test_the_sweep_changes_every_statement_in_every_way(self):
+        changes = all_changes()
+        graph = stated()
+        self.assertEqual(len(graph), STATED_STATEMENTS)
+        self.assertEqual({(change.subject, change.predicate, change.old) for change in changes if change.kind == "the statement is taken away"},
+                         set(graph), "a statement is never taken away")
+        self.assertEqual(len({change.label() for change in changes}), len(changes), "a change is made twice")
+        self.assertEqual(dict(sorted(Counter(change.kind for change in changes).items())), CHANGES_BY_KIND)
+        self.assertEqual(changes, tuple(one_statement_changes(sr.stated_graph())), "the changes are not the same on every run")
+        for change in changes:
+            self.assertNotEqual(change.old, change.new, change.label())
+        sample = sampled_changes()
+        self.assertEqual({(changes[index].predicate, changes[index].kind) for index in sample},
+                         {(change.predicate, change.kind) for change in changes}, "the sample leaves out a kind of change of a property")
+
+    def test_the_sampled_changes_are_refused_or_answered_alike(self):
+        sample = sampled_changes()
+        results = judge_changes(sample)
+        self.assertEqual([result["index"] for result in results], sample)
+        found = sweep_problems(results)
+        self.assertEqual(found, [], "the engines disagree about a graph that one statement was changed in")
+        accepted = sum(1 for result in results if not result["shapes"])
+        self.assertEqual((len(sample), accepted), SAMPLED_AND_ACCEPTED, "pyshacl accepts another number of the sampled graphs than was counted")
+
+    def test_the_record_of_the_whole_sweep_is_of_the_present_rules(self):
+        record = json_file(SWEEP_RECORD_PATH)
+        key = sweep_key()
+        stale = sorted(name for name in key if record.get(name) != key[name])
+        self.assertEqual(stale, [], "the whole sweep was recorded for another state of these inputs. "
+                                    "Run python3 -m tests.test_wm2_03_relate_live --sweep where Relate is installed")
+        self.assertEqual((record["relate_version"], record["provenance_class"]), (sr.RELATE_VERSION, "OBSERVED"))
+        self.assertEqual(record["problems"], [], "the record holds a disagreement between the engines")
+        self.assertEqual(record["changes"], len(all_changes()))
+        self.assertEqual(record["accepted"] + record["refused"], record["changes"])
+        self.assertEqual({kind: row["changes"] for kind, row in record["by_kind"].items()}, CHANGES_BY_KIND)
+        self.assertEqual(sum(row["accepted"] for row in record["by_kind"].values()), record["accepted"])
+        self.assertGreater(record["accepted"], 0, "no changed graph was compared across the engines")
+        self.assertEqual(SWEEP_RECORD_PATH.read_text(encoding="utf-8"), sr.json_text(record))
+
+    def test_keeping_parsed_queries_changes_no_verdict(self):
+        chosen: list[int] = []
+        for kind in ("an instant one microsecond later", "a text with a language tag", "the statement is taken away"):
+            chosen += [index for index in sampled_changes() if all_changes()[index].kind == kind][:3]
+        self.assertEqual(len(chosen), 9)
+        verdicts = set()
+        for index in chosen:
+            graph = copy_of(stated())
+            all_changes()[index].apply(graph)
+            graph = sr.release_graph(stated=graph)
+            plain = sr.shacl_violations(graph)
+            with parsed_queries_kept():
+                kept = sr.shacl_violations(graph)
+            self.assertEqual(kept, plain, all_changes()[index].label())
+            verdicts.add(bool(plain))
+        self.assertEqual(verdicts, {True, False}, "the chosen changes do not hold both a refused and an accepted graph")
 
 
 if __name__ == "__main__":

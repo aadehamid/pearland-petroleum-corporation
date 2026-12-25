@@ -2,7 +2,7 @@
   "format": "verification-plan/1",
   "properties": {
     "WM2-ONT-01": {
-      "requirement": "The v2 record of the EPM adapter pins the issued upstream release downstream-ontology-1.0.1 by the SHA-256 of its package index and of each of its 13 modules and lists the three items that are open upstream. The v1 adapter record does not change. The bridge imports no ontology and holds no owl:sameAs. A native identifier resolves to a canonical reference only through exactly one accepted Crosswalk Assertion in force, and zero, several or conflicting assertions give UNRESOLVED. A semantic release is published only when its eight gates hold in pyshacl, in Oxigraph SPARQL and in Relate Cypher: the state of each revision at a decision's cutoff with the 60-second window between delivery and ingestion; an Access Grant is no reliance and prov:used needs a Reliance Link; a passing assay is no Release Authorization; an Option is no Instruction; identity fails closed; DENY wins and r25_holdout data opens only with the flag; dsbp:consumes is not dsbp:produces and a Potential Exposure carries no amount; and a period close holds entries of its own Branch line only. The release carries a report of what the property graph loses of the RDF graph (ADR-0097, issue 266).",
+      "requirement": "The v2 record of the EPM adapter pins the issued upstream release downstream-ontology-1.0.1 by the SHA-256 of its package index and of each of its 13 modules and lists the three items that are open upstream. The v1 adapter record does not change. The bridge imports no ontology and holds no owl:sameAs. A native identifier resolves to a canonical reference only through exactly one accepted Crosswalk Assertion in force, and zero, several or conflicting assertions give UNRESOLVED. A semantic release is published only when its eight gates hold in pyshacl, in Oxigraph SPARQL and in Relate Cypher: the state of each revision at a decision's cutoff with the 60-second window between delivery and ingestion; an Access Grant is no reliance and prov:used needs a Reliance Link; a passing assay is no Release Authorization; an Option is no Instruction; identity fails closed; DENY wins and r25_holdout data opens only with the flag; dsbp:consumes is not dsbp:produces and a Potential Exposure carries no amount; and a period close holds entries of its own Branch line and period only. The release carries a report of what the property graph loses of the RDF graph (ADR-0097, issue 266). On a graph that conforms to the shapes, pyshacl, Oxigraph, Relate and the WM2-02 Python rules give the same answers and the property graph carries the whole graph. pyshacl refuses every other graph.",
       "criticality": "high",
       "checks": {
         "semantic-tests": {
@@ -12,11 +12,11 @@
           "version": "rdflib 7.6.0, pyshacl 0.40.2, pyoxigraph 0.5.14, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, deltalake 1.7.0, pyarrow 27.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_03_semantic_release",
-          "scope": "231 tests. The adapter pins against the mirrored package index (6). The Crosswalk Assertion seeds, their schema, the Parquet and Delta writes and the resolver against hand-written answers (6). The ontology rules: no owl:imports, no owl:sameAs, Option disjoint with Instruction and Decision, and a release graph that holds the class closure and nothing else inferred (6). The nine gate groups on the sound release graph in pyshacl, in Oxigraph and in the recorded Relate run, each compared with the hand-written rows, and the answers of the WM2-02 Python rules compared with the same rows (9). 65 deliberate breaks of the release graph, where each must make exactly the named shapes report it in pyshacl, exactly the named queries change in Oxigraph and, for the 64 the property graph can carry, exactly the recorded Relate answers change (196). The loss report (3). The release manifest against its schema and against a fresh build, and the staleness of a Relate record (5).",
+          "scope": "393 tests. The adapter pins against the mirrored package index, and the same pins through the function the release build calls (7). The Crosswalk Assertion seeds, their schema, the Parquet and Delta writes and the resolver against hand-written answers (8). The ontology rules: no owl:imports, no owl:sameAs, Option disjoint with Instruction and Decision, a release graph that holds the class closure and nothing else inferred, and a closed shape that lists every property the ontology declares with its range (7). The nine gate groups on the sound release graph in pyshacl, in Oxigraph and in the recorded Relate run, each compared with the hand-written rows, the answers of the WM2-02 Python rules compared with the same rows, the Python readers failing closed on a record they cannot read, and a decimal that is no finite number (11). 87 deliberate breaks of the release graph, where each must make exactly the named shapes report it in pyshacl, exactly the named queries change in Oxigraph and, for the 84 the property graph can carry, exactly the recorded Relate answers change, and where the rows of Oxigraph and of the recorded Relate run are the same for every query that a named table does not list with its reason (345). The loss report (4). The release manifest against its schema and against a fresh build, the staleness of a Relate record, and a release that an owl:imports statement or a drifted adapter record stops (7). The sweep: 565 sampled one-statement changes of the stated graph, of which pyshacl accepts 107, where on each accepted graph the Python rules and Oxigraph give the same answers and nothing is left unprojected, and the record of the whole sweep of 9073 changes with Relate, which must be of the present shapes, queries and Python rules (4).",
           "assumptions": [
-            "semantic/gates/v2/expected_rows.json was written by hand from the scenario and is correct. No program writes it.",
-            "The gates are asked on one synthetic scenario and on 65 deliberate breaks of it. A rule that holds on them is not shown for every graph.",
-            "This check does not start Relate. It reads the two recorded runs and checks that each names the SHA-256 of the seed statements and of each Cypher query it would be made from now. The check relate-live asks Relate itself.",
+            "semantic/gates/v2/expected_rows.json was written by hand from the scenario by the coding agent and is correct. No program writes it.",
+            "The gates are asked on one synthetic scenario, on 87 deliberate breaks of it and on the 9073 graphs of the sweep, each of which differs from the scenario in one statement. A rule that holds on them is not shown for every graph, and two changed statements together are not tried.",
+            "This check does not start Relate. It reads the two recorded runs and checks that each names the SHA-256 of the seed statements and of each Cypher query it would be made from now. It reads the record of the whole sweep and checks that it names the SHA-256 of the present shapes, queries and Python rule modules and the list of changes. The check relate-live asks Relate itself.",
             "The layer 2 and layer 3 ontologies have no issued namespace. The bridge carries stand-in classes for them, and nothing here shows that those classes match a later issued ontology.",
             "The upstream release is checked through its mirrored package index. The upstream repository is not read during the run."
           ],
@@ -42,6 +42,12 @@
               "schemas/v2/crosswalk_assertion.schema.json",
               "schemas/v2/semantic_adapter_v2.schema.json",
               "schemas/v2/semantic_release.schema.json",
+              "schemas/v2/access_grant.schema.json",
+              "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/release_authorization.schema.json",
+              "schemas/v2/workforce_v2.schema.json",
+              "schemas/v2/workforce_v2_role.schema.json",
               "semantic/ontology/v2/ppc_bridge.ttl",
               "semantic/shapes/v2/ppc_bridge.shacl.ttl",
               "semantic/gates/v2/sparql/access_decisions.rq",
@@ -88,7 +94,8 @@
               "semantic/release/v2/semantic_release.json",
               "semantic/release/v2/loss_report.json",
               "semantic/release/v2/relate_evidence.json",
-              "semantic/gates/v2/relate_broken_gates.json"
+              "semantic/gates/v2/relate_broken_gates.json",
+              "semantic/gates/v2/sweep_record.json"
             ]
           }
         },
@@ -101,8 +108,8 @@
           "configuration": "python3 scripts/build_semantic_release.py --check",
           "scope": "The release build asks every gate in pyshacl and in Oxigraph, reads the recorded Relate run, builds the manifest and the loss report in memory and compares them with the committed files. Where Relate 1.4.0 is installed, it also runs the 12 Cypher queries on Relate and compares the answers with the record. The build must exit 0 and report nine passing gate groups. The control runs the same command on a disposable copy in which a lot leaves QUALITY_HOLD without a Release Authorization, and the command must refuse it.",
           "assumptions": [
-            "semantic/gates/v2/expected_rows.json was written by hand from the scenario and is correct. No program writes it.",
-            "The gates are asked on one synthetic scenario and on 65 deliberate breaks of it. A rule that holds on them is not shown for every graph.",
+            "semantic/gates/v2/expected_rows.json was written by hand from the scenario by the coding agent and is correct. No program writes it.",
+            "The gates are asked on one synthetic scenario, on 87 deliberate breaks of it and on the 9073 graphs of the sweep, each of which differs from the scenario in one statement. A rule that holds on them is not shown for every graph, and two changed statements together are not tried.",
             "Relate is a program outside the Python packages. Its version is read from the program at run time and must be 1.4.0. The program's bytes are not an input of this plan."
           ],
           "control_required": true,
@@ -127,6 +134,12 @@
               "schemas/v2/crosswalk_assertion.schema.json",
               "schemas/v2/semantic_adapter_v2.schema.json",
               "schemas/v2/semantic_release.schema.json",
+              "schemas/v2/access_grant.schema.json",
+              "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/release_authorization.schema.json",
+              "schemas/v2/workforce_v2.schema.json",
+              "schemas/v2/workforce_v2_role.schema.json",
               "semantic/ontology/v2/ppc_bridge.ttl",
               "semantic/shapes/v2/ppc_bridge.shacl.ttl",
               "semantic/gates/v2/sparql/access_decisions.rq",
@@ -170,7 +183,8 @@
               "semantic/release/v2/semantic_release.json",
               "semantic/release/v2/loss_report.json",
               "semantic/release/v2/relate_evidence.json",
-              "semantic/gates/v2/relate_broken_gates.json"
+              "semantic/gates/v2/relate_broken_gates.json",
+              "semantic/gates/v2/sweep_record.json"
             ]
           }
         },
@@ -181,7 +195,7 @@
           "version": "rdflib 7.6.0, pyshacl 0.40.2, pyoxigraph 0.5.14, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, deltalake 1.7.0, pyarrow 27.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_03_relate_live",
-          "scope": "4 tests. The installed Relate is version 1.4.0. Relate, asked now, returns the recorded rows of the 12 Cypher queries on the sound release graph. Relate, asked now about each of the 64 broken gates the property graph can carry, returns the recorded rows. The fourth test applies the 3 controls that change a Cypher rule in a disposable copy and requires Relate to give other answers each time. Each run loads the projected graph into a new temporary store.",
+          "scope": "6 tests. The installed Relate is version 1.4.0. Relate, asked now, returns the recorded rows of the 12 Cypher queries on the sound release graph. Relate, asked now about each of the 84 broken gates the property graph can carry, returns the recorded rows. One test applies the 12 controls that need Relate in a disposable copy and requires Relate to give other answers each time. Relate, asked now about each of the 107 sampled changes that pyshacl accepts, returns the rows of Oxigraph. A text that holds a line separator comes back from Relate whole. Each run loads the projected graph into a new temporary store. The whole sweep is not run by this check. Its record is read by semantic-tests.",
           "assumptions": [
             "Relate is a program outside the Python packages. Its version is read from the program at run time and must be 1.4.0. The program's bytes are not an input of this plan.",
             "Decimal amounts are compared to 12 significant digits, as the manifest states.",
@@ -206,8 +220,30 @@
               "scripts/wm2_mutation_controls.py"
             ],
             "contracts": [
+              "schemas/v2/common.schema.json",
+              "schemas/v2/crosswalk_assertion.schema.json",
+              "schemas/v2/semantic_adapter_v2.schema.json",
+              "schemas/v2/semantic_release.schema.json",
+              "schemas/v2/access_grant.schema.json",
+              "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/release_authorization.schema.json",
+              "schemas/v2/workforce_v2.schema.json",
+              "schemas/v2/workforce_v2_role.schema.json",
               "semantic/ontology/v2/ppc_bridge.ttl",
               "semantic/shapes/v2/ppc_bridge.shacl.ttl",
+              "semantic/gates/v2/sparql/access_decisions.rq",
+              "semantic/gates/v2/sparql/close_entries.rq",
+              "semantic/gates/v2/sparql/data_product_placements.rq",
+              "semantic/gates/v2/sparql/exposure_and_impact.rq",
+              "semantic/gates/v2/sparql/lot_states.rq",
+              "semantic/gates/v2/sparql/record_classes.rq",
+              "semantic/gates/v2/sparql/resolutions.rq",
+              "semantic/gates/v2/sparql/revision_states.rq",
+              "semantic/gates/v2/sparql/same_as_links.rq",
+              "semantic/gates/v2/sparql/unit_conversions.rq",
+              "semantic/gates/v2/sparql/used_revisions.rq",
+              "semantic/gates/v2/sparql/valid_instructions.rq",
               "semantic/gates/v2/cypher/access_decisions.cypher",
               "semantic/gates/v2/cypher/close_entries.cypher",
               "semantic/gates/v2/cypher/data_product_placements.cypher",
@@ -235,7 +271,8 @@
             ],
             "generated": [
               "semantic/release/v2/relate_evidence.json",
-              "semantic/gates/v2/relate_broken_gates.json"
+              "semantic/gates/v2/relate_broken_gates.json",
+              "semantic/gates/v2/sweep_record.json"
             ]
           }
         },
@@ -246,7 +283,7 @@
           "version": "the committed revision of the script, with rdflib 7.6.0, pyshacl 0.40.2, pyoxigraph 0.5.14, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, deltalake 1.7.0, pyarrow 27.0.0 and Relate 1.4.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_03_mutation_controls --evidence <folder> --live",
-          "scope": "53 single changes applied one at a time to a disposable copy. 50 must make a named test of tests.test_wm2_03_semantic_release fail by assertion and print the text that ties the failure to the claim. 3 must make a named test of tests.test_wm2_03_relate_live fail the same way on Relate itself. Each detector must pass again after the change is undone. The five controls the ticket requires are among them, each in every engine that can show it: owl:sameAs injected, an Option typed as an Instruction, QUALITY_HOLD cleared without a Release Authorization, r25_holdout read without the flag, and the colliding tag TI-101 merged.",
+          "scope": "101 single changes applied one at a time to a disposable copy. 89 must make a named test of tests.test_wm2_03_semantic_release fail by assertion and print the text that ties the failure to the claim. 12 must make a named test of tests.test_wm2_03_relate_live fail the same way on Relate itself. Each detector must pass again after the change is undone. The five changes the ticket requires are among them: owl:sameAs injected, an Option typed as an Instruction, QUALITY_HOLD cleared without a Release Authorization, r25_holdout read without the flag, and the colliding tag TI-101 merged. Each has one control in pyshacl, one in Oxigraph and one on Relate itself. The last two also have a control in the Python rule. The first three have none there, because no Python rule reads owl:sameAs in a graph, the classes of a record or the stored hold state. tests/test_wm2_03_mutation_controls.py holds that table.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault.",
@@ -277,6 +314,12 @@
               "schemas/v2/crosswalk_assertion.schema.json",
               "schemas/v2/semantic_adapter_v2.schema.json",
               "schemas/v2/semantic_release.schema.json",
+              "schemas/v2/access_grant.schema.json",
+              "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/release_authorization.schema.json",
+              "schemas/v2/workforce_v2.schema.json",
+              "schemas/v2/workforce_v2_role.schema.json",
               "semantic/ontology/v2/ppc_bridge.ttl",
               "semantic/shapes/v2/ppc_bridge.shacl.ttl",
               "semantic/gates/v2/sparql/access_decisions.rq",
@@ -320,7 +363,8 @@
               "semantic/release/v2/semantic_release.json",
               "semantic/release/v2/loss_report.json",
               "semantic/release/v2/relate_evidence.json",
-              "semantic/gates/v2/relate_broken_gates.json"
+              "semantic/gates/v2/relate_broken_gates.json",
+              "semantic/gates/v2/sweep_record.json"
             ]
           }
         }

@@ -124,7 +124,7 @@
         "close_entries"
       ],
       "relate_cypher": "PASS",
-      "title": "A fork or a scenario Branch never leaks into its parent's close"
+      "title": "A fork or a scenario Branch never leaks into its parent's close, and a close holds entries of its own period"
     },
     {
       "expected_rows": 1,
@@ -144,22 +144,22 @@
       "sha256": "f5cc367bc1a47c4d03de24df6f46ee96de3b5729e7eeace38e27747ef7b70f3a"
     },
     "cypher_queries": {
-      "access_decisions": "9fdb2763f15e91d159d4dd8ca6485890741f11de82287926f5bc23ca9e0640c9",
-      "close_entries": "608230e7ec57642d04cc1e26e52db1e437e6807ebbe14bdf104473ea32772266",
-      "data_product_placements": "f2b383b123e7e2df826b45216a16d2b3d8e03abb7deb1ccb3d16d395b21b4044",
-      "exposure_and_impact": "610f78f84b5d71f32c325ebe645bbb1aeda3dcdc74c6fc7696c8a1a4f3ee5181",
-      "lot_states": "0f01ba012dc63c8560030528fb31c0dbcd9a1501c48a312a796e01e9a4e912a5",
-      "record_classes": "2ff3e76920beac075f13d1edea77ee997cd054e19d607f4cc90a4cb6c04c8df6",
-      "resolutions": "71973a6156b3904324e16204eb1f25183a72988adf10ee1d7614a455cf392774",
-      "revision_states": "c3a48a19d916575bf484b01ee3a3590c952aa4a5a0e89c9ed9d4da0133710868",
-      "same_as_links": "0102073bb711ef0e56131c00ac754a216a4f43aacfe6b5f675842cbdd726fdc6",
-      "unit_conversions": "44fe33f809560936b2441f4331ee6d33cd8a1d294bf9cbe8005ac22ff0d60371",
-      "used_revisions": "15f4f872f229046d012ea28d8d00da6dc8bed415f90452095ba44043dcaf4024",
-      "valid_instructions": "bf746262da3e1b4aceb93652d497678a9d98dc84dd271278f39022b31cd8e665"
+      "access_decisions": "8172117f4a207a4488552a10f9f73c926cfca347be2c75b22ac60470e2102650",
+      "close_entries": "15e34c7803406b83e4b47b1479e052c392865c9dc892d36ae6a7e4ca44e92395",
+      "data_product_placements": "2cd8e6849bef1ce170c0a538a790e2f537b39d53d8eae47b141d6de77b6a5b9c",
+      "exposure_and_impact": "67437bffae713df702723794a80215c82add983600d680fe3c09745e0a74f627",
+      "lot_states": "1d4a17b94b941c0b459a8748ca2a9cb6c90ac54da6bd53b23e1997f9dde626c2",
+      "record_classes": "6b772e0cf2bc806829b0e4a519754e2728bbcc374ad2d5eda9598635e7e4bc57",
+      "resolutions": "386610b79ddd2e805f9d835a08c860309c6f68c520116a0cdfc3af6812f07992",
+      "revision_states": "478499f414d2292191f0c1f95de297495e55903102fb02c2b6c99bb1c5ce115d",
+      "same_as_links": "8d4d72d34b59698583a29c9f8a0733201931d9c4c94c5f5ff4b80e7c4c94aa4a",
+      "unit_conversions": "c9c63c949a534e7a6e40cd99e75e4a2e84ed556ec5b7c6eb15c70b546412b740",
+      "used_revisions": "d15d1324efdcd96fec8b78c1dbdd838a97a82c020137c6a198299e4dcaa95268",
+      "valid_instructions": "449d5206015535f692709ac5fcae1108d3d89dc7d8884eb25f21b56651ef1735"
     },
     "expected_rows": {
       "path": "semantic/gates/v2/expected_rows.json",
-      "sha256": "e4f08de083bd6782c9af17e86ce504c87c59aa9b5b2e90d6ca574479c7bac279"
+      "sha256": "718740f7221d992721649d93e63ec2cef64fe43a11dcb87a15c4a94c6d2216c4"
     },
     "ontology": {
       "path": "semantic/ontology/v2/ppc_bridge.ttl",
@@ -172,19 +172,19 @@
     },
     "shapes": {
       "path": "semantic/shapes/v2/ppc_bridge.shacl.ttl",
-      "sha256": "e3a42c12e9fefc48f67ef07d2555db2db06c393fc606faaf4703d8449acff9e1"
+      "sha256": "2b07253ebf052ba680cdcbea45a4249f617c6459bb705efdea02d78a2ec886ea"
     },
     "sparql_queries": {
-      "access_decisions": "1282ba262c851a00e3c02084ab9fb0288db2dae8a6d14357e7c2e8a7e0abafe4",
-      "close_entries": "ada591148a9424de8dfcb080f86f58c9b42672778b9ed15092012d0f47752ddd",
+      "access_decisions": "7b5c08d56ef66c81c3e5dad920b23fc968e03864709635afd25190fdc645f9ac",
+      "close_entries": "ed66ad754c9096c47d525f19567c4b91b8dbde4636818a45e4b7cc0c40c0a514",
       "data_product_placements": "60c83a2a096f53055ff115bd8296189f90b3d5858f7f1478e183171822dbcbc3",
       "exposure_and_impact": "b2fbba75308e351e7542b27c082302f1db0c222f3ddf0fd8bcfeabddc3996496",
       "lot_states": "875294b5507a86c7f048e662891cf04a0b9dddcdaf4e636b09080e9e68f819ab",
       "record_classes": "948c905315c5011c37f550d687ca77b29c6de3e9bbadd28ef4ba2ed818afed5c",
       "resolutions": "638092fca828276d646f252666e7443ce09d9f7b7a2ab7cd174a27a8d972e464",
-      "revision_states": "a90c403ef8a350bb34760393891395f2e41c0c2f2d79acbdcb345ab105aed667",
+      "revision_states": "9b9f35bb94fba24317e2eb12a6b7b07823a76a70a8e5b2a622323eb0f6e768ff",
       "same_as_links": "65a78bdc80437d88a9c207eabcc91f37715c4c87a0f4d5ba9c5a6e0a30176f36",
-      "unit_conversions": "fd3e090d298f57df39c4614e176e7dda430e43e1a50a042d97c2b317b57fb2a5",
+      "unit_conversions": "47bf6ae0791822ec753b8abdbd9a8011f508c5bad73f97f5455df110602b63c4",
       "used_revisions": "faf2a21a17a50bbb8cd392ca9fc12f6b10567ce4fa73f554c11ecea9b8c4880f",
       "valid_instructions": "e9bfccee2d2fbbafa23f2723c76e75db8fc095048670f09389f0a95e8b221d21"
     }
@@ -202,7 +202,7 @@
     },
     "relate_evidence": {
       "path": "semantic/release/v2/relate_evidence.json",
-      "sha256": "27a9608dc3ea6c1a7bb8b612cc42dd70e78c56aa3f678fb4b7783c0468c70a38"
+      "sha256": "ce4327510cd3c58f33d89cc6da34208601d89489a9deb28d6ad173e23b4460e9"
     },
     "release_graph": {
       "sha256": "753d2805b5d576152439a6ece095d731514a5965748edb87f17ac4485546aff6",

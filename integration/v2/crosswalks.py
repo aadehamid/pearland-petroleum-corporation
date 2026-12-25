@@ -147,7 +147,29 @@ def seed_problems(seed: Any) -> list[str]:
 
 
 def _in_force(assertion: Mapping[str, Any], at: int) -> bool:
+    """True when ``at`` lies in the validity of the assertion. One that lacks a clock is in force at no instant."""
+    if _lacks_a_clock(assertion):
+        return False
     return authority.in_half_open(_micros(assertion["valid_from_utc"]), _micros(assertion["valid_to_utc"]), at)
+
+
+def _counts(assertion: Mapping[str, Any]) -> bool:
+    """True for a status and a relation that decide an identity while the assertion is in force."""
+    return assertion["status"] == CONFLICT or (
+        assertion["status"] == ACCEPTED and assertion["mapping_relation"] in IDENTITY_RELATIONS)
+
+
+def _lacks_a_clock(assertion: Mapping[str, Any]) -> bool:
+    """True when the start of validity is missing or no instant, or the end is missing or is neither an instant nor null.
+
+    Nobody can tell when such an assertion holds.
+    """
+    try:
+        start = _micros(assertion["valid_from_utc"])
+        _micros(assertion["valid_to_utc"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return True
+    return start is None
 
 
 def resolve(
@@ -166,7 +188,11 @@ def resolve(
     :data:`IDENTITY_RELATIONS` and ``valid_from_utc <= at < valid_to_utc``. A ``CONFLICT``
     assertion in force for the same identifier makes the answer ``UNRESOLVED`` whatever else
     is accepted. So an identifier nobody mapped, one with two accepted meanings, a retired
-    name, a proposed or rejected mapping and a near match all give ``UNRESOLVED``.
+    name, a proposed or rejected mapping and a near match all give ``UNRESOLVED``. So does an
+    identifier with an accepted assertion whose canonical reference is no text or a blank one:
+    the answer is a reference or ``UNRESOLVED`` and never an empty text. An accepted or a
+    conflicting assertion of the identifier whose validity cannot be read leaves doubt at every
+    instant, because nobody can tell when it holds.
 
     The native identifier is compared exactly. Tag names and codes differ by letter case in
     real systems, and a match on another spelling would be a guess.
@@ -177,12 +203,17 @@ def resolve(
     found: set[str] = set()
     for assertion in assertions:
         key = (assertion["source_system"], assertion["source_namespace"], assertion["native_id"])
+        if key == wanted and _counts(assertion) and _lacks_a_clock(assertion):
+            return UNRESOLVED
         if key != wanted or not _in_force(assertion, at):
             continue
         if assertion["status"] == CONFLICT:
             return UNRESOLVED
         if assertion["status"] == ACCEPTED and assertion["mapping_relation"] in IDENTITY_RELATIONS:
             found.add(assertion["canonical_ref"])
+    # An accepted assertion that names nothing, such as a blank text, leaves doubt like a second meaning does.
+    if not all(_named(reference) for reference in found):
+        return UNRESOLVED
     return next(iter(found)) if len(found) == 1 else UNRESOLVED
 
 

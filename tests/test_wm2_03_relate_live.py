@@ -8,15 +8,28 @@ Cypher gates are checked on every run, with or without Relate.
 Where Relate is not installed, every test here is skipped. An installed Relate of another
 version than the pinned one fails the first test and is never used to write a record.
 
-Usage: python3 -m tests.test_wm2_03_relate_live --record
+The sweep of ``tests/test_wm2_03_semantic_release.py`` changes one statement of the stated graph
+at a time. The tests here run its sample with Relate. ``--sweep`` runs every change and writes
+the record that the other file checks for staleness. It takes several minutes on a machine
+with many processors, so it is run by hand when a rule, a shape or a query changes.
+
+Usage: python3 -m tests.test_wm2_03_relate_live --record | --sweep
   --record  Run every broken gate on Relate and write ``semantic/gates/v2/relate_broken_gates.json``.
             The record of the sound graph is written by ``scripts/build_semantic_release.py --record-relate``.
+  --sweep   Make every one-statement change, ask pyshacl about each changed graph and compare the Python rules,
+            Oxigraph and Relate on each graph pyshacl accepts. Write ``semantic/gates/v2/sweep_record.json``
+            when no two of them disagree, and print each disagreement otherwise.
 """
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
+
+import rdflib
+from rdflib.namespace import RDFS
 
 from integration.v2 import semantic_release as sr
 from tests import test_wm2_03_semantic_release as suite
@@ -81,13 +94,62 @@ class LiveRelateTests(unittest.TestCase):
         self.assertEqual({name: problem for name, problem in results.items() if problem}, {})
 
 
+    def test_5_relate_returns_the_rows_of_oxigraph_for_every_sampled_change_that_pyshacl_accepts(self):
+        sample = suite.sampled_changes()
+        results = suite.judge_changes(sample, relate=RELATE)
+        found = suite.sweep_problems(results)
+        self.assertEqual(found, [], "the engines disagree about a graph that one statement was changed in")
+        accepted = sum(1 for result in results if not result["shapes"])
+        self.assertEqual((len(sample), accepted), suite.SAMPLED_AND_ACCEPTED)
+
+    def test_6_a_text_with_a_line_separator_comes_back_from_relate_whole(self):
+        # A label may hold any text. These characters end a line for str.splitlines and not for Relate.
+        label = "first\u2028second\u0085third\x1cfourth"
+        graph = suite.copy_of(suite.release())
+        lot = suite.rec("lot/LOT-52")
+        suite.replace(graph, lot, RDFS.label, rdflib.Literal(label))
+        self.assertEqual(suite.violated_shapes(graph), set(), "pyshacl refuses the label")
+        lpg = sr.project_lpg(graph)
+        self.assertEqual(lpg["not_projected"], [])
+        query = {"columns": ["label"]}
+        with tempfile.TemporaryDirectory(prefix="ppc-wm2-03-relate-") as work:
+            database = Path(work) / "relate-db"
+            sr.relate_load(RELATE, database, sr.cypher_seed(lpg))
+            try:
+                rows = sr.relate_raw_rows(RELATE, database, f'MATCH (n {{iri: "{lot}"}}) RETURN n.rdfs_label AS label', query)
+            except ValueError as exc:
+                self.fail(f"the answer of Relate is cut at a line separator inside a text: {exc}")
+        self.assertEqual(rows, [[label]])
+
+
+def run_sweep(binary: str) -> int:
+    results = suite.judge_changes(range(len(suite.all_changes())), relate=binary)
+    record = suite.sweep_record(results, sr.relate_version(binary))
+    if record["problems"]:
+        for problem in record["problems"]:
+            print(f"  FAIL  {problem}")
+        print(f"{len(record['problems'])} disagreements in {record['changes']} changed graphs. Nothing was written.", file=sys.stderr)
+        return 1
+    suite.SWEEP_RECORD_PATH.write_text(sr.json_text(record), encoding="utf-8")
+    print(f"ok    wrote {suite.SWEEP_RECORD_PATH.relative_to(suite.ROOT)}: {record['changes']} changed graphs, pyshacl refuses "
+          f"{record['refused']} and accepts {record['accepted']}, and on each accepted graph the Python rules, Oxigraph and "
+          f"Relate {record['relate_version']} agree")
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    if argv != ["--record"]:
+    if argv not in (["--record"], ["--sweep"]):
         print(__doc__, file=sys.stderr)
         return 2
     if RELATE is None:
         print("Relate is not installed, so nothing was recorded.", file=sys.stderr)
         return 1
+    if sr.relate_version(RELATE) != sr.RELATE_VERSION:
+        print(f"Relate {sr.relate_version(RELATE)} is installed and the release pins {sr.RELATE_VERSION}, so nothing was recorded.",
+              file=sys.stderr)
+        return 1
+    if argv == ["--sweep"]:
+        return run_sweep(RELATE)
     record = record_broken_gates(RELATE)
     suite.BROKEN_RELATE_PATH.write_text(sr.json_text(record), encoding="utf-8")
     changed = sum(len(entry["changed_rows"]) for entry in record["fixtures"].values())

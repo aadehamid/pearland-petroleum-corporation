@@ -3,9 +3,9 @@
 PREFIX ppcb: <https://ppc.local/ontology/bridge#>
 SELECT ?observation ?source_value ?source_unit ?factor ?target_unit ?converted_value WHERE {
   ?o a ppcb:Observation ; ppcb:recordId ?observation ; ppcb:sourceValue ?source_value ; ppcb:inUnit ?u .
-  ?u ppcb:unitCode ?source_unit .
+  ?u a ppcb:Unit ; ppcb:unitCode ?source_unit .
   ?k a ppcb:UnitConversion ; ppcb:fromUnit ?u ; ppcb:toUnit ?t ; ppcb:factor ?factor .
-  ?t ppcb:unitCode ?target_unit .
+  ?t a ppcb:Unit ; ppcb:unitCode ?target_unit .
   BIND(?source_value * ?factor AS ?converted_value)
 }
 ORDER BY ?observation ?target_unit

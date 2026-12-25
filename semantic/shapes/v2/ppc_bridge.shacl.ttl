@@ -1,5 +1,6 @@
 @prefix sh:   <http://www.w3.org/ns/shacl#> .
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 @prefix prov: <http://www.w3.org/ns/prov#> .
@@ -19,6 +20,20 @@
 # An instant compares as xsd:dateTime. A grant, a release or an assertion is in force when it was recorded by the
 # instant, the instant lies in [valid from, valid until) and no revocation has started. A revocation starts at the
 # later of its recording and its effective time.
+#
+# The shapes also carry the rule that lets three engines and the Python rules of issue 265 be compared at all. On a
+# graph that conforms, Oxigraph and Relate return the same rows and the Python rules give the same answers. pyshacl
+# refuses every other graph. The engines read a value in different ways. Relate holds two values of one property as a
+# list that no comparison matches, and Oxigraph tries each value. Relate compares an instant as text, and Oxigraph
+# refuses to compare a text with an instant. Relate does not hold a statement about a thing that has no class. The
+# Python rules trim a name and fold its letter case before they compare it, and the two graph engines compare it as
+# written. So the first three shapes allow every subject only as a record with a class and one identifier, every
+# value the gates read only once and with one datatype, and every name the Python rules fold only in one spelling.
+# A grant for every action or every channel, written "*", is refused with them: no query here reads a wildcard.
+#
+# These shapes are written for pyshacl, the engine semantic_release.py pins. A pattern is read as pyshacl reads it,
+# with the regular expressions of Python, where \S is any character that Python's str.strip() does not remove. Each
+# pattern ends in $(?![\s\S]), because $ alone also matches before a line break at the end of a text.
 
 ppcs: a owl:Ontology ;
     rdfs:label "PPC bridge shapes"@en ;
@@ -26,21 +41,178 @@ ppcs: a owl:Ontology ;
     sh:declare [ sh:prefix "ppcb" ; sh:namespace "https://ppc.local/ontology/bridge#"^^xsd:anyURI ] ,
                [ sh:prefix "prov" ; sh:namespace "http://www.w3.org/ns/prov#"^^xsd:anyURI ] ,
                [ sh:prefix "dsbp" ; sh:namespace "https://w3id.org/ds-bp/ontology/"^^xsd:anyURI ] ,
-               [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ] .
+               [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ] ,
+               [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] .
 
 # ----------------------------------------------------------------------------------------------------------------
-# Every record
+# Every record: the three shapes that let the engines be compared
 # ----------------------------------------------------------------------------------------------------------------
 
 ppcs:RecordHasOneIdentifier a sh:NodeShape ;
-    rdfs:label "A record has exactly one record identifier"@en ;
-    sh:targetClass ppcb:Decision, ppcb:Instruction, ppcb:Option, ppcb:ArtifactRevision, ppcb:AccessGrant, ppcb:RelianceLink,
-        ppcb:Dataset, ppcb:Branch, ppcb:LedgerEntry, ppcb:PeriodClose, ppcb:PotentialExposure, ppcb:QuantifiedImpact,
-        ppcb:Lot, ppcb:AssayResult, ppcb:ReleaseAuthorization, ppcb:Observation, ppcb:Unit, ppcb:UnitConversion,
-        ppcb:CrosswalkAssertion, ppcb:ResolutionProbe, ppcb:IdentityResolution, ppcb:AccessProbe,
-        ppcb:AccessDecisionRecord, ppcb:DataProductBinding, ppcb:AuthorityPolicy ;
-    sh:property [ sh:path ppcb:recordId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
-                  sh:message "A record has exactly one record identifier, and it is a text." ] .
+    rdfs:label "Every subject, and every thing a statement points at, is a record with a class and one identifier"@en ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes ppcs: ;
+        sh:select """
+        SELECT ?this WHERE {
+          { ?this ?p ?o }
+          UNION
+          { ?s ?p ?this . FILTER(?p != rdf:type && !isLiteral(?this)) }
+        }
+""" ] ;
+    sh:nodeKind sh:IRI ;
+    sh:message "A record is named by an IRI. Relate holds no statement about a blank node." ;
+    sh:property [ sh:path rdf:type ; sh:minCount 1 ; sh:nodeKind sh:IRI ;
+                  sh:pattern "^(https://ppc[.]local/ontology/bridge#|http://www[.]w3[.]org/ns/prov#|http://www[.]w3[.]org/2004/02/skos/core#)[A-Za-z][A-Za-z0-9]*$(?![\\s\\S])" ;
+                  sh:message "A record has at least one class, and each is a class of the bridge, of PROV-O or of SKOS. Relate holds no statement about a thing without a class, and the property graph names no class of another namespace." ] ;
+    sh:property [ sh:path ppcb:recordId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Za-z0-9][A-Za-z0-9._:-]*$(?![\\s\\S])" ;
+                  sh:message "A record has exactly one record identifier: a text of letters, digits, dots, underscores, colons and hyphens." ] .
+
+ppcs:RecordIdentifierNamesOneRecord a sh:NodeShape ;
+    rdfs:label "A record identifier names one record"@en ;
+    sh:targetObjectsOf ppcb:recordId ;
+    sh:property [ sh:path [ sh:inversePath ppcb:recordId ] ; sh:maxCount 1 ;
+                  sh:message "Two records share this record identifier. The Python rules name a Dataset and a Lot by identifier, so they would read the two as one, and the graph engines would not." ] .
+
+# One value, one datatype, one spelling. The shape is closed: a record may state the properties listed here, its
+# classes and its identifier, and nothing else. A statement between two records may be made more than once, such as
+# two Options a Decision considered, unless the shape of its class says otherwise. Every other value is stated at
+# most once.
+ppcs:OneValueOneDatatypeOneSpelling a sh:NodeShape ;
+    rdfs:label "A record states each value once, with one datatype and in one spelling, and states nothing no engine reads"@en ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes ppcs: ; sh:select """
+        SELECT ?this WHERE { ?this ?p ?o }
+""" ] ;
+    sh:closed true ;
+    sh:ignoredProperties ( rdf:type ppcb:recordId ) ;
+    sh:property [ sh:path ppcb:cutoffUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:cutoffUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:atUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:atUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:issuedAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:issuedAtUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:deliveredAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:deliveredAtUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:ingestedAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:ingestedAtUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:recordedAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:recordedAtUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:validFromUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:validFromUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:validUntilUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:validUntilUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:revocationRecordedAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:revocationRecordedAtUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:revocationEffectiveAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+]00:00)$(?![\\s\\S])" ;
+                  sh:message "ppcb:revocationEffectiveAtUtc is stated at most once, as an xsd:dateTime in UTC with no more than six decimal places." ] ;
+    sh:property [ sh:path ppcb:principalPersonId ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^PER-[0-9]+$(?![\\s\\S])" ;
+                  sh:message "ppcb:principalPersonId is stated at most once, as a person identifier written PER- and digits." ] ;
+    sh:property [ sh:path ppcb:decidedBy ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^PER-[0-9]+$(?![\\s\\S])" ;
+                  sh:message "ppcb:decidedBy is stated at most once, as a person identifier written PER- and digits." ] ;
+    sh:property [ sh:path ppcb:issuedBy ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^PER-[0-9]+$(?![\\s\\S])" ;
+                  sh:message "ppcb:issuedBy is stated at most once, as a person identifier written PER- and digits." ] ;
+    sh:property [ sh:path ppcb:requestedBy ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^PER-[0-9]+$(?![\\s\\S])" ;
+                  sh:message "ppcb:requestedBy is stated at most once, as a person identifier written PER- and digits." ] ;
+    sh:property [ sh:path ppcb:action ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:action is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:disposition ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:disposition is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:effect ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:effect is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:status ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:status is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:decision ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:decision is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:holdState ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:holdState is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:assayOutcome ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:assayOutcome is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:authority ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:authority is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:provenanceClass ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:provenanceClass is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:stewardRef ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[A-Z][A-Z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:stewardRef is stated at most once, as a code in capital letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:channel ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[a-z][a-z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:channel is stated at most once, as a code in small letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:dataSplit ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[a-z][a-z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "ppcb:dataSplit is stated at most once, as a code in small letters, digits and underscores." ] ;
+    sh:property [ sh:path ppcb:issuerRole ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:issuerRole is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:roleName ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:roleName is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:sourceSystem ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:sourceSystem is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:sourceNamespace ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:sourceNamespace is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:nativeId ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:nativeId is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:canonicalRef ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:canonicalRef is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:resolvedRef ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:resolvedRef is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:mappingRelation ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:mappingRelation is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:decisionRef ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:decisionRef is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:evidenceRef ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:evidenceRef is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:unitCode ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:unitCode is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:branchId ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:branchId is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:amountUnit ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:amountUnit is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:period ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:period is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:placementKind ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^\\S(.*\\S)?$(?![\\s\\S])" ;
+                  sh:message "ppcb:placementKind is stated at most once, as a text with no space at either end and no line break." ] ;
+    sh:property [ sh:path ppcb:amount ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:pattern "^-?(0|[1-9][0-9]{0,8})([.][0-9]{1,9})?$(?![\\s\\S])" ;
+                  sh:message "ppcb:amount is stated at most once, as an xsd:decimal with at most nine digits before and nine after the point." ] ;
+    sh:property [ sh:path ppcb:sourceValue ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:pattern "^-?(0|[1-9][0-9]{0,8})([.][0-9]{1,9})?$(?![\\s\\S])" ;
+                  sh:message "ppcb:sourceValue is stated at most once, as an xsd:decimal with at most nine digits before and nine after the point." ] ;
+    sh:property [ sh:path ppcb:factor ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:pattern "^-?(0|[1-9][0-9]{0,8})([.][0-9]{1,9})?$(?![\\s\\S])" ;
+                  sh:message "ppcb:factor is stated at most once, as an xsd:decimal with at most nine digits before and nine after the point." ] ;
+    sh:property [ sh:path ppcb:includeHoldout ; sh:maxCount 1 ; sh:datatype xsd:boolean ; sh:pattern "^(true|false)$(?![\\s\\S])" ;
+                  sh:message "ppcb:includeHoldout is stated at most once, as the xsd:boolean true or false." ] ;
+    sh:property [ sh:path rdfs:label ; sh:maxCount 1 ; sh:datatype xsd:string ;
+                  sh:message "rdfs:label is stated at most once, as a text without a language tag." ] ;
+    sh:property [ sh:path ppcb:implementsInstruction ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:implementsInstruction points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:consideredOption ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:consideredOption points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:ofDataset ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:ofDataset points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:relianceOfDecision ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:relianceOfDecision points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:reliedOnRevision ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:reliedOnRevision points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:forLot ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:forLot points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:answersProbe ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:answersProbe points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:onBranch ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:onBranch points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:parentBranch ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:parentBranch points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:includesEntry ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:includesEntry points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:inUnit ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:inUnit points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:fromUnit ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:fromUnit points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:toUnit ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:toUnit points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:owningProcess ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:owningProcess points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:aboutDataProduct ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:aboutDataProduct points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path ppcb:correspondsToStep ; sh:nodeKind sh:IRI ;
+                  sh:message "ppcb:correspondsToStep points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path prov:used ; sh:nodeKind sh:IRI ;
+                  sh:message "prov:used points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path dsbp:produces ; sh:nodeKind sh:IRI ;
+                  sh:message "dsbp:produces points at a record, which is named by an IRI." ] ;
+    sh:property [ sh:path dsbp:consumes ; sh:nodeKind sh:IRI ;
+                  sh:message "dsbp:consumes points at a record, which is named by an IRI." ] .
 
 ppcs:ProvenanceClassIsOneOfFive a sh:NodeShape ;
     rdfs:label "A provenance class is one of the five classes"@en ;
@@ -102,7 +274,9 @@ ppcs:Gate1RevisionShape a sh:NodeShape ;
     sh:property [ sh:path ppcb:deliveredAtUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
                   sh:message "An Artifact Revision has exactly one delivery instant." ] ;
     sh:property [ sh:path ppcb:ingestedAtUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
-                  sh:message "An Artifact Revision has exactly one ingestion instant." ] .
+                  sh:message "An Artifact Revision has exactly one ingestion instant." ] ;
+    sh:property [ sh:path ppcb:deliveredAtUtc ; sh:lessThanOrEquals ppcb:ingestedAtUtc ;
+                  sh:message "An Artifact Revision is ingested at or after its delivery. clocks.classify_visibility refuses any other order." ] .
 
 ppcs:Gate1RelianceOnRevisionAvailableAtCutoff a sh:NodeShape ;
     rdfs:label "Gate 1: a relied-on revision was delivered, ingested and readable by the decider at the cutoff"@en ;
@@ -257,7 +431,11 @@ ppcs:Gate3ReleaseAuthorizationShape a sh:NodeShape ;
     sh:property [ sh:path ppcb:validFromUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
                   sh:message "A Release Authorization has exactly one start of validity." ] ;
     sh:property [ sh:path ppcb:validUntilUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
-                  sh:message "A Release Authorization has at most one end of validity." ] .
+                  sh:message "A Release Authorization has at most one end of validity." ] ;
+    sh:property [ sh:path ppcb:revocationRecordedAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Release Authorization has at most one revocation recording instant." ] ;
+    sh:property [ sh:path ppcb:revocationEffectiveAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Release Authorization has at most one revocation effective instant." ] .
 
 ppcs:Gate3AuthorityPolicyShape a sh:NodeShape ;
     rdfs:label "Gate 3: an Authority Policy names one kind of authority and one role that may issue it"@en ;
@@ -344,10 +522,18 @@ ppcs:Gate5CrosswalkAssertionShape a sh:NodeShape ;
                   sh:message "A Crosswalk Assertion has at most one end of validity." ] .
 
 ppcs:Gate5ProbeHasOneAnswer a sh:NodeShape ;
-    rdfs:label "Gate 5: each resolution probe has exactly one answer"@en ;
+    rdfs:label "Gate 5: each resolution probe names what it asks and has exactly one answer"@en ;
     sh:targetClass ppcb:ResolutionProbe ;
     sh:property [ sh:path [ sh:inversePath ppcb:answersProbe ] ; sh:minCount 1 ; sh:maxCount 1 ;
-                  sh:message "A resolution probe has exactly one Identity Resolution." ] .
+                  sh:message "A resolution probe has exactly one Identity Resolution." ] ;
+    sh:property [ sh:path ppcb:sourceSystem ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A resolution probe names exactly one source system." ] ;
+    sh:property [ sh:path ppcb:sourceNamespace ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A resolution probe names exactly one source namespace." ] ;
+    sh:property [ sh:path ppcb:nativeId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A resolution probe names exactly one native identifier." ] ;
+    sh:property [ sh:path ppcb:atUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A resolution probe asks at exactly one instant." ] .
 
 ppcs:Gate5IdentityResolutionShape a sh:NodeShape ;
     rdfs:label "Gate 5: an Identity Resolution answers one probe with one reference"@en ;
@@ -394,10 +580,13 @@ ppcs:Gate5CollidingIdentifierStaysUnresolved a sh:NodeShape ;
           FILTER(?value != "UNRESOLVED")
           FILTER EXISTS {
               ?a a ppcb:CrosswalkAssertion ; ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ;
-                 ppcb:canonicalRef ?other ; ppcb:status ?status ; ppcb:mappingRelation ?rel ; ppcb:validFromUtc ?from .
+                 ppcb:status ?status ; ppcb:validFromUtc ?from .
+              OPTIONAL { ?a ppcb:mappingRelation ?rel }
+              OPTIONAL { ?a ppcb:canonicalRef ?other }
               FILTER(?from <= ?at)
               FILTER NOT EXISTS { ?a ppcb:validUntilUtc ?until . FILTER(?until <= ?at) }
-              FILTER(?status = "CONFLICT" || (?status = "ACCEPTED" && ?rel IN ("ppcb:identifies", "skos:exactMatch") && ?other != ?value))
+              FILTER(?status = "CONFLICT" || (?status = "ACCEPTED" && BOUND(?rel) && ?rel IN ("ppcb:identifies", "skos:exactMatch")
+                                             && BOUND(?other) && !sameTerm(?other, ?value)))
           }
         }
 """ ;
@@ -422,10 +611,13 @@ ppcs:Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt a sh:NodeShape ;
           FILTER(?rel IN ("ppcb:identifies", "skos:exactMatch"))
           FILTER NOT EXISTS {
               ?b a ppcb:CrosswalkAssertion ; ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ;
-                 ppcb:canonicalRef ?other ; ppcb:status ?bstatus ; ppcb:mappingRelation ?brel ; ppcb:validFromUtc ?bfrom .
+                 ppcb:status ?bstatus ; ppcb:validFromUtc ?bfrom .
+              OPTIONAL { ?b ppcb:mappingRelation ?brel }
+              OPTIONAL { ?b ppcb:canonicalRef ?other }
               FILTER(?bfrom <= ?at)
               FILTER NOT EXISTS { ?b ppcb:validUntilUtc ?buntil . FILTER(?buntil <= ?at) }
-              FILTER(?bstatus = "CONFLICT" || (?bstatus = "ACCEPTED" && ?brel IN ("ppcb:identifies", "skos:exactMatch") && ?other != ?ref))
+              FILTER(?bstatus = "CONFLICT" || (?bstatus = "ACCEPTED" && BOUND(?brel) && ?brel IN ("ppcb:identifies", "skos:exactMatch")
+                                              && BOUND(?other) && !sameTerm(?other, ?ref)))
           }
         }
 """ ;
@@ -439,7 +631,9 @@ ppcs:Gate6DatasetShape a sh:NodeShape ;
     rdfs:label "Gate 6: a Dataset belongs to exactly one data split"@en ;
     sh:targetClass ppcb:Dataset ;
     sh:property [ sh:path ppcb:dataSplit ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "development" "validation" "r25_holdout" ) ;
-                  sh:message "A Dataset has exactly one data split: development, validation or r25_holdout." ] .
+                  sh:message "A Dataset has exactly one data split: development, validation or r25_holdout." ] ;
+    sh:property [ sh:path ppcb:recordId ; sh:pattern "^[a-z][a-z0-9_]*$(?![\\s\\S])" ;
+                  sh:message "A Dataset identifier is written in small letters, digits and underscores. authority.access_decision names a Dataset by its identifier and folds letter case, so two identifiers that differ by case only would be one resource to it." ] .
 
 ppcs:Gate6AccessGrantShape a sh:NodeShape ;
     rdfs:label "Gate 6: an Access Grant has every field, and its revocation fields come as a pair"@en ;
@@ -482,10 +676,16 @@ ppcs:Gate6RevocationFieldsComeAsAPair a sh:NodeShape ;
     ] .
 
 ppcs:Gate6ProbeHasOneAnswer a sh:NodeShape ;
-    rdfs:label "Gate 6: each access probe has exactly one answer"@en ;
+    rdfs:label "Gate 6: each access probe names what it asks and has exactly one answer"@en ;
     sh:targetClass ppcb:AccessProbe ;
     sh:property [ sh:path [ sh:inversePath ppcb:answersProbe ] ; sh:minCount 1 ; sh:maxCount 1 ;
                   sh:message "An access probe has exactly one Access Decision Record." ] ;
+    sh:property [ sh:path ppcb:principalPersonId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "An access probe names exactly one person." ] ;
+    sh:property [ sh:path ppcb:action ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "An access probe names exactly one action." ] ;
+    sh:property [ sh:path ppcb:channel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "An access probe names exactly one channel." ] ;
     sh:property [ sh:path ppcb:ofDataset ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Dataset ;
                   sh:message "An access probe asks about exactly one Dataset." ] ;
     sh:property [ sh:path ppcb:atUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
@@ -620,7 +820,7 @@ ppcs:Gate8LedgerEntryShape a sh:NodeShape ;
     sh:targetClass ppcb:LedgerEntry ;
     sh:property [ sh:path ppcb:onBranch ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Branch ;
                   sh:message "A Ledger Entry is on exactly one Branch." ] ;
-    sh:property [ sh:path ppcb:period ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]{4}-(0[1-9]|1[0-2])$" ;
+    sh:property [ sh:path ppcb:period ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]{4}-(0[1-9]|1[0-2])$(?![\\s\\S])" ;
                   sh:message "A Ledger Entry has exactly one accounting period, written YYYY-MM." ] .
 
 ppcs:Gate8CloseIncludesOnlyItsOwnLine a sh:NodeShape ;
@@ -628,7 +828,7 @@ ppcs:Gate8CloseIncludesOnlyItsOwnLine a sh:NodeShape ;
     sh:targetClass ppcb:PeriodClose ;
     sh:property [ sh:path ppcb:onBranch ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Branch ;
                   sh:message "A Period Close is on exactly one Branch." ] ;
-    sh:property [ sh:path ppcb:period ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]{4}-(0[1-9]|1[0-2])$" ;
+    sh:property [ sh:path ppcb:period ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]{4}-(0[1-9]|1[0-2])$(?![\\s\\S])" ;
                   sh:message "A Period Close has exactly one accounting period, written YYYY-MM." ] ;
     sh:property [ sh:path ppcb:includesEntry ; sh:class ppcb:LedgerEntry ;
                   sh:message "A Period Close includes Ledger Entries and nothing else." ] ;

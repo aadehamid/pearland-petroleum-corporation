@@ -3,18 +3,18 @@
   "engine": "Relate",
   "provenance_class": "OBSERVED",
   "query_sha256": {
-    "access_decisions": "af28dc31ec02d4c365e1d171d2381414e4af188c41c5925b322a9de0701ecc5b",
-    "close_entries": "4721d9c4ddc015c2addf775716a9a95551a5eb19f4387024d17e746d070a3065",
-    "data_product_placements": "9bc4b8c8453fa3212d57189248b8a2523553e16888de4a05151d8b7adfc1c39a",
-    "exposure_and_impact": "fb742f1d2e660ca35e3b16f5508ebeb0ae6633879d5ee10bda75d1103c1579d4",
-    "lot_states": "323082dd60e3ef47d619a34ed1f3936cc17defac274beb523e1cbba3b86243e2",
-    "record_classes": "f69f83828a59ac5a42b02caa530a564893175ea09b56bd630d9174324dc73cda",
-    "resolutions": "7cc74592e7e48b88eef35b01f4a10342690413f6a616fe15da8887e78274a719",
-    "revision_states": "86290089002e260b267b3631bd1fa983b2fc2d4a38831f4000a3286e2a9b2aca",
-    "same_as_links": "d9880dc999d92b74738857bb88c969236e5f8ee19322a4335b5c1fe95d39d7e5",
-    "unit_conversions": "ee5341d5d7f97c48eb7ddda486103e94f2997a28a22533ac975afcc2b2f32e55",
-    "used_revisions": "0b94d8659bdabebc1d619ff981b2a70abaea0e1be993166ae988785b53d86d7e",
-    "valid_instructions": "71d8dfec1a5f7f49bd924c32528559f3ae13ef9f43a3e02c34825aba5b137935"
+    "access_decisions": "66dd09ac4b96075d63ff421c2c548435be70ddd788aa70a5cac333506b4468ea",
+    "close_entries": "45ce9d613dc1fa0bec2880c9b73dfbbd1b3542ac7600de2615b924dff40b2dde",
+    "data_product_placements": "8e4daa87249245440628b09cb765fbf5f11bae5e0afdf9959272cb3f09835816",
+    "exposure_and_impact": "bd847f02b78d24955bf6bdabd602d851f6e4edce34916ef071ae8371b6e07a36",
+    "lot_states": "58bf8c3b884a2b4f99cd7840c776f713bd2590d53373152ae430caa306063da5",
+    "record_classes": "f99e7653b54cdf78fc7a99096749e22fa2938569a3db823447f66ee6aed579ea",
+    "resolutions": "1bc1aea16974c3f11dd7ab7906771ac52f14f25692c0b6355c8bad3c96c90822",
+    "revision_states": "acdfadd843a6f51121940528d8d575fae4e4a800744c11b223c9ac50bd4e6f99",
+    "same_as_links": "2f70c2821d68d82e5da9a8207530454f1cc9ae601c41738137392b46889e4166",
+    "unit_conversions": "6d5811d2ced1dfe5c46468ca75bf336a277fd4473fcbd730ab42a95f622a7db4",
+    "used_revisions": "5182937cbfb8d4eb9460699c376796600df52603d610427219d7d09e6906fb99",
+    "valid_instructions": "f0d40ffa49ffcd12e1631468d3e5d9a13c131f61d5a376146ac1e28cd9119929"
   },
   "relate_version": "1.4.0",
   "rows": {
@@ -79,31 +79,41 @@
     "close_entries": [
       [
         "PC-2026-06-CANONICAL",
+        "2026-06",
         "LE-0001",
+        "2026-06",
         "canonical",
         "OWN"
       ],
       [
         "PC-2026-06-CANONICAL",
+        "2026-06",
         "LE-0002",
+        "2026-06",
         "canonical",
         "OWN"
       ],
       [
         "PC-2026-06-FORK",
+        "2026-06",
         "LE-0001",
+        "2026-06",
         "canonical",
         "ANCESTOR"
       ],
       [
         "PC-2026-06-FORK",
+        "2026-06",
         "LE-0002",
+        "2026-06",
         "canonical",
         "ANCESTOR"
       ],
       [
         "PC-2026-06-FORK",
+        "2026-06",
         "LE-0004",
+        "2026-06",
         "fork-ulsd-split-01",
         "OWN"
       ]
@@ -111,13 +121,13 @@
     "data_product_placements": [
       [
         "DP-PHYSICAL-MOVEMENT",
-        "DSBP-P-000890",
-        "owning-process"
+        "DSBP-P-000633",
+        "context"
       ],
       [
         "DP-PHYSICAL-MOVEMENT",
-        "DSBP-P-000633",
-        "context"
+        "DSBP-P-000890",
+        "owning-process"
       ]
     ],
     "exposure_and_impact": [

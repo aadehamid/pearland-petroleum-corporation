@@ -157,17 +157,17 @@
       }
     },
     "gate_8_branch_isolation": {
-      "title": "A fork or a scenario Branch never leaks into its parent's close",
+      "title": "A fork or a scenario Branch never leaks into its parent's close, and a close holds entries of its own period",
       "queries": {
         "close_entries": {
-          "columns": ["period_close", "entry", "entry_branch", "relation"],
-          "datatypes": ["string", "string", "string", "string"],
+          "columns": ["period_close", "close_period", "entry", "entry_period", "entry_branch", "relation"],
+          "datatypes": ["string", "string", "string", "string", "string", "string"],
           "rows": [
-            ["PC-2026-06-CANONICAL", "LE-0001", "canonical", "OWN"],
-            ["PC-2026-06-CANONICAL", "LE-0002", "canonical", "OWN"],
-            ["PC-2026-06-FORK", "LE-0001", "canonical", "ANCESTOR"],
-            ["PC-2026-06-FORK", "LE-0002", "canonical", "ANCESTOR"],
-            ["PC-2026-06-FORK", "LE-0004", "fork-ulsd-split-01", "OWN"]
+            ["PC-2026-06-CANONICAL", "2026-06", "LE-0001", "2026-06", "canonical", "OWN"],
+            ["PC-2026-06-CANONICAL", "2026-06", "LE-0002", "2026-06", "canonical", "OWN"],
+            ["PC-2026-06-FORK", "2026-06", "LE-0001", "2026-06", "canonical", "ANCESTOR"],
+            ["PC-2026-06-FORK", "2026-06", "LE-0002", "2026-06", "canonical", "ANCESTOR"],
+            ["PC-2026-06-FORK", "2026-06", "LE-0004", "2026-06", "fork-ulsd-split-01", "OWN"]
           ]
         }
       }

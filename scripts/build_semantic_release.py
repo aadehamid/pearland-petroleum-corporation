@@ -3,6 +3,9 @@
 A semantic release is the bridge ontology, its shapes, the Crosswalk Assertions and the gate
 scenario, with the SHA-256 of each and of the graph they give. The build asks the eight
 release gates of three engines first and writes nothing when one of them finds something.
+It also writes nothing when the ontology, the shapes, the scenario or the release graph holds
+an ``owl:imports`` statement, or when the adapter record is no sound pin of the upstream
+release (``semantic_release.adapter_problems``).
 
 Usage: python3 scripts/build_semantic_release.py --write | --check | --record-relate
   --write          Ask every gate, then write semantic/release/v2/semantic_release.json and

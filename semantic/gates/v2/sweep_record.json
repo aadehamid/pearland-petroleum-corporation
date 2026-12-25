@@ -1,0 +1,177 @@
+{
+  "accepted": 2366,
+  "by_kind": {
+    "a blank node in the place of a record": {
+      "accepted": 0,
+      "changes": 60
+    },
+    "a boolean as a text": {
+      "accepted": 0,
+      "changes": 14
+    },
+    "a date in the place of an instant": {
+      "accepted": 0,
+      "changes": 117
+    },
+    "a decimal as a double": {
+      "accepted": 0,
+      "changes": 4
+    },
+    "a decimal as a text": {
+      "accepted": 0,
+      "changes": 4
+    },
+    "a decimal of twelve digits": {
+      "accepted": 0,
+      "changes": 4
+    },
+    "a decimal that is no number": {
+      "accepted": 0,
+      "changes": 4
+    },
+    "a decimal with ten decimal places": {
+      "accepted": 0,
+      "changes": 4
+    },
+    "a number in the place of a boolean": {
+      "accepted": 0,
+      "changes": 14
+    },
+    "a number in the place of a text": {
+      "accepted": 0,
+      "changes": 5
+    },
+    "a record in the place of a value": {
+      "accepted": 0,
+      "changes": 655
+    },
+    "a second value": {
+      "accepted": 8,
+      "changes": 816
+    },
+    "a text in the other letter case": {
+      "accepted": 306,
+      "changes": 509
+    },
+    "a text in the place of a record": {
+      "accepted": 0,
+      "changes": 60
+    },
+    "a text with a language tag": {
+      "accepted": 0,
+      "changes": 520
+    },
+    "a text with a line break after it": {
+      "accepted": 7,
+      "changes": 520
+    },
+    "a text with a space after it": {
+      "accepted": 7,
+      "changes": 520
+    },
+    "a text with a space before it": {
+      "accepted": 7,
+      "changes": 520
+    },
+    "a thing that is no record": {
+      "accepted": 0,
+      "changes": 60
+    },
+    "a value no other record states": {
+      "accepted": 390,
+      "changes": 520
+    },
+    "a wildcard": {
+      "accepted": 202,
+      "changes": 520
+    },
+    "an empty text": {
+      "accepted": 7,
+      "changes": 520
+    },
+    "an instant as a text": {
+      "accepted": 0,
+      "changes": 117
+    },
+    "an instant in another offset": {
+      "accepted": 0,
+      "changes": 117
+    },
+    "an instant one microsecond earlier": {
+      "accepted": 117,
+      "changes": 117
+    },
+    "an instant one microsecond later": {
+      "accepted": 117,
+      "changes": 117
+    },
+    "an instant without a zone": {
+      "accepted": 0,
+      "changes": 117
+    },
+    "another value of the same property": {
+      "accepted": 910,
+      "changes": 1439
+    },
+    "the nearest other instant of the graph": {
+      "accepted": 234,
+      "changes": 234
+    },
+    "the other boolean": {
+      "accepted": 14,
+      "changes": 14
+    },
+    "the statement is taken away": {
+      "accepted": 40,
+      "changes": 831
+    }
+  },
+  "changes": 9073,
+  "changes_sha256": "47061d62aa6b4df27ed28e3ba8b0433b7f04265ce93b557997be2c87a8f5cdf2",
+  "cypher_queries": {
+    "access_decisions": "8172117f4a207a4488552a10f9f73c926cfca347be2c75b22ac60470e2102650",
+    "close_entries": "15e34c7803406b83e4b47b1479e052c392865c9dc892d36ae6a7e4ca44e92395",
+    "data_product_placements": "2cd8e6849bef1ce170c0a538a790e2f537b39d53d8eae47b141d6de77b6a5b9c",
+    "exposure_and_impact": "67437bffae713df702723794a80215c82add983600d680fe3c09745e0a74f627",
+    "lot_states": "1d4a17b94b941c0b459a8748ca2a9cb6c90ac54da6bd53b23e1997f9dde626c2",
+    "record_classes": "6b772e0cf2bc806829b0e4a519754e2728bbcc374ad2d5eda9598635e7e4bc57",
+    "resolutions": "386610b79ddd2e805f9d835a08c860309c6f68c520116a0cdfc3af6812f07992",
+    "revision_states": "478499f414d2292191f0c1f95de297495e55903102fb02c2b6c99bb1c5ce115d",
+    "same_as_links": "8d4d72d34b59698583a29c9f8a0733201931d9c4c94c5f5ff4b80e7c4c94aa4a",
+    "unit_conversions": "c9c63c949a534e7a6e40cd99e75e4a2e84ed556ec5b7c6eb15c70b546412b740",
+    "used_revisions": "d15d1324efdcd96fec8b78c1dbdd838a97a82c020137c6a198299e4dcaa95268",
+    "valid_instructions": "449d5206015535f692709ac5fcae1108d3d89dc7d8884eb25f21b56651ef1735"
+  },
+  "engine_versions": {
+    "pyoxigraph": "0.5.14",
+    "pyshacl": "0.40.2",
+    "rdflib": "7.6.0"
+  },
+  "ontology_sha256": "1c7803c204aec4a7c7f3b4a387312034ea38f36bdbd48d4a44b95e6374c017e9",
+  "problems": [],
+  "provenance_class": "OBSERVED",
+  "python_rules": {
+    "integration/v2/authority.py": "9dfb519d79cf248ab0fd9ce7360481d13a10a40b8ab1ad493a50ab4941ebdb9d",
+    "integration/v2/clocks.py": "6465a7642886930868afae48d0cf0168221f0b8ca6bc06056f0a06bf0fd93c45",
+    "integration/v2/crosswalks.py": "614040ad8d1134aa39fa524e16e9a5c9a9fbb6ffc3318b91bf1cc55c4fd0aa1e",
+    "integration/v2/semantic_release.py": "eac49fff320989dd2beecb9b3e17f82509ea5c5ab6d29221b9f14392729eaefa"
+  },
+  "refused": 6707,
+  "relate_version": "1.4.0",
+  "schema_version": "2.0.0",
+  "shapes_sha256": "2b07253ebf052ba680cdcbea45a4249f617c6459bb705efdea02d78a2ec886ea",
+  "sparql_queries": {
+    "access_decisions": "7b5c08d56ef66c81c3e5dad920b23fc968e03864709635afd25190fdc645f9ac",
+    "close_entries": "ed66ad754c9096c47d525f19567c4b91b8dbde4636818a45e4b7cc0c40c0a514",
+    "data_product_placements": "60c83a2a096f53055ff115bd8296189f90b3d5858f7f1478e183171822dbcbc3",
+    "exposure_and_impact": "b2fbba75308e351e7542b27c082302f1db0c222f3ddf0fd8bcfeabddc3996496",
+    "lot_states": "875294b5507a86c7f048e662891cf04a0b9dddcdaf4e636b09080e9e68f819ab",
+    "record_classes": "948c905315c5011c37f550d687ca77b29c6de3e9bbadd28ef4ba2ed818afed5c",
+    "resolutions": "638092fca828276d646f252666e7443ce09d9f7b7a2ab7cd174a27a8d972e464",
+    "revision_states": "9b9f35bb94fba24317e2eb12a6b7b07823a76a70a8e5b2a622323eb0f6e768ff",
+    "same_as_links": "65a78bdc80437d88a9c207eabcc91f37715c4c87a0f4d5ba9c5a6e0a30176f36",
+    "unit_conversions": "47bf6ae0791822ec753b8abdbd9a8011f508c5bad73f97f5455df110602b63c4",
+    "used_revisions": "faf2a21a17a50bbb8cd392ca9fc12f6b10567ce4fa73f554c11ecea9b8c4880f",
+    "valid_instructions": "e9bfccee2d2fbbafa23f2723c76e75db8fc095048670f09389f0a95e8b221d21"
+  }
+}

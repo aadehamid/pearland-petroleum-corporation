@@ -3,10 +3,12 @@
 # effect, and a dataset of the development or validation split. A dataset of the r25_holdout split is readable only
 # when the probe sets the hold-out flag. A revoked, an expired and a backdated grant are not in force.
 # An ALLOW grant that holds only one of the two revocation instants gives nothing. Such a DENY grant still denies.
+# A probe that lacks its identifier, person, action, channel, Dataset or instant has no row.
 PREFIX ppcb: <https://ppc.local/ontology/bridge#>
 SELECT ?probe ?decision WHERE {
   ?p a ppcb:AccessProbe ; ppcb:recordId ?probe ; ppcb:principalPersonId ?person ; ppcb:action ?action ;
      ppcb:channel ?channel ; ppcb:ofDataset ?ds ; ppcb:atUtc ?cutoff .
+  ?ds a ppcb:Dataset .
   OPTIONAL { ?p ppcb:includeHoldout ?asked }
   BIND(COALESCE(?asked, false) AS ?flag)
   BIND(EXISTS {

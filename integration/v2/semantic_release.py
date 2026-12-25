@@ -6,13 +6,26 @@ eight gates and a loss report before each ``semantic_release``). Property ID: ``
 The release graph is the hand-written gate scenario, the Crosswalk Assertions of the seed
 file, one answer record for each probe of the scenario, and the class memberships that follow
 from ``rdfs:subClassOf`` in the bridge ontology. That last step is the whole reasoning
-profile: nothing else is inferred, and no ``owl:imports`` is followed.
+profile: nothing else is inferred, and :func:`build_release` stops when a file or the graph
+holds an ``owl:imports`` statement.
 
 Each gate is asked three ways. ``pyshacl`` validates the graph against the shapes, Oxigraph
 answers the SPARQL queries, and Relate answers the Cypher queries over the property-graph
 projection that :func:`project_lpg` makes. :func:`row_problems` compares an answer with the
-rows a person wrote in ``semantic/gates/v2/expected_rows.json``. :func:`loss_report` states
+rows written by hand in ``semantic/gates/v2/expected_rows.json``. :func:`loss_report` states
 what the projection keeps, what it keeps only in its catalog and what it does not carry.
+
+The rule that ties the engines together is this. On a graph that conforms to the shapes,
+Oxigraph and Relate return the same rows, and the Python rules of issue 265 give the same
+answers where one applies: ``authority.access_decision`` for the access probes,
+``crosswalks.resolve`` for the resolution probes and ``authority.lot_release_in_force`` for the
+lots. ``pyshacl`` refuses every other graph. The engines read a value differently in a few
+ways: Relate holds two values of one property as a list, an instant as text and a statement
+about a thing that is no record as nothing at all, and the Python rules compare a name after
+trimming it and folding its letter case. The shapes therefore allow each value the gates read
+once, with one datatype and in one spelling, and they allow no subject that is no record.
+``tests/test_wm2_03_semantic_release.py`` changes the graph one statement at a time to check
+the rule, and ``tests/test_wm2_03_relate_live.py`` does the same with Relate itself.
 
 The three graph packages are imported inside the functions that need them, so importing this
 module needs none of them.
@@ -27,7 +40,7 @@ import shutil
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
@@ -63,6 +76,10 @@ MANIFEST_PATH = RELEASE_DIR / "semantic_release.json"
 LOSS_REPORT_PATH = RELEASE_DIR / "loss_report.json"
 RELATE_EVIDENCE_PATH = RELEASE_DIR / "relate_evidence.json"
 ADAPTER_PATH = REPO_ROOT / "semantic" / "adapters" / "v2" / "epm.adapter.json"
+ADAPTER_SCHEMA_PATH = REPO_ROOT / "schemas" / "v2" / "semantic_adapter_v2.schema.json"
+OWL_IMPORTS = "http://www.w3.org/2002/07/owl#imports"
+# The shape that lets every value be stated once, with one datatype and in one spelling.
+VALUE_SHAPE = "https://ppc.local/shapes/bridge#OneValueOneDatatypeOneSpelling"
 MANIFEST_SCHEMA_PATH = REPO_ROOT / "schemas" / "v2" / "semantic_release.schema.json"
 SEMANTIC_RELEASE_VERSION = "2.0.0"
 PROPERTY_ID = "WM2-ONT-01"
@@ -145,18 +162,51 @@ def add_assertions(graph: Any, seed: Mapping[str, Any]) -> None:
             graph.add((node, bridge.validUntilUtc, _instant(assertion["valid_to_utc"])))
 
 
-def _text(graph: Any, node: Any, name: str) -> Optional[str]:
+def _values(graph: Any, node: Any, name: str) -> list[Any]:
     import rdflib
 
-    value = graph.value(node, rdflib.URIRef(BRIDGE + name))
-    return None if value is None else str(value)
+    return [] if node is None else list(graph.objects(node, rdflib.URIRef(BRIDGE + name)))
+
+
+def _one(graph: Any, node: Any, name: str) -> Any:
+    """Return the value of a bridge property of a record, or ``None`` when it has none or more than one.
+
+    The Python rules read a record the way the shapes allow it to be written. Two values of
+    one property name no value, so a rule that needs the value fails closed. Picking one of
+    the two would make the answer depend on the order the graph happens to return them in.
+    """
+    values = _values(graph, node, name)
+    return values[0] if len(values) == 1 else None
+
+
+def _text(graph: Any, node: Any, name: str) -> Optional[str]:
+    """Return the one ``xsd:string`` value of a property, or ``None`` when the record holds no such value."""
+    import rdflib
+
+    value = _one(graph, node, name)
+    if not isinstance(value, rdflib.Literal) or value.language is not None:
+        return None
+    if value.datatype is not None and str(value.datatype) != XSD + "string":
+        return None
+    return str(value)
 
 
 def _clock(graph: Any, node: Any, name: str) -> Optional[str]:
+    """Return the one instant of a property as UTC ``Z`` text, or ``None`` when the record holds no such instant."""
     import rdflib
 
-    value = graph.value(node, rdflib.URIRef(BRIDGE + name))
-    return None if value is None else utc_text(value)
+    value = _one(graph, node, name)
+    if not isinstance(value, rdflib.Literal) or str(value.datatype) != XSD + "dateTime":
+        return None
+    try:
+        return utc_text(value)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _unreadable(graph: Any, node: Any, name: str) -> bool:
+    """True when a record holds a clock property and :func:`_clock` cannot read one instant from it."""
+    return bool(_values(graph, node, name)) and _clock(graph, node, name) is None
 
 
 def _of_class(graph: Any, name: str) -> list[Any]:
@@ -169,34 +219,50 @@ def grant_records(graph: Any) -> list[dict[str, Any]]:
     """Return the Access Grants of the graph as the records ``authority.access_decision`` reads.
 
     A grant that holds only one of its two revocation instants has no known start of
-    revocation. Such an ALLOW grant is left out, so it gives nothing. Such a grant with any
-    other effect is kept as not revoked, so it still denies. The SPARQL and Cypher queries
-    apply the same rule, and a shape reports the record.
-    """
-    import rdflib
+    revocation, and neither has a grant with a revocation instant that cannot be read. Such an
+    ALLOW grant is left out, so it gives nothing. Such a grant with any other effect is kept as
+    not revoked, so it still denies. The SPARQL and Cypher queries apply the same rule to half
+    a revocation, and a shape reports the record.
 
+    A clock the graph does not hold as one instant is left out of the record. Nobody can tell
+    when such a record holds, so ``authority.access_decision`` lets it allow nothing and lets
+    it still deny. The end of validity is the one clock a grant may lack: without it the grant
+    has no end. With an end that cannot be read, the field is left out and the grant is not
+    open-ended.
+    """
     records = []
     for node in _of_class(graph, "AccessGrant"):
         revoked = _clock(graph, node, "revocationRecordedAtUtc")
         effective = _clock(graph, node, "revocationEffectiveAtUtc")
-        half = (revoked is None) != (effective is None)
+        half = (revoked is None) != (effective is None) or any(
+            _unreadable(graph, node, name) for name in ("revocationRecordedAtUtc", "revocationEffectiveAtUtc"))
         if half and _text(graph, node, "effect") == authority.ALLOW:
             continue
-        dataset = graph.value(node, rdflib.URIRef(BRIDGE + "ofDataset"))
-        records.append({
+        record = {
             "record_kind": authority.ACCESS_GRANT,
             "grant_id": _text(graph, node, "recordId"),
             "principal": {"kind": "PERSON", "id": _text(graph, node, "principalPersonId")},
             "action": _text(graph, node, "action"),
-            "resource": _text(graph, dataset, "recordId"),
+            "resource": _text(graph, _one(graph, node, "ofDataset"), "recordId"),
             "channel": _text(graph, node, "channel"),
             "effect": _text(graph, node, "effect"),
-            "recorded_at_utc": _clock(graph, node, "recordedAtUtc"),
-            "valid_from_utc": _clock(graph, node, "validFromUtc"),
-            "valid_until_utc": _clock(graph, node, "validUntilUtc"),
             "revocation": None if half or revoked is None else {"recorded_at_utc": revoked, "effective_at_utc": effective},
-        })
+        }
+        record.update(_stored_clocks(graph, node))
+        records.append(record)
     return records
+
+
+def _stored_clocks(graph: Any, node: Any) -> dict[str, Optional[str]]:
+    """Return the three clocks of a grant or a release, each only when the graph holds it as one instant."""
+    clocks_found: dict[str, Optional[str]] = {}
+    for field, name in (("recorded_at_utc", "recordedAtUtc"), ("valid_from_utc", "validFromUtc")):
+        instant = _clock(graph, node, name)
+        if instant is not None:
+            clocks_found[field] = instant
+    if not _unreadable(graph, node, "validUntilUtc"):
+        clocks_found["valid_until_utc"] = _clock(graph, node, "validUntilUtc")
+    return clocks_found
 
 
 def split_readable(data_split: Any, include_holdout: Any) -> bool:
@@ -215,13 +281,16 @@ def access_answer(graph: Any, probe: Any) -> str:
 
     The grants are judged by ``authority.access_decision`` at the instant of the probe. The
     split rule of :func:`split_readable` is applied on top, so a grant on hold-out data opens
-    nothing without the flag.
+    nothing without the flag. A probe that does not name one instant is denied.
     """
     import rdflib
 
-    dataset = graph.value(probe, rdflib.URIRef(BRIDGE + "ofDataset"))
-    flag = graph.value(probe, rdflib.URIRef(BRIDGE + "includeHoldout"))
-    at = clocks.utc_z_to_micros(_clock(graph, probe, "atUtc"))
+    dataset = _one(graph, probe, "ofDataset")
+    flag = _one(graph, probe, "includeHoldout")
+    asked_at = _clock(graph, probe, "atUtc")
+    if asked_at is None:
+        return authority.DENY
+    at = clocks.utc_z_to_micros(asked_at)
     decision = authority.access_decision(
         grant_records(graph),
         person_id=_text(graph, probe, "principalPersonId"),
@@ -234,35 +303,122 @@ def access_answer(graph: Any, probe: Any) -> str:
         session_expires_at=at + 1,
         server_now=at,
     )
-    readable = split_readable(_text(graph, dataset, "dataSplit"), None if flag is None else flag.toPython())
+    asked = flag.toPython() if isinstance(flag, rdflib.Literal) and str(flag.datatype) == XSD + "boolean" else None
+    readable = split_readable(_text(graph, dataset, "dataSplit"), asked)
     return decision if readable else authority.DENY
 
 
-def identity_answer(graph: Any, probe: Any, seed: Mapping[str, Any]) -> str:
-    """Answer one resolution probe of the graph through ``crosswalks.resolve``."""
+def assertion_records(graph: Any) -> list[dict[str, Any]]:
+    """Return the Crosswalk Assertions of the graph as the records ``crosswalks.resolve`` reads.
+
+    The records are read back from the graph, so the Python rule judges the statements the
+    other engines read. A start or an end of validity that cannot be read as one instant is
+    left out, and ``crosswalks.resolve`` then leaves the identifier in doubt.
+    """
+    records = []
+    for node in _of_class(graph, "CrosswalkAssertion"):
+        record: dict[str, Any] = {field: _text(graph, node, name) for field, name in _ASSERTION_PROPERTIES}
+        starts = _clock(graph, node, "validFromUtc")
+        if starts is not None:
+            record["valid_from_utc"] = starts
+        if not _unreadable(graph, node, "validUntilUtc"):
+            record["valid_to_utc"] = _clock(graph, node, "validUntilUtc")
+        records.append(record)
+    return records
+
+
+def identity_answer(graph: Any, probe: Any, assertions: Optional[Sequence[Mapping[str, Any]]] = None) -> str:
+    """Answer one resolution probe of the graph through ``crosswalks.resolve``.
+
+    A probe that does not name one instant asks about no instant and stays ``UNRESOLVED``.
+    """
+    asked_at = _clock(graph, probe, "atUtc")
     return crosswalks.resolve(
-        seed["assertions"],
+        assertion_records(graph) if assertions is None else assertions,
         source_system=_text(graph, probe, "sourceSystem"),
         source_namespace=_text(graph, probe, "sourceNamespace"),
         native_id=_text(graph, probe, "nativeId"),
-        at=clocks.utc_z_to_micros(_clock(graph, probe, "atUtc")),
+        at=None if asked_at is None else clocks.utc_z_to_micros(asked_at),
     )
 
 
-def add_answers(graph: Any, seed: Mapping[str, Any]) -> None:
-    """Add one answer record for each probe of the graph, computed by the Python rules."""
+def release_records(graph: Any) -> list[dict[str, Any]]:
+    """Return the Release Authorizations of the graph as the records ``authority.lot_release_in_force`` reads.
+
+    A release with half a revocation, or with a revocation instant that cannot be read, has
+    no ``revocation`` field, so it is in force at no instant. A clock the graph does not hold
+    as one instant is left out in the same way.
+    """
+    records = []
+    for node in _of_class(graph, "ReleaseAuthorization"):
+        revoked = _clock(graph, node, "revocationRecordedAtUtc")
+        effective = _clock(graph, node, "revocationEffectiveAtUtc")
+        half = (revoked is None) != (effective is None) or any(
+            _unreadable(graph, node, name) for name in ("revocationRecordedAtUtc", "revocationEffectiveAtUtc"))
+        record: dict[str, Any] = {
+            "record_kind": authority.RELEASE_AUTHORIZATION,
+            "lot_id": _text(graph, _one(graph, node, "forLot"), "recordId"),
+            "disposition": _text(graph, node, "disposition"),
+            "issuer_role": _text(graph, node, "issuerRole"),
+            "issuer_person_id": _text(graph, node, "issuedBy"),
+            "requested_by_person_id": _text(graph, node, "requestedBy"),
+        }
+        record.update(_stored_clocks(graph, node))
+        if not half:
+            record["revocation"] = None if revoked is None else {"recorded_at_utc": revoked, "effective_at_utc": effective}
+        records.append(record)
+    return records
+
+
+def release_issuer_roles(graph: Any) -> list[str]:
+    """Return the roles an Authority Policy of the graph lets issue a Release Authorization."""
+    roles = set()
+    for node in _of_class(graph, "AuthorityPolicy"):
+        role = _text(graph, node, "roleName")
+        if _text(graph, node, "authority") == "ISSUE_RELEASE_AUTHORIZATION" and role is not None:
+            roles.add(role)
+    return sorted(roles)
+
+
+def release_answers(graph: Any, issuer_roles: Optional[Sequence[str]] = None) -> dict[str, bool]:
+    """Answer, for each Lot of the graph, whether ``authority.lot_release_in_force`` clears it at its instant.
+
+    ``issuer_roles`` are the roles that may issue a release. Without them the Authority
+    Policies of the graph name the roles. A Lot without one identifier or one instant is left out.
+    """
+    roles = release_issuer_roles(graph) if issuer_roles is None else list(issuer_roles)
+    releases = release_records(graph)
+    answers = {}
+    for lot in _of_class(graph, "Lot"):
+        name, asked_at = _text(graph, lot, "recordId"), _clock(graph, lot, "atUtc")
+        if name is None or asked_at is None:
+            continue
+        answers[name] = authority.lot_release_in_force(
+            releases, lot_id=name, disposition=_text(graph, lot, "disposition"),
+            at=clocks.utc_z_to_micros(asked_at), issuer_roles=roles)
+    return answers
+
+
+def add_answers(graph: Any) -> None:
+    """Add one answer record for each probe of the graph, computed by the Python rules.
+
+    A probe without one record identifier gets no answer, and a shape reports the probe.
+    """
     import rdflib
 
     bridge = rdflib.Namespace(BRIDGE)
+    assertions = assertion_records(graph)
     answers = (
         ("ResolutionProbe", "IdentityResolution", "identity-resolution", "IR-", bridge.resolvedRef,
-         lambda probe: identity_answer(graph, probe, seed)),
+         lambda probe: identity_answer(graph, probe, assertions)),
         ("AccessProbe", "AccessDecisionRecord", "access-decision", "AD-", bridge.decision,
          lambda probe: access_answer(graph, probe)),
     )
     for probe_class, answer_class, folder, prefix, answer_property, answer in answers:
         for probe in _of_class(graph, probe_class):
             name = _text(graph, probe, "recordId")
+            if name is None:
+                continue
             node = rdflib.URIRef(f"{RECORDS}{folder}/{name}")
             graph.add((node, rdflib.RDF.type, bridge[answer_class]))
             graph.add((node, bridge.recordId, rdflib.Literal(prefix + name)))
@@ -280,8 +436,11 @@ def add_class_closure(graph: Any, ontology: Any) -> None:
             graph.add((subject, rdflib.RDF.type, parent))
 
 
-def release_graph(scenario: Any = None, seed: Optional[Mapping[str, Any]] = None, ontology: Any = None):
-    """Build the release graph. Each part can be replaced, which is how the controls change one."""
+def stated_graph(scenario: Any = None, seed: Optional[Mapping[str, Any]] = None):
+    """Build the graph of what was stated: the gate scenario and the Crosswalk Assertions of the seed.
+
+    It holds no answer and no inferred class yet. :func:`release_graph` adds both.
+    """
     import rdflib
 
     seed = crosswalks.load_seed() if seed is None else seed
@@ -292,7 +451,17 @@ def release_graph(scenario: Any = None, seed: Optional[Mapping[str, Any]] = None
     for triple in (load_scenario() if scenario is None else scenario):
         graph.add(triple)
     add_assertions(graph, seed)
-    add_answers(graph, seed)
+    return graph
+
+
+def release_graph(scenario: Any = None, seed: Optional[Mapping[str, Any]] = None, ontology: Any = None, stated: Any = None):
+    """Build the release graph. Each part can be replaced, which is how the controls change one.
+
+    ``stated`` replaces the scenario and the seed together with a graph :func:`stated_graph`
+    made, which is how the differential tests change one statement before the answers are computed.
+    """
+    graph = stated_graph(scenario, seed) if stated is None else stated
+    add_answers(graph)
     add_class_closure(graph, load_ontology() if ontology is None else ontology)
     return graph
 
@@ -304,10 +473,15 @@ def _canonical_object(term: Any) -> tuple[str, str]:
     if isinstance(term, rdflib.URIRef):
         return ("iri", str(term))
     if isinstance(term, rdflib.BNode):
-        raise ValueError("The release graph holds no blank node")
+        # The release graph holds no blank node. One that got in is kept apart from every text and IRI.
+        return ("blank node", str(term))
     datatype = str(term.datatype) if term.datatype is not None else XSD + "string"
     if datatype == XSD + "dateTime":
-        return (datatype, utc_text(term))
+        try:
+            return (datatype, utc_text(term))
+        except (ValueError, OverflowError):
+            # No instant with a time zone. The text is kept as written, and a shape reports the record.
+            return (datatype, str(term))
     if term.language is not None:
         return ("@" + term.language, str(term))
     return (datatype, str(term))
@@ -339,12 +513,29 @@ def load_expected(path: Path = EXPECTED_ROWS_PATH) -> dict[str, dict[str, Any]]:
     return found
 
 
+def _finite_decimal(value: Any, source: str) -> Decimal:
+    """Return a text or a whole number as a decimal, and refuse anything that is no finite number.
+
+    ``Infinity`` and ``NaN`` are decimals to Python. Neither is an amount, and a comparison to
+    a number of significant digits would take an infinite value as equal to every number.
+    """
+    try:
+        number = Decimal(value)
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError(f"{source} gave {value!r} in a decimal column, which is no number") from exc
+    if not number.is_finite():
+        raise ValueError(f"{source} gave {value!r} in a decimal column, which is no finite number")
+    return number
+
+
 def _typed(value: Any, datatype: str) -> Any:
     """Return an expected cell as the value an engine must give for it."""
     if value is None:
         return None
     if datatype == "decimal":
-        return Decimal(value)
+        if not isinstance(value, str):
+            raise ValueError(f"Expected cell {value!r} is not written as decimal text")
+        return _finite_decimal(value, "The expected rows")
     wanted = {"string": str, "integer": int, "boolean": bool}[datatype]
     # bool is a kind of int in Python, so the exact type is compared.
     if type(value) is not wanted:
@@ -374,9 +565,13 @@ def _cell_kind(value: Any) -> str:
 def _same_cell(got: Any, wanted: Any, decimal_digits: Optional[int]) -> bool:
     if _cell_kind(got) != _cell_kind(wanted):
         return False
-    if isinstance(wanted, Decimal) and decimal_digits is not None:
-        scale = max(abs(wanted), abs(got))
-        return scale == 0 or abs(got - wanted) <= scale * Decimal(10) ** -decimal_digits
+    if isinstance(wanted, Decimal):
+        # An infinite value or NaN equals nothing, itself included.
+        if not (got.is_finite() and wanted.is_finite()):
+            return False
+        if decimal_digits is not None:
+            scale = max(abs(wanted), abs(got))
+            return scale == 0 or abs(got - wanted) <= scale * Decimal(10) ** -decimal_digits
     return got == wanted
 
 
@@ -390,24 +585,35 @@ def row_problems(
     engine returns them in does not count. ``decimal_digits`` is ``None`` for an exact
     comparison of decimals and a number of significant digits otherwise.
     """
-    wanted = expected_rows(query)
     width = len(query["columns"])
     found = [f"row {row!r} has {len(row)} cells and the query has {width} columns" for row in got if len(row) != width]
     if found:
         return found
+    return row_differences(got, expected_rows(query), decimal_digits=decimal_digits)
+
+
+def row_differences(
+    got: Sequence[Sequence[Any]], wanted: Sequence[Sequence[Any]], *, decimal_digits: Optional[int] = None
+) -> list[str]:
+    """Return every difference between two lists of typed rows, whatever order each is in.
+
+    ``wanted`` is the side the wording calls expected. :func:`row_problems` passes the
+    hand-written rows there. The tests that compare two engines pass the rows of Oxigraph.
+    """
+    found: list[str] = []
 
     def order(row: Sequence[Any]) -> tuple[Any, ...]:
         return tuple((_cell_kind(cell), "" if cell is None else str(cell)) for cell in row)
 
     got_sorted = sorted((tuple(row) for row in got), key=order)
-    wanted_sorted = sorted(wanted, key=order)
+    wanted_sorted = sorted((tuple(row) for row in wanted), key=order)
     if len(got_sorted) != len(wanted_sorted):
         found.append(f"{len(got_sorted)} rows returned and {len(wanted_sorted)} expected")
     unmatched = list(got_sorted)
     for row in wanted_sorted:
         match = next(
             (other for other in unmatched
-             if all(_same_cell(a, b, decimal_digits) for a, b in zip(other, row))),
+             if len(other) == len(row) and all(_same_cell(a, b, decimal_digits) for a, b in zip(other, row))),
             None,
         )
         if match is None:
@@ -431,10 +637,21 @@ def shacl_violations(graph: Any, shapes_path: Path = SHAPES_PATH) -> list[tuple[
 
     No inference runs inside ``pyshacl``: the graph already holds its class closure, and the
     ontology is not mixed in, so a shape judges exactly the triples the other engines read.
+    A graph that holds an ``xsd:decimal`` that is no finite number, such as ``NaN``, is
+    refused for that alone.
     """
     import pyshacl
     import rdflib
 
+    not_finite = sorted(
+        (str(subject), str(predicate)) for subject, predicate, value in graph
+        if isinstance(value, rdflib.Literal) and str(value.datatype) == XSD + "decimal"
+        and not (isinstance(value.value, Decimal) and value.value.is_finite())
+    )
+    if not_finite:
+        # pyshacl 0.40.2 raises when a range constraint meets such a value, so the graph is refused before
+        # pyshacl runs. The finding carries the name of the shape whose pattern refuses the value.
+        return [(VALUE_SHAPE, subject, f"{predicate} holds an xsd:decimal that is no finite number") for subject, predicate in not_finite]
     shapes = _load_turtle(shapes_path)
     _, report, _ = pyshacl.validate(graph, shacl_graph=shapes, inference="none", advanced=True, allow_warnings=False)
     sh = rdflib.Namespace("http://www.w3.org/ns/shacl#")
@@ -476,7 +693,7 @@ def _sparql_value(term: Any) -> Any:
     if datatype == XSD + "boolean":
         return term.value == "true"
     if datatype == XSD + "decimal":
-        return Decimal(term.value)
+        return _finite_decimal(term.value, "Oxigraph")
     raise ValueError(f"A gate query returned a value of datatype {datatype}")
 
 
@@ -496,7 +713,12 @@ def sparql_gate_problems(graph: Any, expected: Optional[Mapping[str, Mapping[str
     found = {}
     for name, query in expected.items():
         text = (SPARQL_DIR / f"{name}.rq").read_text(encoding="utf-8")
-        found[name] = row_problems(sparql_rows(store, text, query["columns"]), query)
+        try:
+            rows = sparql_rows(store, text, query["columns"])
+        except ValueError as exc:
+            found[name] = [f"Oxigraph returns a value its column cannot take: {exc}"]
+            continue
+        found[name] = row_problems(rows, query)
     return found
 
 
@@ -536,7 +758,7 @@ def project_lpg(graph: Any) -> dict[str, Any]:
     import rdflib
 
     type_iri = rdflib.RDF.type
-    node_iris = {str(subject) for subject in graph.subjects(type_iri, None)}
+    node_iris = {str(subject) for subject in graph.subjects(type_iri, None) if isinstance(subject, rdflib.URIRef)}
     nodes: dict[str, dict[str, Any]] = {iri: {"iri": iri, "labels": set(), "properties": {}} for iri in node_iris}
     relationships: set[tuple[str, str, str]] = set()
     catalog: dict[str, dict[str, Any]] = {"labels": {}, "relationship_types": {}, "properties": {}}
@@ -547,6 +769,9 @@ def project_lpg(graph: Any) -> dict[str, Any]:
 
     for subject, predicate, obj in sorted(graph, key=lambda triple: tuple(str(part) for part in triple)):
         source = str(subject)
+        if isinstance(subject, rdflib.BNode) or isinstance(obj, rdflib.BNode):
+            skip(subject, predicate, obj, "a blank node is no record and no value")
+            continue
         if source not in nodes:
             skip(subject, predicate, obj, "the subject has no class and so is no node")
             continue
@@ -555,16 +780,20 @@ def project_lpg(graph: Any) -> dict[str, Any]:
             if label is None:
                 skip(subject, predicate, obj, "the class is of a namespace the projection does not name")
                 continue
+            if catalog["labels"].setdefault(label, str(obj)) != str(obj):
+                skip(subject, predicate, obj, "the label already stands for another class")
+                continue
             nodes[source]["labels"].add(label)
-            catalog["labels"][label] = str(obj)
             continue
         name = _lpg_name(str(predicate))
         if name is None:
             skip(subject, predicate, obj, "the predicate is of a namespace the projection does not name")
             continue
         if isinstance(obj, rdflib.URIRef) and str(obj) in nodes:
+            if catalog["relationship_types"].setdefault(name, str(predicate)) != str(predicate):
+                skip(subject, predicate, obj, "the relationship type already stands for another predicate")
+                continue
             relationships.add((source, name, str(obj)))
-            catalog["relationship_types"][name] = str(predicate)
             continue
         value, datatype = (str(obj), "iri") if isinstance(obj, rdflib.URIRef) else _lpg_value(obj)
         known = catalog["properties"].setdefault(name, {"iri": str(predicate), "datatype": datatype})
@@ -752,7 +981,8 @@ def _cypher_value(value: Any, datatype: str) -> Any:
     if datatype == "decimal":
         if isinstance(value, bool) or not isinstance(value, (str, int, float)):
             raise ValueError(f"Relate returned {value!r} in a decimal column")
-        return Decimal(value) if isinstance(value, (str, int)) else Decimal(repr(value))
+        # Relate prints an infinite product as the text "Inf". Decimal would read that as a number.
+        return _finite_decimal(value if isinstance(value, (str, int)) else repr(value), "Relate")
     return value
 
 
@@ -839,7 +1069,8 @@ def relate_raw_rows(binary: str, database: Path, query_text: str, query: Mapping
         capture_output=True, text=True, check=True, timeout=300,
     ).stdout
     rows = []
-    for line in output.splitlines():
+    # One answer is one line. A text may hold a character such as U+2028 that splitlines would break at.
+    for line in output.split("\n"):
         if not line.strip():
             continue
         record = json.loads(line)
@@ -878,7 +1109,12 @@ def relate_evidence_problems(
         elif name not in evidence.get("rows", {}):
             found[name] = ["the record holds no rows for this query"]
         else:
-            found[name] = row_problems(typed_relate_rows(evidence["rows"][name], query), query, decimal_digits=CYPHER_DECIMAL_DIGITS)
+            try:
+                rows = typed_relate_rows(evidence["rows"][name], query)
+            except ValueError as exc:
+                found[name] = [f"the record holds a value its column cannot take: {exc}"]
+                continue
+            found[name] = row_problems(rows, query, decimal_digits=CYPHER_DECIMAL_DIGITS)
     return found
 
 
@@ -904,17 +1140,78 @@ def gate_failures(results: Mapping[str, Any]) -> list[str]:
     return found
 
 
+def import_statements(graphs: Mapping[str, Any]) -> list[str]:
+    """Return every ``owl:imports`` statement of the named graphs, one line for each.
+
+    ADR-0097 maps upstream terms before any import, so the bridge, its shapes, the scenario
+    and the release graph hold no such statement. One would pull a whole upstream ontology
+    into the release without a mapping decision.
+    """
+    import rdflib
+
+    return sorted(
+        f"{name}: {subject} imports {obj}"
+        for name, graph in graphs.items()
+        for subject, obj in graph.subject_objects(rdflib.URIRef(OWL_IMPORTS))
+    )
+
+
+def adapter_problems(adapter: Optional[Mapping[str, Any]] = None, root: Path = REPO_ROOT) -> list[str]:
+    """Return every reason the v2 adapter record is no sound pin of an approved upstream release.
+
+    The schema takes only a record with the status ``APPROVED_UPSTREAM_RELEASE``, 13 modules and
+    no blanket import. Checked after the schema are that the mirrored package index is the pinned file and names the pinned
+    commit, that the record pins exactly the modules the index lists with the digests the
+    index gives, and that the v1 adapter record is byte-identical to the file it pins.
+    """
+    adapter = json.loads(ADAPTER_PATH.read_text(encoding="utf-8")) if adapter is None else adapter
+    found = [f"the adapter record breaks its schema: {problem}"
+             for problem in crosswalks.schema_problems(adapter, ADAPTER_SCHEMA_PATH, "<adapter>")]
+    if found:
+        return found
+    upstream = adapter["approved_upstream_release"]
+    mirror = root / upstream["package_index"]["mirror_path"]
+    if not mirror.is_file():
+        return found + ["the package index mirror is missing"]
+    if _sha256_file(mirror) != upstream["package_index"]["sha256"]:
+        return found + ["the package index mirror is not the pinned file"]
+    index = json.loads(mirror.read_text(encoding="utf-8"))
+    if index["commit"] != upstream["commit"]:
+        found.append("the package index mirror names another commit than the adapter pins")
+    listed = {entry["module"]: entry for entry in index["inputs"]}
+    pinned = {entry["module"]: entry for entry in upstream["modules"]}
+    if sorted(pinned) != sorted(index["modules"]) or sorted(pinned) != sorted(listed):
+        found.append("the adapter does not pin exactly the modules the package index lists")
+    else:
+        for name, module in sorted(pinned.items()):
+            records = index["packageRecords"][name]
+            pin = (module["version"], module["path"], module["sha256"], module["shapes_sha256"], module["manifest_sha256"])
+            if pin != (listed[name]["version"], listed[name]["path"], listed[name]["sha256"], records["shapes"]["sha256"],
+                       records["manifest"]["sha256"]):
+                found.append(f"the pin of the module {name} is not the one the package index lists")
+    v1 = adapter["v1_adapter"]
+    v1_path = root / v1["path"]
+    if not v1_path.is_file() or _sha256_file(v1_path) != v1["sha256"]:
+        found.append("the v1 adapter record changed")
+    elif json.loads(v1_path.read_text(encoding="utf-8"))["maturity_status"] != v1["maturity_status"]:
+        found.append("the v1 adapter record has another maturity status than the v2 record says")
+    return found
+
+
 def release_manifest(
-    graph: Any, ontology: Any, lpg: Mapping[str, Any], report: Mapping[str, Any], relate_evidence: Mapping[str, Any]
+    graph: Any, ontology: Any, lpg: Mapping[str, Any], report: Mapping[str, Any], relate_evidence: Mapping[str, Any],
+    *, imports: Sequence[str] = (), adapter: Optional[Mapping[str, Any]] = None,
 ) -> dict[str, Any]:
     """Return the ``semantic_release`` manifest: what the release was built from, and its digests.
 
     The manifest is written only when every gate passed, so it states that as a fact about
     the digests it lists. ``scripts/build_semantic_release.py --check`` builds it again and
     compares, which fails when any input, any digest or any gate result has changed.
+    ``imports`` are the ``owl:imports`` statements :func:`import_statements` found. The schema
+    of the manifest takes only a release that found none.
     """
     seed = crosswalks.load_seed()
-    adapter = json.loads(ADAPTER_PATH.read_text(encoding="utf-8"))
+    adapter = json.loads(ADAPTER_PATH.read_text(encoding="utf-8")) if adapter is None else adapter
     upstream = adapter["approved_upstream_release"]
     expected = load_expected()
     document = json.loads(EXPECTED_ROWS_PATH.read_text(encoding="utf-8"))
@@ -927,7 +1224,7 @@ def release_manifest(
         "decision_refs": ["ADR-0097"],
         "provenance_class": "DERIVED",
         "reasoning_profile": REASONING_PROFILE,
-        "blanket_owl_imports": False,
+        "blanket_owl_imports": bool(imports),
         "upstream": {
             "adapter_path": _repo_path(ADAPTER_PATH),
             "adapter_sha256": _sha256_file(ADAPTER_PATH),
@@ -986,26 +1283,36 @@ def manifest_problems(manifest: Any) -> list[str]:
     return crosswalks.schema_problems(manifest, MANIFEST_SCHEMA_PATH, "<manifest>")
 
 
-def build_release(relate_evidence: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
+def build_release(
+    relate_evidence: Optional[Mapping[str, Any]] = None, *, ontology: Any = None, adapter: Optional[Mapping[str, Any]] = None
+) -> dict[str, Any]:
     """Build the release graph, ask every gate, and return the three release files.
 
     ``relate_evidence`` is the record of a Relate run. Without it the committed record is
     read. The result holds ``failures``, which is empty when every gate passed, and the
-    ``manifest``, ``loss_report`` and ``relate_evidence`` documents.
+    ``manifest``, ``loss_report`` and ``relate_evidence`` documents. Besides the gates, the
+    build fails on an adapter record :func:`adapter_problems` reports and on an ``owl:imports``
+    statement in the ontology, the shapes, the scenario or the release graph. ``ontology`` and
+    ``adapter`` replace the committed ones, which is how the tests show both failures.
     """
-    ontology = load_ontology()
-    graph = release_graph(ontology=ontology)
+    ontology = load_ontology() if ontology is None else ontology
+    scenario = load_scenario()
+    graph = release_graph(scenario=scenario, ontology=ontology)
     lpg = project_lpg(graph)
     report = loss_report(graph, ontology, lpg)
     if relate_evidence is None:
         relate_evidence = json.loads(RELATE_EVIDENCE_PATH.read_text(encoding="utf-8"))
     failures = engine_version_problems() + gate_failures(gate_results(graph, lpg, relate_evidence))
+    failures.extend(f"adapter: {problem}" for problem in adapter_problems(adapter))
+    imports = import_statements(
+        {"ontology": ontology, "shapes": _load_turtle(SHAPES_PATH), "scenario": scenario, "release graph": graph})
+    failures.extend(f"owl:imports: {line}" for line in imports)
     round_trip = report["round_trip"]
     if round_trip["triples_missing_after_rebuild"] or round_trip["triples_added_by_rebuild"]:
         failures.append("loss report: the property graph does not rebuild the release graph exactly")
     if lpg["not_projected"]:
         failures.append(f"loss report: {len(lpg['not_projected'])} statements are not projected")
-    manifest = release_manifest(graph, ontology, lpg, report, relate_evidence)
+    manifest = release_manifest(graph, ontology, lpg, report, relate_evidence, imports=imports, adapter=adapter)
     failures.extend(f"manifest: {problem}" for problem in manifest_problems(manifest))
     return {
         "failures": failures,

@@ -1,7 +1,7 @@
 // Gate 3, a passing assay is not a release: each lot with its stored hold state, its passing Assay Results and
 // whether a Release Authorization for the lot and the asked disposition is in force. Same rule as sparql/lot_states.rq.
 MATCH (l:Lot)
-WHERE l.atUtc IS NOT NULL AND l.disposition IS NOT NULL AND l.holdState IS NOT NULL
+WHERE l.recordId IS NOT NULL AND l.atUtc IS NOT NULL AND l.disposition IS NOT NULL AND l.holdState IS NOT NULL
 OPTIONAL MATCH (a:AssayResult)-[:forLot]->(l)
   WHERE a.assayOutcome = "PASS" AND a.recordedAtUtc <= l.atUtc
 WITH l, count(a) AS passing_assays
