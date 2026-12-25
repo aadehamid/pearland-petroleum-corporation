@@ -257,13 +257,19 @@ def grant_matches(
     """True when the grant names this principal and this action, resource and channel.
 
     A grant that denies is read loosely and a grant that allows is read strictly. Outer spaces
-    and letter case in a stored DENY never make it miss the request it was written for. An
-    ALLOW counts only when it is written cleanly, so a stored ``" * "`` opens nothing.
+    and letter case in a stored DENY never make it miss the request it was written for, and
+    that holds for the kind of its principal too: a DENY for a ``" person "`` binds that
+    person. An ALLOW counts only when it is written cleanly, so a stored ``" * "`` opens
+    nothing and neither does an ALLOW for a ``"person"``.
     """
     principal = grant["principal"]
-    if grant.get("effect") == ALLOW and not _cleanly_written(grant):
+    allows = grant.get("effect") == ALLOW
+    if allows and not _cleanly_written(grant):
         return False
-    if principal["kind"] == "PERSON":
+    kind = principal["kind"]
+    if not allows and isinstance(kind, str):
+        kind = kind.strip().upper()
+    if kind == "PERSON":
         # Compared as the contract compares actors, so a DENY for PER-101 also binds "per-101 ".
         wanted = person_key(principal["id"])
         named = wanted is not None and wanted == person_key(person_id)
@@ -271,7 +277,7 @@ def grant_matches(
         # One text is not a collection of role names: "Supervisor" is not in "Shift Supervisor".
         # Letter case does not make another role, so a DENY for a role binds every spelling of it.
         named = (
-            principal["kind"] == "ROLE"
+            kind == "ROLE"
             and isinstance(principal["id"], str)
             and bool(principal["id"].strip())
             and _name_list(role_names)
@@ -283,6 +289,18 @@ def grant_matches(
         and _matches(grant["resource"], resource)
         and _matches(grant["channel"], channel)
     )
+
+
+def _is_access_grant(record_kind: Any, *, exactly: bool) -> bool:
+    """True for the kind ``ACCESS_GRANT``. Without ``exactly``, outer spaces and letter case do not make another kind."""
+    if exactly:
+        return record_kind == ACCESS_GRANT
+    return isinstance(record_kind, str) and _name_key(record_kind) == _name_key(ACCESS_GRANT)
+
+
+def _lacks_a_clock(record: Mapping[str, Any]) -> bool:
+    """True when a record leaves out one of its three clocks or its ``revocation`` field."""
+    return any(field not in record for field in (*_CLOCK_FIELDS, "revocation"))
 
 
 def access_decision(
@@ -307,6 +325,12 @@ def access_decision(
     Only records of kind ``ACCESS_GRANT`` count. A Release Authorization or an Operational
     Permit in the list gives no access. A request whose cutoff or session clock is not a
     whole number is denied.
+
+    A record that allows is read strictly and a record that denies is read loosely, as
+    :func:`grant_matches` reads them. An ALLOW counts only with the exact kind ``ACCESS_GRANT``
+    and all of its clocks. A DENY counts under any spelling of that kind, and a DENY that
+    lacks a clock or its ``revocation`` field still denies, because nobody can tell when it
+    stopped.
     """
     if person_key(person_id) is None or not _name_list(role_names):
         return DENY
@@ -320,13 +344,14 @@ def access_decision(
     any_allow = False
     any_deny = False
     for grant in grants:
-        if grant.get("record_kind") != ACCESS_GRANT:
+        allows = grant.get("effect") == ALLOW
+        if not _is_access_grant(grant.get("record_kind"), exactly=allows):
             continue
         if not grant_matches(grant, person_id, role_names, action, resource, channel):
             continue
-        if not record_in_force(grant, cutoff):
+        if not record_in_force(grant, cutoff) and (allows or not _lacks_a_clock(grant)):
             continue
-        if grant["effect"] == ALLOW:
+        if allows:
             any_allow = True
         else:
             # Any effect other than ALLOW denies, so an unknown effect can never open access.
@@ -645,11 +670,15 @@ def relied_evidence(records: Iterable[Mapping[str, Any]]) -> frozenset[str]:
 
     The records of one decision are expected. Records of two decisions give the empty set,
     because the question has no single answer, and so do records that name no decision. The
-    same holds when two people recorded the earliest decision at the same instant, and when
-    the earliest decision is neither ``APPROVED`` nor ``DENIED``.
+    same holds when two people recorded the earliest decision at the same instant, when the
+    earliest decision is neither ``APPROVED`` nor ``DENIED``, and when a record has a type the
+    history does not know, such as ``"Authorization_Decision"``.
     """
     rows = list(records)
     if not _one_named_decision(rows):
+        return frozenset()
+    # A record of a type the history does not know may be a decision under another spelling.
+    if any(record["record_type"] not in R22_RECORD_TYPES + R22_SIDE_RECORD_TYPES for record in rows):
         return frozenset()
     decisions = sorted(
         (record for record in rows if record["record_type"] == "authorization_decision"), key=_recorded_at

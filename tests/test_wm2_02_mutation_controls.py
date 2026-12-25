@@ -62,6 +62,14 @@ REQUIRED = {
     "decision-without-an-outcome-relied-on-evidence", "read-receipt-for-no-revision-stops-the-check",
     "padded-wildcard-deny-binds-nothing", "padded-role-deny-binds-nobody", "allow-not-written-cleanly-opens-access",
     "boolean-passes-as-an-hour",
+    # One control for each guard the fifth independent review of issue 265 asked for.
+    "deny-for-a-respelled-kind-of-principal-binds-nobody", "allow-for-a-respelled-kind-of-principal-opens-access",
+    "deny-of-a-respelled-record-kind-binds-nothing", "allow-of-a-respelled-record-kind-opens-access",
+    "incomplete-deny-binds-nothing", "incomplete-allow-opens-access", "deny-without-its-revocation-field-binds-nothing",
+    "decision-under-another-spelling-is-passed-over", "respelled-delegation-leaves-the-holder-on-the-route",
+    "boolean-passes-as-an-instant-of-a-bucket", "boolean-is-added-up-in-an-hourly-rollup",
+    "boolean-is-added-up-in-a-business-day-rollup", "fraction-is-added-up-in-a-rollup",
+    "boolean-passes-as-a-volume", "nan-passes-as-a-volume",
 }
 
 

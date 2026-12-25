@@ -267,11 +267,24 @@ def holder_at(slice_data: Mapping[str, Any], position_id: str, at_utc: str) -> M
     return held[0] if held else None
 
 
+def _assignment_key(value: Any) -> str | None:
+    """The form two assignment identifiers are compared in, or ``None`` for a value that names none."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip().casefold()
+
+
 def absent_at(slice_data: Mapping[str, Any], assignment_id: str, at_utc: str) -> bool:
-    """True when the holder is out of office: a delegation of this assignment is in force."""
+    """True when the holder is out of office: a delegation of this assignment is in force.
+
+    The assignment is compared without regard to outer spaces or letter case. A delegation
+    stored as ``" asg-07 "`` still takes its holder off the approval route. It gives the
+    delegate nothing, because :func:`_deciders` reads a delegation exactly.
+    """
     at = clocks.utc_z_to_micros(at_utc)
-    return any(
-        row["delegator_assignment_id"] == assignment_id and authority.record_in_force(row, at)
+    wanted = _assignment_key(assignment_id)
+    return wanted is not None and any(
+        _assignment_key(row["delegator_assignment_id"]) == wanted and authority.record_in_force(row, at)
         for row in slice_data["delegations"]
     )
 
