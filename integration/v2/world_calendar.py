@@ -80,6 +80,22 @@ def _require_day(day: date) -> None:
         raise ValueError("Expected a datetime.date")
 
 
+# The Chicago rule of integration.v2.clocks covers the years 2007 to 9998. A business day or
+# a shift needs the start of the next day too, so the last day that has both ends is one
+# day before the end of that range.
+FIRST_BUSINESS_DAY_SUPPORTED = date(2007, 1, 1)
+LAST_BUSINESS_DAY_SUPPORTED = date(9998, 12, 30)
+
+
+def _require_business_day(day: date) -> None:
+    _require_day(day)
+    if not FIRST_BUSINESS_DAY_SUPPORTED <= day <= LAST_BUSINESS_DAY_SUPPORTED:
+        raise ValueError(
+            f"Business days are supported from {FIRST_BUSINESS_DAY_SUPPORTED.isoformat()} "
+            f"to {LAST_BUSINESS_DAY_SUPPORTED.isoformat()}"
+        )
+
+
 def chicago_wall_hour_to_micros(day: date, hour: int) -> int:
     """Return the UTC instant of ``hour``:00 Chicago time on ``day``, in microseconds.
 
@@ -104,7 +120,7 @@ def chicago_wall_hour_to_micros(day: date, hour: int) -> int:
 
 def business_day_bounds_micros(day: date) -> tuple[int, int]:
     """Return ``[start, end)`` of the business day in UTC microseconds."""
-    _require_day(day)
+    _require_business_day(day)
     return chicago_wall_hour_to_micros(day, 0), chicago_wall_hour_to_micros(day + timedelta(days=1), 0)
 
 
@@ -121,8 +137,14 @@ def business_day_hours(day: date) -> int:
 
 
 def business_day_of(ts_utc: str) -> date:
-    """Return the business day that contains the UTC instant."""
-    return date.fromisoformat(project_chicago(ts_utc).local[:10])
+    """Return the business day that contains the UTC instant.
+
+    An instant whose business day is outside the supported range raises ``ValueError``, so
+    every day this returns has bounds.
+    """
+    day = date.fromisoformat(project_chicago(ts_utc).local[:10])
+    _require_business_day(day)
+    return day
 
 
 def shift_kind_of_local_hour(hour: int) -> str:
@@ -134,7 +156,7 @@ def shift_kind_of_local_hour(hour: int) -> str:
 
 def shift_bounds_micros(start_day: date, kind: str) -> tuple[int, int]:
     """Return ``[start, end)`` of a shift in UTC microseconds."""
-    _require_day(start_day)
+    _require_business_day(start_day)
     if kind == DAY_SHIFT:
         return (
             chicago_wall_hour_to_micros(start_day, DAY_SHIFT_START_HOUR),
@@ -161,14 +183,19 @@ def shift_hours(start_day: date, kind: str) -> int:
 
 
 def shift_of(ts_utc: str) -> Shift:
-    """Return the shift on duty at the UTC instant."""
+    """Return the shift on duty at the UTC instant.
+
+    An instant whose shift starts on a day outside the supported range raises ``ValueError``,
+    so every shift this returns has bounds.
+    """
     local = project_chicago(ts_utc).local
     day = date.fromisoformat(local[:10])
     hour = int(local[11:13])
-    if shift_kind_of_local_hour(hour) == DAY_SHIFT:
-        return Shift(day, DAY_SHIFT)
-    # Before 06:00 the night shift that started on the previous day is still on duty.
-    return Shift(day if hour >= NIGHT_SHIFT_START_HOUR else day - timedelta(days=1), NIGHT_SHIFT)
+    if shift_kind_of_local_hour(hour) == NIGHT_SHIFT and hour < NIGHT_SHIFT_START_HOUR:
+        # Before 06:00 the night shift that started on the previous day is still on duty.
+        day -= timedelta(days=1)
+    _require_business_day(day)
+    return Shift(day, shift_kind_of_local_hour(hour))
 
 
 def world_business_days() -> Iterator[date]:

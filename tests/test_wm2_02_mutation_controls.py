@@ -28,6 +28,13 @@ REQUIRED = {
     "vacant-seat-filled-by-an-outsider", "crosshair-allow-wins-over-deny", "crosshair-expired-grant-accepted",
     "crosshair-retroactive-revocation", "crosshair-proposer-approves-own-action",
     "crosshair-write-back-at-level-two", "crosshair-wall-clock-hour-bucket",
+    # One control for each guard the independent review of issue 265 asked for.
+    "self-issued-release-clears-a-lot", "self-issued-permit-covers-work", "release-clears-another-disposition",
+    "permit-covers-another-work-order", "text-passes-as-human-approval", "deny-evaded-by-another-spelling",
+    "blank-requester-gets-a-role-grant", "re-read-hides-the-first-read", "approval-without-reliance",
+    "override-of-any-record", "delegate-who-left-decides", "delegation-of-another-role-s-policy",
+    "wrong-role-approval-allowed", "non-human-on-the-route-approves", "attempt-kinds-drift",
+    "login-two-people-claim-is-listed", "one-identifier-two-names", "day-without-bounds-returned",
 }
 
 

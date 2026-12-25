@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ppc.local/schemas/v2/operational_permit.schema.json",
   "title": "PPC Operational Permit 2.0.0",
-  "description": "A Maintenance and turnaround clearance for plant work on one piece of equipment (ADR-0093). It gives no data access and clears no lot. Only a permit with status ISSUED counts, inside its half-open validity interval.",
+  "description": "A Maintenance and turnaround clearance for one kind of plant work on one piece of equipment in one area, under one work order or under none (ADR-0093). It gives no data access and clears no lot. Only a permit with status ISSUED counts, inside its half-open validity interval. The issuer and the person who asked for the permit are two people; integration/v2/authority.py checks that.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,6 +11,7 @@
     "permit_type",
     "equipment_tag",
     "area",
+    "work_order_id",
     "status",
     "requested_by_person_id",
     "issuer_person_id",
@@ -46,6 +47,17 @@
     },
     "area": {
       "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+    },
+    "work_order_id": {
+      "description": "The work order the permit covers, or null for work that has none. A permit covers only the work order it names.",
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "status": {
       "type": "string",

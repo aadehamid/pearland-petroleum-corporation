@@ -161,17 +161,22 @@ def ece_visibility(slice_data: Mapping[str, Any], visible_role_names: list[str])
 def native_systems_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
     """The ERP, CMMS and P6 view: the login each person has in each of those systems.
 
-    A login that no mapping covers at the instant is not listed, so a consumer that looks one
-    up and does not find it treats it as ``UNRESOLVED``.
+    A login that no mapping covers at the instant is not listed, and neither is a login that
+    two people claim at the instant. A consumer that looks one up and does not find it treats
+    it as ``UNRESOLVED``, which is what :func:`integration.v2.authority.resolve_identity`
+    answers for both.
     """
     at = utc_z_to_micros(at_utc)
-    at_rows = [
-        row for row in slice_data["source_user_identities"]
-        if row["source_system"] in NATIVE_SYSTEMS and authority.record_in_force(row, at)
-    ]
+    claims: dict[tuple[str, str], dict[str, str]] = {}
+    for row in slice_data["source_user_identities"]:
+        if row["source_system"] in NATIVE_SYSTEMS and authority.record_in_force(row, at):
+            key = (row["source_system"], row["native_handle"].strip().casefold())
+            claims.setdefault(key, {})[row["person_id"]] = row["native_handle"]
     systems: dict[str, list[dict[str, str]]] = {system: [] for system in NATIVE_SYSTEMS}
-    for row in sorted(at_rows, key=lambda item: (item["source_system"], item["native_handle"].casefold())):
-        systems[row["source_system"]].append({"native_handle": row["native_handle"], "person_id": row["person_id"]})
+    for (system, _handle), people in sorted(claims.items()):
+        if len(people) == 1:
+            for person_id, native_handle in people.items():
+                systems[system].append({"native_handle": native_handle, "person_id": person_id})
     return {**_header("native_systems", at_utc, slice_data), "systems": systems}
 
 
@@ -184,26 +189,43 @@ VIEWS = {
 
 
 def view_problems(slice_data: Mapping[str, Any], view: Mapping[str, Any]) -> list[str]:
-    """Check a view against the slice it came from. An empty list means they agree.
+    """Check the people and roles a view names against the slice it came from.
 
-    Every person identifier in the view is a person of the slice, and no two people share one.
+    An empty list means every name agrees. Checked are: every person identifier is text and
+    names a person of the slice, every display name that stands beside a person identifier is
+    that person's name in the slice (so one identifier never carries two names), every role
+    name is a role of the slice, and no native login is listed for two people. Whether a
+    person holds a role at the instant of the view is not checked here.
     """
-    people = {row["person_id"] for row in slice_data["persons"]}
+    names = {row["person_id"]: row["display_name"] for row in slice_data["persons"]}
     roles = {row["role_name"] for row in slice_data["roles"]}
+    person_keys = ("person_id", "person_ids", "author_person_ids", "reviewer_person_ids")
+    role_keys = ("canonical_role", "canonical_roles", "role_name")
     found: list[str] = []
 
     def walk(value: Any, key: str) -> None:
         if isinstance(value, Mapping):
+            person = value.get("person_id")
+            if "display_name" in value and isinstance(person, str) and value["display_name"] != names.get(person, value["display_name"]):
+                found.append(f"display_name: {value['display_name']} is not the name of {person}")
             for name in value:
                 walk(value[name], str(name))
         elif isinstance(value, list):
             for item in value:
-                walk(item, key)
-        elif isinstance(value, str):
-            if key in ("person_id", "person_ids", "author_person_ids", "reviewer_person_ids") and value not in people:
+                if isinstance(item, list) and key in person_keys + role_keys:
+                    found.append(f"{key}: {item} is a list, not one name")
+                else:
+                    walk(item, key)
+        elif key in person_keys:
+            if not isinstance(value, str) or value not in names:
                 found.append(f"{key}: {value} is not a person of the slice")
-            if key in ("canonical_role", "canonical_roles", "role_name") and value not in roles:
+        elif key in role_keys:
+            if not isinstance(value, str) or value not in roles:
                 found.append(f"{key}: {value} is not a role of the slice")
 
     walk(view, "")
+    for system, logins in (view.get("systems") or {}).items():
+        handles = [row["native_handle"].strip().casefold() for row in logins]
+        for handle in sorted({handle for handle in handles if handles.count(handle) > 1}):
+            found.append(f"systems.{system}: the login {handle} is listed more than once")
     return found

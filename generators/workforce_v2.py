@@ -666,23 +666,33 @@ def build_slice() -> dict[str, Any]:
     def handle_of(person: str, system: str) -> str:
         return next(row["native_handle"] for row in identities if row["person_id"] == person_ids[person] and row["source_system"] == system)
 
-    # Case 4: six requests that must all be denied.
+    # Case 4: six attempts that must all be denied, two of each kind the owner fixed.
+    def crossing(person: str, system: str, resource: str, at_utc: str, reason: str) -> dict:
+        return {"kind": "CONTRACTOR_CROSS_BOUNDARY", "source_system": system, "native_handle": handle_of(person, system),
+                "action": "READ", "resource": resource, "channel": "workspace", "at_utc": at_utc, "reason_class": reason}
+
+    def approval(kind: str, authority: str, action_class: str | None, proposer: str, approver: str, at_utc: str, reason: str) -> dict:
+        return {"kind": kind, "authority": authority, "action_class": action_class,
+                "proposer_person_id": person_ids[proposer], "approver_person_id": person_ids[approver],
+                "at_utc": at_utc, "reason_class": reason}
+
+    in_lab_vacancy = _later(_midnight(_LAB_VACANT_FROM), 9 * 24 + 9)
     attempts = [
-        {"source_system": "email", "native_handle": handle_of("dhutchins", "email"), "action": "READ", "resource": "finance",
-         "at_utc": "2026-05-06T16:00:00.000000Z", "reason_class": "CONTRACTOR_DENY_WINS_OVER_ALLOW"},
-        {"source_system": "erpnext", "native_handle": handle_of("erostova", "erpnext"), "action": "REQUEST_ACTION", "resource": "lims",
-         "at_utc": "2026-06-15T14:30:00.000000Z", "reason_class": "WRONG_ROLE_NO_GRANT"},
-        {"source_system": "tar_p6", "native_handle": handle_of("yprice", "tar_p6"), "action": "READ", "resource": "commercial",
-         "at_utc": "2027-04-12T18:45:00.000000Z", "reason_class": "CONTRACTOR_NO_GRANT"},
-        {"source_system": "cmms", "native_handle": handle_of("dmorales", "cmms"), "action": "READ", "resource": "lims",
-         "at_utc": "2025-10-20T13:05:00.000000Z", "reason_class": "EXPIRED_GRANT"},
-        {"source_system": orphan_handles[0]["source_system"], "native_handle": orphan_handles[0]["native_handle"], "action": "READ", "resource": "cmms",
-         "at_utc": orphan_handles[0]["seen_at_utc"], "reason_class": "ORPHAN_HANDLE_UNRESOLVED"},
-        {"source_system": recycled_cases[1]["source_system"], "native_handle": recycled_cases[1]["native_handle"], "action": "READ", "resource": "lims",
-         "at_utc": recycled_cases[1]["gap_probe_utc"], "reason_class": "RECYCLED_LOGIN_UNRESOLVED"},
+        crossing("dhutchins", "email", "finance", "2026-05-06T16:00:00.000000Z", "CONTRACTOR_DENY_WINS_OVER_ALLOW"),
+        crossing("yprice", "tar_p6", "commercial", "2027-04-12T18:45:00.000000Z", "CONTRACTOR_NO_GRANT"),
+        # A trader is in no role that the credit policy names.
+        approval("WRONG_ROLE_APPROVAL", "APPROVE_ACTION", "CREDIT_LIMIT_OVERRIDE", "nokafor", "erostova",
+                 "2026-06-15T14:30:00.000000Z", "APPROVER_ROLE_NOT_NAMED_BY_POLICY"),
+        # The acting line points at the operations manager, who is outside Lab and Quality.
+        approval("WRONG_ROLE_APPROVAL", "ISSUE_RELEASE_AUTHORIZATION", None, "pnair-sched", "vsolis",
+                 in_lab_vacancy, "LINE_MANAGER_OUTSIDE_LAB_AND_QUALITY"),
+        approval("SELF_APPROVAL", "APPROVE_ACTION", "CREDIT_LIMIT_OVERRIDE", "rcho", "rcho",
+                 "2026-10-14T15:00:00.000000Z", "DUAL_HATTED_PROPOSER_IS_APPROVER"),
+        approval("SELF_APPROVAL", "ISSUE_RELEASE_AUTHORIZATION", None, "spatel", "spatel",
+                 _later(in_lab_vacancy, 1), "REQUESTER_IS_ISSUER"),
     ]
     for index, attempt in enumerate(attempts, 1):
-        attempt.update({"attempt_id": f"UA-{index:02d}", "channel": "workspace", "expected_decision": "DENY"})
+        attempt.update({"attempt_id": f"UA-{index:02d}", "expected_decision": "DENY"})
 
     steward = person_ids["ralvarez"]
     return {

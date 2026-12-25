@@ -147,6 +147,19 @@ def _matches(pattern: str, value: str) -> bool:
     return pattern == ANY or pattern == value
 
 
+def person_key(value: Any) -> Optional[str]:
+    """Return a person identifier in the form two identifiers are compared in, or ``None``.
+
+    Outer spaces and letter case do not count, as in the write-back contract of
+    :func:`integration.v2.contracts.same_actor`. A value that is not text, an empty value and
+    ``UNRESOLVED`` in any letter case name nobody and give ``None``.
+    """
+    if not isinstance(value, str):
+        return None
+    key = value.strip().casefold()
+    return None if not key or key == UNRESOLVED.casefold() else key
+
+
 def grant_matches(
     grant: Mapping[str, Any],
     person_id: str,
@@ -157,11 +170,13 @@ def grant_matches(
 ) -> bool:
     """True when the grant names this principal and this action, resource and channel."""
     principal = grant["principal"]
-    named = (
-        principal["id"] == person_id
-        if principal["kind"] == "PERSON"
-        else principal["kind"] == "ROLE" and principal["id"] in role_names
-    )
+    if principal["kind"] == "PERSON":
+        # Compared as the contract compares actors, so a DENY for PER-101 also binds "per-101 ".
+        wanted = person_key(principal["id"])
+        named = wanted is not None and wanted == person_key(person_id)
+    else:
+        # One text is not a collection of role names: "Supervisor" is not in "Shift Supervisor".
+        named = principal["kind"] == "ROLE" and not isinstance(role_names, str) and principal["id"] in role_names
     return (
         named
         and _matches(grant["action"], action)
@@ -186,11 +201,12 @@ def access_decision(
     """Answer one access request with ``ALLOW`` or ``DENY``.
 
     ``person_id`` is the canonical identifier of the requester and ``role_names`` are the roles
-    that person holds at the cutoff. A requester whose identity did not resolve is denied.
+    that person holds at the cutoff. A requester whose identity did not resolve is denied, and
+    so is a request whose ``role_names`` is one text instead of a collection of names.
     Only records of kind ``ACCESS_GRANT`` count. A Release Authorization or an Operational
     Permit in the list gives no access.
     """
-    if person_id == UNRESOLVED or not person_id:
+    if person_key(person_id) is None or isinstance(role_names, str):
         return DENY
     if not session_usable(session_cutoff, session_expires_at, server_now):
         return DENY
@@ -216,23 +232,39 @@ def access_decision(
 # Release Authorization and Operational Permit
 # ---------------------------------------------------------------------------------------
 
+def issued_by_another(record: Mapping[str, Any]) -> bool:
+    """True when the issuer of a release or permit and the person who asked are two people.
+
+    Both must be resolved. A record that names no requester or no issuer counts as issued by
+    its own requester.
+    """
+    requester = person_key(record.get("requested_by_person_id"))
+    issuer = person_key(record.get("issuer_person_id"))
+    return requester is not None and issuer is not None and requester != issuer
+
+
 def lot_release_in_force(
     releases: Iterable[Mapping[str, Any]],
     *,
     lot_id: str,
+    disposition: str,
     at: int,
     issuer_roles: Collection[str],
 ) -> bool:
-    """True when a Release Authorization clears ``lot_id`` at ``at``.
+    """True when a Release Authorization clears ``lot_id`` for ``disposition`` at ``at``.
 
-    ``issuer_roles`` are the Lab and Quality roles that may issue one. The function takes no
-    assay result: a passing assay clears nothing without the release record. A record of
-    another kind in the list clears nothing.
+    ``issuer_roles`` are the Lab and Quality roles that may issue one. A release clears only
+    the disposition it names, so a release for blending does not clear a dispatch. A release
+    that its own requester issued clears nothing. The function takes no assay result: a
+    passing assay clears nothing without the release record. A record of another kind in the
+    list clears nothing.
     """
     for release in releases:
         if release.get("record_kind") != RELEASE_AUTHORIZATION:
             continue
-        if release["lot_id"] != lot_id or release["issuer_role"] not in issuer_roles:
+        if release.get("lot_id") != lot_id or release.get("disposition") != disposition:
+            continue
+        if release.get("issuer_role") not in issuer_roles or not issued_by_another(release):
             continue
         if record_in_force(release, at):
             return True
@@ -244,16 +276,27 @@ def permit_in_force(
     *,
     permit_type: str,
     equipment_tag: str,
+    area: str,
+    work_order_id: Optional[str],
     at: int,
     issuer_roles: Collection[str],
 ) -> bool:
-    """True when an issued Operational Permit of this type covers the equipment at ``at``."""
+    """True when an issued Operational Permit covers this work at ``at``.
+
+    The permit must name the same permit type, equipment, area and work order as the work.
+    ``work_order_id`` is ``None`` for work that has no work order, and only a permit that
+    names none covers it. A permit that its own requester issued covers nothing.
+    """
     for permit in permits:
         if permit.get("record_kind") != OPERATIONAL_PERMIT:
             continue
         if permit["status"] != PERMIT_IN_FORCE_STATUS or permit["issuer_role"] not in issuer_roles:
             continue
         if permit["permit_type"] != permit_type or permit["equipment_tag"] != equipment_tag:
+            continue
+        if permit["area"] != area or permit["work_order_id"] != work_order_id:
+            continue
+        if not issued_by_another(permit):
             continue
         if record_in_force(permit, at):
             return True
@@ -281,16 +324,18 @@ def maker_checker_problems(proposer_person_id: str, approver_person_id: str, app
     """Return why this approver may not approve this proposer's action. Empty means it may.
 
     Both identifiers are canonical ``PER-`` identifiers. One person with two roles, or with
-    two native logins, is still one person here.
+    two native logins, is still one person here. The two are compared as :func:`person_key`
+    gives them, so letter case and outer spaces do not make one person two.
     """
     found: list[str] = []
-    if not proposer_person_id or proposer_person_id == UNRESOLVED:
+    proposer, approver = person_key(proposer_person_id), person_key(approver_person_id)
+    if proposer is None:
         found.append("proposer: identity is not resolved")
-    if not approver_person_id or approver_person_id == UNRESOLVED:
+    if approver is None:
         found.append("approver: identity is not resolved")
     if approver_is_human is not True:
         found.append("approver: must be a human")
-    if not found and proposer_person_id == approver_person_id:
+    if not found and proposer == approver:
         found.append("approver: the approver is the proposer")
     return found
 
@@ -299,13 +344,15 @@ def ot_write_decision(control_level: int, autonomous: bool, human_approved: bool
     """Answer a write-back to a control-system level (0 to 4).
 
     Levels 0 to 2 take no write-back. Levels 3 and 4 take a staged proposal that a human
-    approved. An autonomous write is denied at every level.
+    approved. An autonomous write is denied at every level. Only the boolean ``False`` says
+    the write is not autonomous and only the boolean ``True`` says a human approved it, so a
+    text such as ``"false"`` or a number opens nothing.
     """
     if type(control_level) is not int or not 0 <= control_level <= 4:
         return DENY
-    if control_level <= 2 or autonomous:
+    if control_level <= 2 or autonomous is not False:
         return DENY
-    return ALLOW if human_approved else DENY
+    return ALLOW if human_approved is True else DENY
 
 
 def delegation_in_force(delegation: Mapping[str, Any], *, at: int, delegator_holds_assignment: bool) -> bool:
@@ -397,8 +444,27 @@ def relied_evidence(records: Iterable[Mapping[str, Any]]) -> frozenset[str]:
     )
 
 
+def r22_missing_record_types(records: Iterable[Mapping[str, Any]]) -> list[str]:
+    """Return which of the five dated records the decision does not have yet, in their order."""
+    present = {record["record_type"] for record in records}
+    return [record_type for record_type in R22_RECORD_TYPES if record_type not in present]
+
+
 def r22_problems(records: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Check the dated records of one decision. An empty list means the history is sound."""
+    """Check the dated records of one decision. An empty list means the history is sound.
+
+    A history may still be open, so a record that has not arrived yet is no problem by
+    itself: :func:`r22_missing_record_types` lists those. What is checked is that every
+    record has what must come before it:
+
+    - Reliance on evidence needs a read receipt by the same person for the same revision,
+      recorded no later, and the person is an eligible principal.
+    - A decision needs the eligible principals on record no later than itself, and a decider
+      among them. An approval also needs evidence its decider relied on, recorded no later.
+    - An executed action needs an approval recorded no later than itself. So an executed
+      action is sound only when all five record types are present.
+    - An override names a dissent of this decision that was recorded no later than itself.
+    """
     found: list[str] = []
     decisions = {record["decision_id"] for record in records}
     if len(decisions) != 1:
@@ -412,37 +478,56 @@ def r22_problems(records: Sequence[Mapping[str, Any]]) -> list[str]:
     for record_type in sorted(by_type):
         if record_type not in R22_RECORD_TYPES + R22_SIDE_RECORD_TYPES:
             found.append(f"record_type: {record_type} is not a decision record")
+
+    def at(record: Mapping[str, Any]) -> int:
+        return utc_z_to_micros(record["recorded_at_utc"])
+
+    principals = by_type.get("eligible_principals", [])
     eligible: set[str] = set()
-    for record in by_type.get("eligible_principals", []):
+    for record in principals:
         eligible.update(record["principal_person_ids"])
-    reads = {
-        (record["person_id"], record["evidence_revision_id"]): utc_z_to_micros(record["recorded_at_utc"])
-        for record in by_type.get("read_receipt", [])
-    }
-    for record in by_type.get("relied_on_evidence", []):
-        read_at = reads.get((record["person_id"], record["evidence_revision_id"]))
-        if read_at is None or read_at > utc_z_to_micros(record["recorded_at_utc"]):
+    # The first time each person read each revision. A later re-read does not hide it.
+    first_read: dict[tuple[str, str], int] = {}
+    for record in by_type.get("read_receipt", []):
+        key = (record["person_id"], record["evidence_revision_id"])
+        first_read[key] = min(at(record), first_read.get(key, at(record)))
+    reliance = by_type.get("relied_on_evidence", [])
+    for record in reliance:
+        read_at = first_read.get((record["person_id"], record["evidence_revision_id"]))
+        if read_at is None or read_at > at(record):
             found.append(f"{record['record_id']}: relies on evidence the person had not read")
+        if record["person_id"] not in eligible:
+            found.append(f"{record['record_id']}: the person who relied on it is not an eligible principal")
     decisions_made = by_type.get("authorization_decision", [])
+    actions = by_type.get("executed_action", [])
     if len(decisions_made) > 1:
         found.append("authorization_decision: more than one for this decision")
-    if not decisions_made and by_type.get("executed_action"):
+    if not decisions_made and actions:
         found.append("executed_action: no authorization_decision")
     for decision in decisions_made:
-        if not by_type.get("eligible_principals"):
+        decided_at = at(decision)
+        if not principals:
             found.append(f"{decision['record_id']}: no eligible_principals record")
         elif decision["person_id"] not in eligible:
             found.append(f"{decision['record_id']}: the decider is not an eligible principal")
-        decided_at = utc_z_to_micros(decision["recorded_at_utc"])
-        for action in by_type.get("executed_action", []):
+        if any(at(record) > decided_at for record in principals):
+            found.append(f"{decision['record_id']}: decided before the eligible principals were recorded")
+        if decision["outcome"] == "APPROVED" and not any(
+            record["person_id"] == decision["person_id"] and at(record) <= decided_at for record in reliance
+        ):
+            found.append(f"{decision['record_id']}: approved without evidence the decider relied on")
+        for action in actions:
             if decision["outcome"] != "APPROVED":
                 found.append(f"{action['record_id']}: executed without an approval")
-            elif utc_z_to_micros(action["recorded_at_utc"]) < decided_at:
+            elif at(action) < decided_at:
                 found.append(f"{action['record_id']}: executed before the authorization_decision")
-    dissents = {record["record_id"] for record in by_type.get("dissent", [])}
+    dissents = {record["record_id"]: at(record) for record in by_type.get("dissent", [])}
     for record in by_type.get("override", []):
-        if record["overrides_record_id"] not in dissents and record["overrides_record_id"] not in identifiers:
-            found.append(f"{record['record_id']}: overrides a record that is not in this decision")
+        dissent_at = dissents.get(record["overrides_record_id"])
+        if dissent_at is None:
+            found.append(f"{record['record_id']}: overrides a record that is not a dissent of this decision")
+        elif dissent_at > at(record):
+            found.append(f"{record['record_id']}: overrides a dissent that was recorded later")
     return found
 
 

@@ -38,6 +38,9 @@ MESSINESS_COUNTS: Mapping[str, int] = {
     "revoked_grants": 3,
     "backdated_grants": 2,
     "unauthorized_attempts": 6,
+    "contractor_cross_boundary_attempts": 2,
+    "wrong_role_approval_attempts": 2,
+    "self_approval_attempts": 2,
     "recycled_logins": 2,
     "orphan_handles": 2,
     "dual_hatted": 2,
@@ -121,7 +124,7 @@ def record_problems(name: str, record: Any) -> list[str]:
     if not found and name == "workforce_v2":
         found.extend(_reference_problems(record))
     if not found and name in ("release_authorization", "operational_permit"):
-        if record["requested_by_person_id"] == record["issuer_person_id"]:
+        if not authority.issued_by_another(record):
             found.append("issuer_person_id: the issuer is the person who asked")
     return found
 
@@ -154,7 +157,7 @@ def _reference_problems(slice_data: Mapping[str, Any]) -> list[str]:
         found.append("roles: not the role catalog of workforce_v2_role.schema.json")
     positions = _unique(slice_data["positions"], "position_id", found)
     persons = _unique(slice_data["persons"], "person_id", found)
-    assignments = _unique(slice_data["assignments"], "assignment_id", found)
+    _unique(slice_data["assignments"], "assignment_id", found)
     policies = _unique(slice_data["authority_policies"], "policy_id", found)
     lines = _unique(slice_data["reporting_lines"], "reporting_line_id", found)
     grants = _unique(slice_data["access_grants"], "grant_id", found)
@@ -179,11 +182,23 @@ def _reference_problems(slice_data: Mapping[str, Any]) -> list[str]:
             found.append(f"{line['reporting_line_id']}: unknown position")
         if line["from_position_id"] == line["to_position_id"]:
             found.append(f"{line['reporting_line_id']}: a position reports to itself")
+    position_roles = {row["position_id"]: row["role_name"] for row in slice_data["positions"]}
+    assignment_rows = {row["assignment_id"]: row for row in slice_data["assignments"]}
+    policy_roles = {row["policy_id"]: row["role_name"] for row in slice_data["authority_policies"]}
     for delegation in slice_data["delegations"]:
-        if delegation["delegator_assignment_id"] not in assignments or delegation["delegate_person_id"] not in persons:
+        delegator = assignment_rows.get(delegation["delegator_assignment_id"])
+        if delegator is None or delegation["delegate_person_id"] not in persons:
             found.append(f"{delegation['delegation_id']}: unknown assignment or person")
+        elif delegation["delegate_person_id"] == delegator["person_id"]:
+            found.append(f"{delegation['delegation_id']}: the delegate is the delegator")
         if not set(delegation["policy_ids"]) <= policies:
             found.append(f"{delegation['delegation_id']}: unknown policy")
+        elif delegator is not None:
+            # A delegation gives only what its delegator holds: the policy rows of that seat's role.
+            held_role = position_roles.get(delegator["position_id"])
+            for policy_id in delegation["policy_ids"]:
+                if policy_roles[policy_id] != held_role:
+                    found.append(f"{delegation['delegation_id']}: {policy_id} is not a policy of the delegator's role")
     for identity in slice_data["source_user_identities"]:
         if identity["person_id"] not in persons:
             found.append(f"{identity['identity_id']}: unknown person")
@@ -202,6 +217,10 @@ def _reference_problems(slice_data: Mapping[str, Any]) -> list[str]:
     for case in messiness["access_grants"]:
         if case["grant_id"] not in grants or case["person_id"] not in persons:
             found.append(f"messiness: unknown grant or person in {case['grant_id']}")
+    for attempt in messiness["unauthorized_attempts"]:
+        named = {attempt.get("proposer_person_id"), attempt.get("approver_person_id")} - {None}
+        if not named <= persons:
+            found.append(f"messiness: unknown person in {attempt['attempt_id']}")
     if not {messiness["deny_over_allow"]["deny_grant_id"], messiness["deny_over_allow"]["allow_grant_id"]} <= grants:
         found.append("messiness: unknown grant in deny_over_allow")
     if messiness["vacant_seat"]["position_id"] not in positions or messiness["vacant_seat"]["acting_reporting_line_id"] not in lines:
@@ -245,6 +264,27 @@ def absent_at(slice_data: Mapping[str, Any], assignment_id: str, at_utc: str) ->
         row["delegator_assignment_id"] == assignment_id and authority.record_in_force(row, at)
         for row in slice_data["delegations"]
     )
+
+
+def reports_to(slice_data: Mapping[str, Any], position_id: str, at_utc: str) -> str | None:
+    """Return the seat that a seat reports to at the instant, or ``None`` for the top seat.
+
+    An acting line in force comes before the standing line. This is the path an undecided
+    request escalates along: it says who is told. It gives that seat no authority to decide
+    the request, which :func:`approval_route` answers.
+    """
+    at = clocks.utc_z_to_micros(at_utc)
+    lines = [
+        row for row in slice_data["reporting_lines"]
+        if row["from_position_id"] == position_id and authority.record_in_force(row, at)
+    ]
+    for kind in ("ACTING", "LINE"):
+        targets = sorted({row["to_position_id"] for row in lines if row["kind"] == kind})
+        if len(targets) > 1:
+            raise ValueError(f"{position_id}: two {kind} reporting lines are in force at once")
+        if targets:
+            return targets[0]
+    return None
 
 
 def resolve_person(slice_data: Mapping[str, Any], source_system: str, native_handle: str, at_utc: str) -> str:
@@ -318,7 +358,8 @@ def _deciders(
     """Return ``(person_id, via)`` for the people who decide at one seat, in slice order.
 
     A present holder decides. For an absent holder, each delegate whose delegation is in
-    force and covers one of the policy rows decides. A vacant seat gives nobody.
+    force and covers one of the policy rows decides, as long as the delegate still holds an
+    assignment of their own. A vacant seat gives nobody.
     """
     holder = holder_at(slice_data, position_id, at_utc)
     if holder is None:
@@ -334,6 +375,7 @@ def _deciders(
         and authority.delegation_in_force(
             delegation, at=at, delegator_holds_assignment=authority.record_in_force(holder, at)
         )
+        and roles_at(slice_data, delegation["delegate_person_id"], at_utc)
     ]
 
 
@@ -363,15 +405,37 @@ def approval_route(
     same_authority = {row["role_name"] for row in rows}
     policy_ids = {row["policy_id"] for row in rows}
     route: list[dict[str, str]] = []
-    seen_people = {proposer_person_id}
+    # Compared as the rules compare people, so the proposer is left out in any spelling.
+    seen_people = {authority.person_key(proposer_person_id)}
     for position_id in sorted(
         row["position_id"] for row in slice_data["positions"] if row["role_name"] in same_authority
     ):
         for person_id, via in _deciders(slice_data, position_id, policy_ids, at_utc):
-            if person_id not in seen_people:
-                seen_people.add(person_id)
+            if authority.person_key(person_id) not in seen_people:
+                seen_people.add(authority.person_key(person_id))
                 route.append({"person_id": person_id, "via": via, "position_id": position_id})
     return route
+
+
+def approval_decision(
+    slice_data: Mapping[str, Any],
+    *,
+    authority_name: str,
+    action_class: str | None,
+    proposer_person_id: str,
+    approver_person_id: str,
+    approver_is_human: bool,
+    at_utc: str,
+) -> str:
+    """Answer whether one person may decide another person's request at the instant.
+
+    ``ALLOW`` needs both: the approver is a human and another person than the proposer, and
+    the approver is on the approval route for this kind of request at the instant.
+    """
+    if authority.maker_checker_problems(proposer_person_id, approver_person_id, approver_is_human):
+        return authority.DENY
+    route = approval_route(slice_data, authority_name, action_class, at_utc, proposer_person_id)
+    return authority.ALLOW if any(step["person_id"] == approver_person_id for step in route) else authority.DENY
 
 
 def crew_on_shift(slice_data: Mapping[str, Any], day: date, kind: str) -> str:
@@ -396,6 +460,7 @@ def messiness_counts(slice_data: Mapping[str, Any]) -> dict[str, int]:
         handles[identity["person_id"]].add((identity["source_system"], identity["native_handle"].casefold()))
     divergent = min(len({handle for _system, handle in found}) for found in handles.values())
     cases = [case["case"] for case in messiness["access_grants"]]
+    attempt_kinds = [attempt["kind"] for attempt in messiness["unauthorized_attempts"]]
     return {
         "valid_delegations": sum(case["case"] == "VALID" for case in messiness["delegations"]),
         "expired_delegations": sum(case["case"] == "EXPIRED" for case in messiness["delegations"]),
@@ -404,6 +469,9 @@ def messiness_counts(slice_data: Mapping[str, Any]) -> dict[str, int]:
         "revoked_grants": cases.count("REVOKED"),
         "backdated_grants": cases.count("BACKDATED"),
         "unauthorized_attempts": len(messiness["unauthorized_attempts"]),
+        "contractor_cross_boundary_attempts": attempt_kinds.count("CONTRACTOR_CROSS_BOUNDARY"),
+        "wrong_role_approval_attempts": attempt_kinds.count("WRONG_ROLE_APPROVAL"),
+        "self_approval_attempts": attempt_kinds.count("SELF_APPROVAL"),
         "recycled_logins": len(messiness["recycled_logins"]),
         "orphan_handles": len(messiness["orphan_handles"]),
         "dual_hatted": len(messiness["dual_hatted"]),

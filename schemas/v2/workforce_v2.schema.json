@@ -1063,66 +1063,138 @@
         "unauthorized_attempts": {
           "type": "array",
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "attempt_id",
-              "source_system",
-              "native_handle",
-              "action",
-              "resource",
-              "channel",
-              "at_utc",
-              "reason_class",
-              "expected_decision"
-            ],
-            "properties": {
-              "attempt_id": {
-                "type": "string",
-                "pattern": "^UA-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+            "description": "One attempt that the rules must deny. A contractor's request for data outside the contractor's boundary is an access request under a native login. A wrong-role approval and a self-approval name the proposer and the person who tried to decide.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "attempt_id",
+                  "kind",
+                  "source_system",
+                  "native_handle",
+                  "action",
+                  "resource",
+                  "channel",
+                  "at_utc",
+                  "reason_class",
+                  "expected_decision"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "CONTRACTOR_CROSS_BOUNDARY"
+                  },
+                  "source_system": {
+                    "type": "string",
+                    "enum": [
+                      "hr",
+                      "email",
+                      "erpnext",
+                      "cmms",
+                      "tar_p6",
+                      "refinery_lims",
+                      "tas"
+                    ]
+                  },
+                  "native_handle": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9@._-]{0,79}$(?![\\s\\S])"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "*",
+                      "READ",
+                      "REQUEST_ACTION"
+                    ]
+                  },
+                  "resource": {
+                    "type": "string",
+                    "pattern": "^(\\*|[a-z0-9][a-z0-9_:.-]{0,63})$(?![\\s\\S])"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "pattern": "^(\\*|[a-z0-9][a-z0-9_:.-]{0,63})$(?![\\s\\S])"
+                  },
+                  "attempt_id": {
+                    "type": "string",
+                    "pattern": "^UA-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+                  },
+                  "at_utc": {
+                    "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+                  },
+                  "reason_class": {
+                    "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+                  },
+                  "expected_decision": {
+                    "const": "DENY"
+                  }
+                }
               },
-              "source_system": {
-                "type": "string",
-                "enum": [
-                  "hr",
-                  "email",
-                  "erpnext",
-                  "cmms",
-                  "tar_p6",
-                  "refinery_lims",
-                  "tas"
-                ]
-              },
-              "native_handle": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9@._-]{0,79}$(?![\\s\\S])"
-              },
-              "action": {
-                "type": "string",
-                "enum": [
-                  "*",
-                  "READ",
-                  "REQUEST_ACTION"
-                ]
-              },
-              "resource": {
-                "type": "string",
-                "pattern": "^(\\*|[a-z0-9][a-z0-9_:.-]{0,63})$(?![\\s\\S])"
-              },
-              "channel": {
-                "type": "string",
-                "pattern": "^(\\*|[a-z0-9][a-z0-9_:.-]{0,63})$(?![\\s\\S])"
-              },
-              "at_utc": {
-                "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
-              },
-              "reason_class": {
-                "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
-              },
-              "expected_decision": {
-                "const": "DENY"
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "attempt_id",
+                  "kind",
+                  "authority",
+                  "action_class",
+                  "proposer_person_id",
+                  "approver_person_id",
+                  "at_utc",
+                  "reason_class",
+                  "expected_decision"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "WRONG_ROLE_APPROVAL",
+                      "SELF_APPROVAL"
+                    ]
+                  },
+                  "authority": {
+                    "type": "string",
+                    "enum": [
+                      "ISSUE_ACCESS_GRANT",
+                      "ISSUE_RELEASE_AUTHORIZATION",
+                      "ISSUE_OPERATIONAL_PERMIT",
+                      "APPROVE_ACTION"
+                    ]
+                  },
+                  "action_class": {
+                    "oneOf": [
+                      {
+                        "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "proposer_person_id": {
+                    "type": "string",
+                    "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+                  },
+                  "approver_person_id": {
+                    "type": "string",
+                    "pattern": "^PER-[0-9]{3}$(?![\\s\\S])"
+                  },
+                  "attempt_id": {
+                    "type": "string",
+                    "pattern": "^UA-[A-Za-z0-9][A-Za-z0-9-]{0,39}$(?![\\s\\S])"
+                  },
+                  "at_utc": {
+                    "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+                  },
+                  "reason_class": {
+                    "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/text"
+                  },
+                  "expected_decision": {
+                    "const": "DENY"
+                  }
+                }
               }
-            }
+            ]
           }
         },
         "recycled_logins": {

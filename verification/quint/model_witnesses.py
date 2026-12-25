@@ -342,7 +342,12 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "integer_ticks_in_qnt_vs_utc_z_microseconds_in_python",
             "one_grant_one_resource_in_qnt_vs_grant_lists_in_python",
             "identity_resolution_and_delegation_checked_in_unit_tests_not_qnt",
-            "permit_type_equipment_and_status_checked_in_unit_tests_not_qnt",
+            "permit_type_equipment_area_work_order_and_status_checked_in_unit_tests_not_qnt",
+            "release_and_permit_expiry_revocation_and_disposition_checked_in_unit_tests_not_qnt",
+            "session_expiry_checked_in_unit_tests_and_crosshair_not_qnt",
+            "deny_has_no_end_or_revocation_in_qnt_vs_full_deny_records_in_python",
+            "dispatch_and_work_read_the_latest_access_decision_in_qnt_vs_one_decision_per_request_in_python",
+            "approval_expiry_and_escalation_checked_in_unit_tests_and_crosshair_not_qnt",
             "r22_decision_history_checked_in_unit_tests_not_qnt",
         ),
     ),
@@ -2641,7 +2646,8 @@ def replay_wm2_authority() -> ModelReplayResult:
         "recorded_at_utc": stamp(3), "valid_from_utc": stamp(3), "valid_until_utc": None, "revocation": None,
     }
     release = {
-        "record_kind": "RELEASE_AUTHORIZATION", "lot_id": "LOT-M1", "issuer_role": "Laboratory Supervisor",
+        "record_kind": "RELEASE_AUTHORIZATION", "lot_id": "LOT-M1", "disposition": "DISPATCH",
+        "requested_by_person_id": "PER-901", "issuer_person_id": "PER-902", "issuer_role": "Laboratory Supervisor",
         "recorded_at_utc": stamp(1), "valid_from_utc": stamp(1), "valid_until_utc": None, "revocation": None,
     }
     lab_roles = ("Laboratory Supervisor", "Lab Coordinator")
@@ -2654,7 +2660,9 @@ def replay_wm2_authority() -> ModelReplayResult:
         )
 
     def lot_cleared(records: list, roles: tuple = lab_roles) -> bool:
-        return au.lot_release_in_force(records, lot_id="LOT-M1", at=tick(2), issuer_roles=roles)
+        return au.lot_release_in_force(
+            records, lot_id="LOT-M1", disposition="DISPATCH", at=tick(2), issuer_roles=roles
+        )
 
     def approved(proposer: str, approver: str, human: bool) -> bool:
         return au.maker_checker_problems(proposer, approver, human) == []
@@ -2691,7 +2699,8 @@ def replay_wm2_authority() -> ModelReplayResult:
          {"lab": lot_cleared([release]),
           "manager": lot_cleared([{**release, "issuer_role": "Refinery Operations Manager"}]),
           "permit_record": lot_cleared([{**release, "record_kind": "OPERATIONAL_PERMIT"}]),
-          "requester_as_issuer": approved("PER-901", "PER-901", True)}),
+          # The model's try_release refuses the requester as issuer. So does the release rule itself.
+          "requester_as_issuer": lot_cleared([{**release, "issuer_person_id": "PER-901"}])}),
         ("separation_of_duties", {"proposer": "PER-950"},
          {"other_human": True, "proposer": False, "agent": False},
          {"other_human": approved("PER-950", "PER-902", True),
