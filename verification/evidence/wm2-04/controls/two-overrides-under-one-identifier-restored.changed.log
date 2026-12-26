@@ -1,0 +1,22 @@
+control: two-overrides-under-one-identifier-restored
+claim: An override identifier is used once
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.SnapshotTests.test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest (tests.test_wm2_04_subledger.SnapshotTests.test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest) ... FAIL
+
+======================================================================
+FAIL: test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest (tests.test_wm2_04_subledger.SnapshotTests.test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 617, in test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest
+    with self.assertRaises(sl.SubledgerError, msg=f"{why} was restored"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SubledgerError not raised : two overrides under one identifier was restored
+
+----------------------------------------------------------------------
+Ran 1 test in 0.012s
+
+FAILED (failures=1)

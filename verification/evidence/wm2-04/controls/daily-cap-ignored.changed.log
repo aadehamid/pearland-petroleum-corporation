@@ -11,7 +11,7 @@ test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft (t
 FAIL: test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft (tests.test_wm2_04_runtime.ResourceQueueTests.test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 562, in test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft
+  File "<copy>/tests/test_wm2_04_runtime.py", line 565, in test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft
     self.assertEqual(sorted(q.status(f"W{index}") for index in range(cap + 1)), [rq.IN_SERVICE] * cap + [rq.WAITING],
 AssertionError: Lists differ: ['IN_[1234 chars]RVICE', 'IN_SERVICE', 'IN_SERVICE', 'IN_SERVICE', 'IN_SERVICE'] != ['IN_[1234 chars]RVICE', 'IN_SERVICE', 'IN_SERVICE', 'IN_SERVICE', 'WAITING']
 
@@ -22,6 +22,6 @@ First differing element 92:
 Diff is 1595 characters long. Set self.maxDiff to None to see it. : more work started than the daily cap of the craft allows
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.043s
+Ran 1 test in 0.046s
 
 FAILED (failures=1)

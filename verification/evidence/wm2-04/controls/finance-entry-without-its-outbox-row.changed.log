@@ -11,9 +11,9 @@ test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_run
 FAIL: test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1212, in test_finance_posts_its_own_entries_with_their_outbox_rows
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1215, in test_finance_posts_its_own_entries_with_their_outbox_rows
     same()
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1205, in <lambda>
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1208, in <lambda>
     same = lambda: self.assertEqual([entry["idempotency_key"] for entry in runtime.subledger.entries],
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: Lists differ: ['movement:M1', 'movement:M2'] != []
@@ -26,6 +26,6 @@ First extra element 0:
 + [] : an entry has no outbox row
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.015s
+Ran 1 test in 0.006s
 
 FAILED (failures=1)

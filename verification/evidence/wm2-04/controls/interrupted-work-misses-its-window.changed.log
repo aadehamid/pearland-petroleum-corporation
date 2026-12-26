@@ -11,7 +11,7 @@ test_interrupted_work_goes_on_past_its_patience_and_its_window (tests.test_wm2_0
 FAIL: test_interrupted_work_goes_on_past_its_patience_and_its_window (tests.test_wm2_04_runtime.ResourceQueueTests.test_interrupted_work_goes_on_past_its_patience_and_its_window)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 455, in test_interrupted_work_goes_on_past_its_patience_and_its_window
+  File "<copy>/tests/test_wm2_04_runtime.py", line 458, in test_interrupted_work_goes_on_past_its_patience_and_its_window
     self.assertEqual(names(each.events_of("S1")), [
 AssertionError: Lists differ: [('EN[106 chars]00'), ('MISSED_WINDOW', 'S1', '18:00')] != [('EN[106 chars]00'), ('STARTED', 'S1', '18:00'), ('COMPLETED', 'S1', '21:00')]
 

@@ -11,7 +11,7 @@ test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own (tests.
 FAIL: test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1387, in test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1390, in test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own
     self.assertEqual(runtime.dispatch(self.clear("k-" + lot, lot=lot))["status"], expected,
 AssertionError: 'REJECTED' != 'APPLIED'
 - REJECTED
@@ -19,6 +19,6 @@ AssertionError: 'REJECTED' != 'APPLIED'
  : somebody who decides at two seats may name either role: ('PER-108', 'Laboratory Supervisor', 'PER-106', 'APPLIED')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.383s
+Ran 1 test in 0.112s
 
 FAILED (failures=1)

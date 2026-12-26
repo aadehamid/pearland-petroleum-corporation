@@ -11,12 +11,12 @@ test_a_rollback_that_fails_stops_the_branch (tests.test_wm2_04_runtime.BranchRun
 FAIL: test_a_rollback_that_fails_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_rollback_that_fails_stops_the_branch)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1349, in test_a_rollback_that_fails_stops_the_branch
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1352, in test_a_rollback_that_fails_stops_the_branch
     with self.assertRaisesRegex(br.BranchHalted, "RollbackFailure", msg="the Branch went on with half of its state restored"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: BranchHalted not raised : the Branch went on with half of its state restored
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.045s
+Ran 1 test in 0.010s
 
 FAILED (failures=1)

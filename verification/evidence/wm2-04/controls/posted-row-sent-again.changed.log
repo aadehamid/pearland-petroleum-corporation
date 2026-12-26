@@ -11,7 +11,7 @@ test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row 
 FAIL: test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 729, in test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+  File "<copy>/tests/test_wm2_04_runtime.py", line 732, in test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
     self.assertEqual(box.deliver(Finance()), [], "a posted or dead-lettered row is not sent again")
 AssertionError: Lists differ: [{'sequence': 1, 'idempotency_key': 'k1', [385 chars]-4'}] != []
 
@@ -42,6 +42,6 @@ First extra element 0:
 -   'status': 'POSTED'}] : a posted or dead-lettered row is not sent again
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

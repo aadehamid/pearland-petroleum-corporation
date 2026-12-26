@@ -11,12 +11,12 @@ test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_
 FAIL: test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1499, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1502, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
     with self.assertRaisesRegex(br.CheckpointError, "workforce slice", msg="a Branch was restored with another workforce slice"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : a Branch was restored with another workforce slice
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.088s
+Ran 1 test in 0.022s
 
 FAILED (failures=1)

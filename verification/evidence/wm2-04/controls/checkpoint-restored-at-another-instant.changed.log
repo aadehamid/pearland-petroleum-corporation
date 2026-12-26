@@ -11,7 +11,7 @@ test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_
 FAIL: test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1495, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1498, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
     with self.assertRaises((br.CheckpointError, ValueError), msg="a checkpoint sealed again at another instant was restored"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: (<class 'integration.v2.branch_runtime.CheckpointError'>, <class 'ValueError'>) not raised : a checkpoint sealed again at another instant was restored

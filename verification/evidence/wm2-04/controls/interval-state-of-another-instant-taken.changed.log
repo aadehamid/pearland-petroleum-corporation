@@ -11,12 +11,12 @@ test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_
 FAIL: test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1523, in test_the_interval_control_state_stands_at_the_instant_of_the_kernel
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1526, in test_the_interval_control_state_stands_at_the_instant_of_the_kernel
     with self.assertRaisesRegex(ValueError, "same instant", msg="an interval-control state of another instant was taken"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : an interval-control state of another instant was taken
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.024s
+Ran 1 test in 0.005s
 
 FAILED (failures=1)

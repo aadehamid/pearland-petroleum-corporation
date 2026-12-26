@@ -11,7 +11,7 @@ test_requests_are_served_by_priority_then_arrival_time_then_arrival_number (test
 FAIL: test_requests_are_served_by_priority_then_arrival_time_then_arrival_number (tests.test_wm2_04_runtime.ResourceQueueTests.test_requests_are_served_by_priority_then_arrival_time_then_arrival_number)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 363, in test_requests_are_served_by_priority_then_arrival_time_then_arrival_number
+  File "<copy>/tests/test_wm2_04_runtime.py", line 366, in test_requests_are_served_by_priority_then_arrival_time_then_arrival_number
     self.assertEqual(q.waiting("RACK-TERM-02"), ["T3", "T4", "T5"], "a request that waits is not among the requests a step reads")
 AssertionError: Lists differ: [] != ['T3', 'T4', 'T5']
 

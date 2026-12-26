@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.483s
+Ran 1 test in 0.120s
 
 OK

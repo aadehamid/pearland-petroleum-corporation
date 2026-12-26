@@ -1,5 +1,5 @@
 check: WM2-RUN-01/runtime-symbolic
-revision: c5f3ba0cc925887ee54a2b29602a4a130a933022
+revision: ec006169ee501bb896ee39cf26fa1ba71ac28e2d
 command: uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_runtime
 exit code: 0
 --- stdout ---

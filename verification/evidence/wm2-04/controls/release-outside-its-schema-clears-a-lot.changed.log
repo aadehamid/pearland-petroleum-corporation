@@ -11,7 +11,7 @@ test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.t
 FAIL: test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1420, in test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1423, in test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
     self.assertEqual(refused["status"], sa.REJECTED, label)
 AssertionError: 'APPLIED' != 'REJECTED'
 - APPLIED
@@ -19,6 +19,6 @@ AssertionError: 'APPLIED' != 'REJECTED'
  : it lacks a field of its schema
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.209s
+Ran 1 test in 0.079s
 
 FAILED (failures=1)

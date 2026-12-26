@@ -11,7 +11,7 @@ test_a_handler_that_fails_is_rolled_back_to_the_bytes_before_the_command (tests.
 FAIL: test_a_handler_that_fails_is_rolled_back_to_the_bytes_before_the_command (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_handler_that_fails_is_rolled_back_to_the_bytes_before_the_command)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 216, in test_a_handler_that_fails_is_rolled_back_to_the_bytes_before_the_command
+  File "<copy>/tests/test_wm2_04_runtime.py", line 219, in test_a_handler_that_fails_is_rolled_back_to_the_bytes_before_the_command
     self.assertEqual((self.plant.snapshot_bytes(), self.finance.snapshot_bytes()), before,
 AssertionError: Tuples differ: (b'{"value": 0}', b'{"value": 5}') != (b'{"value": 0}', b'{"value": 0}')
 
@@ -27,6 +27,6 @@ b'{"value": 0}'
  : a handler that failed left its change behind
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

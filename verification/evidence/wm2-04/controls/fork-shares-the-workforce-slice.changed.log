@@ -11,11 +11,11 @@ test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm
 FAIL: test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1576, in test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1695, in test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone
     self.assertTrue(runtime.workforce_slice["craft_daily_caps"] and SLICE["craft_daily_caps"], "a fork shares its workforce slice with its parent")
 AssertionError: {} is not true : a fork shares its workforce slice with its parent
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.022s
+Ran 1 test in 0.013s
 
 FAILED (failures=1)

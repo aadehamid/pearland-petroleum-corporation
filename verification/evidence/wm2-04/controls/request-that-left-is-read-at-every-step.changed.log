@@ -11,7 +11,7 @@ test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_i
 FAIL: test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 377, in test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing
+  File "<copy>/tests/test_wm2_04_runtime.py", line 380, in test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing
     self.assertEqual(sorted(q._open), ["T3"], "a request that left is still read at every step")
 AssertionError: Lists differ: ['T1', 'T2', 'T3'] != ['T3']
 

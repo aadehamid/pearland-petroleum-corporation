@@ -1,0 +1,22 @@
+control: held-movement-before-the-first-period-restored
+claim: A restored movement is not before the first period
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.SnapshotTests.test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand (tests.test_wm2_04_subledger.SnapshotTests.test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand) ... FAIL
+
+======================================================================
+FAIL: test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand (tests.test_wm2_04_subledger.SnapshotTests.test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 555, in test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand
+    with self.assertRaises(sl.SubledgerError, msg=f"{why} was restored"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SubledgerError not raised : a movement before the first period was restored
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

@@ -10,7 +10,7 @@ outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 <copy>/verification/crosshair/check_wm2_runtime.py:133: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_runtime.py:140: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_runtime.py:148: info: Confirmed over all paths.
-<copy>/verification/crosshair/check_wm2_runtime.py:156: error: false when calling prop_unknown_cost_blocks_the_close_boundary(3, 1) (which returns 'CLOSED')
+<copy>/verification/crosshair/check_wm2_runtime.py:156: error: false when calling prop_unknown_cost_blocks_the_close_boundary(3, -1) (which returns 'CLOSED')
 <copy>/verification/crosshair/check_wm2_runtime.py:165: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_runtime.py:174: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_runtime.py:183: info: Confirmed over all paths.

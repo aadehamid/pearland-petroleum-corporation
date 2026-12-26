@@ -11,7 +11,7 @@ test_the_record_says_when_work_that_had_started_left_as_if_it_never_had (tests.t
 FAIL: test_the_record_says_when_work_that_had_started_left_as_if_it_never_had (tests.test_wm2_04_runtime.ResourceQueueTests.test_the_record_says_when_work_that_had_started_left_as_if_it_never_had)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 490, in test_the_record_says_when_work_that_had_started_left_as_if_it_never_had
+  File "<copy>/tests/test_wm2_04_runtime.py", line 493, in test_the_record_says_when_work_that_had_started_left_as_if_it_never_had
     self.assertIn("S1: a request that had started left as if it never had", q.accounting_problems(),
 AssertionError: 'S1: a request that had started left as if it never had' not found in [] : work that had started timed out and the record did not say so
 

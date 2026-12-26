@@ -11,7 +11,7 @@ test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again
 FAIL: test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again (tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1297, in test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1300, in test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again
     self.assertEqual(finance.posted, ["movement:M1"], "a row was delivered whose entry the journal does not hold")
 AssertionError: Lists differ: ['movement:M1', 'movement:M2', 'movement:M3'] != ['movement:M1']
 
@@ -23,6 +23,6 @@ First extra element 1:
 + ['movement:M1'] : a row was delivered whose entry the journal does not hold
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.017s
+Ran 1 test in 0.013s
 
 FAILED (failures=1)

@@ -11,12 +11,12 @@ test_a_fork_takes_no_part_of_another_branch (tests.test_wm2_04_runtime.BranchRun
 FAIL: test_a_fork_takes_no_part_of_another_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1614, in test_a_fork_takes_no_part_of_another_branch
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1733, in test_a_fork_takes_no_part_of_another_branch
     with self.assertRaisesRegex(ValueError, "another Branch", msg="a queue took the snapshot of another Branch"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : a queue took the snapshot of another Branch
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.094s
+Ran 1 test in 0.062s
 
 FAILED (failures=1)

@@ -1,6 +1,6 @@
 check: WM2-RUN-01/negative-controls
-revision: c5f3ba0cc925887ee54a2b29602a4a130a933022
-command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-i9xo6x01/controls
+revision: ec006169ee501bb896ee39cf26fa1ba71ac28e2d
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-ok8tn4jt/controls
 exit code: 0
 --- stdout ---
   ok    one-cent-imbalance-closes · A journal one cent out of balance does not close
@@ -98,6 +98,23 @@ exit code: 0
   ok    sealed-outbox-of-another-branch · The sealed outbox ends at the head its manifest records
   ok    interval-state-of-another-instant-taken · The interval-control state stands at the instant of the kernel
   ok    parts-of-two-instants-sealed · A checkpoint holds the parts of one instant
+  ok    clocks-not-compared-when-a-branch-is-built · Every part with a clock stands at the instant of the kernel when a Branch is built
+  ok    paired-transfer-state-of-another-instant-taken · The paired-transfer state stands at the instant of the kernel
+  ok    paired-transfer-clock-left-behind · The paired-transfer state moves with the kernel it wraps
+  ok    branch-goes-past-product-in-transit · The Branch does not go past an arrival that is not settled
+  ok    branch-goes-on-with-two-clocks · The Branch stops when the paired-transfer state left the clock of the kernel
+  ok    inherited-entry-refused-on-a-fork · An entry a fork already holds keeps the outbox row it has
+  ok    kernel-of-another-branch-put-back · The kernel is put back only to a snapshot of its own Branch
+  ok    paired-transfer-state-of-another-branch-put-back · The paired-transfer state is put back only to a snapshot of its own Branch
+  ok    note-of-no-event-type-put-back · A note of a restatement names a kind of input the kernel has
+  ok    note-of-no-instant-put-back · A note of a restatement names the instant of its input
+  ok    broken-restatement-sealed · A Branch whose queued inputs break a restatement is not sealed
+  ok    broken-restatement-restored · A checkpoint whose queued inputs break a restatement is not restored
+  ok    rows-of-another-run-before-the-rows-that-stay · The rows that stay in the database follow the rows of the snapshot
+  ok    held-movement-without-an-origin-restored · A restored movement names its source, its provenance class and its account
+  ok    held-movement-before-the-first-period-restored · A restored movement is not before the first period
+  ok    held-issue-of-more-than-was-on-hand-restored · A restored issue takes no more than was on hand
+  ok    two-overrides-under-one-identifier-restored · An override identifier is used once
   ok    fork-shares-the-workforce-slice · A fork has its own copy of the workforce slice
   ok    correction-changes-the-order · A correction keeps the place of its original among the inputs of that instant
   ok    retired-correction-keeps-a-place · Only the last correction of a chain has a place in the queue
@@ -138,7 +155,7 @@ exit code: 0
   ok    crosshair-ledger-moves-by-a-cent-at-a-handoff · The ledger moves by zero cents at a change of tier
   ok    crosshair-clock-stops-at-a-boundary-in-the-past · The master clock stops only at a boundary after now
   ok    crosshair-rush-work-interrupts · Only the four urgent classes interrupt work
-135 of 135 negative controls failed before the change was undone and passed after it.
+152 of 152 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

@@ -1,5 +1,5 @@
 check: WM2-RUN-01/tier-d-tests
-revision: c5f3ba0cc925887ee54a2b29602a4a130a933022
+revision: ec006169ee501bb896ee39cf26fa1ba71ac28e2d
 command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with casadi==3.8.2 python3 -m unittest -v tests.test_wm2_04_tier_d
 exit code: 0
 --- stdout ---
@@ -16,7 +16,7 @@ test_a_solver_result_with_one_residual_made_larger_stops_the_run (tests.test_wm2
 test_the_real_solver_closes_a_thirty_minute_window_inside_the_handoff_tolerances (tests.test_wm2_04_tier_d.TierDWindowTests.test_the_real_solver_closes_a_thirty_minute_window_inside_the_handoff_tolerances) ... ok
 
 ----------------------------------------------------------------------
-Ran 2 tests in 0.231s
+Ran 2 tests in 0.237s
 
 OK
 

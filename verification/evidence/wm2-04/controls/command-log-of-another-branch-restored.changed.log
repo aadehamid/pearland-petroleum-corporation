@@ -11,7 +11,7 @@ test_the_command_log_is_restored_only_from_its_own_canonical_bytes (tests.test_w
 FAIL: test_the_command_log_is_restored_only_from_its_own_canonical_bytes (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_command_log_is_restored_only_from_its_own_canonical_bytes)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 312, in test_the_command_log_is_restored_only_from_its_own_canonical_bytes
+  File "<copy>/tests/test_wm2_04_runtime.py", line 315, in test_the_command_log_is_restored_only_from_its_own_canonical_bytes
     with self.assertRaisesRegex(ValueError, "another Branch", msg="the command log of another Branch was restored"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : the command log of another Branch was restored

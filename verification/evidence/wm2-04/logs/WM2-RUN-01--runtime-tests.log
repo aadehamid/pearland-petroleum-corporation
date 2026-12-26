@@ -1,5 +1,5 @@
 check: WM2-RUN-01/runtime-tests
-revision: c5f3ba0cc925887ee54a2b29602a4a130a933022
+revision: ec006169ee501bb896ee39cf26fa1ba71ac28e2d
 command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_04_subledger tests.test_wm2_04_runtime
 exit code: 0
 --- stdout ---
@@ -21,6 +21,7 @@ test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close (test
 test_the_journal_equals_the_ledger_worked_by_hand (tests.test_wm2_04_subledger.HandLedgerTests.test_the_journal_equals_the_ledger_worked_by_hand) ... ok
 test_a_pair_with_one_bad_half_posts_neither (tests.test_wm2_04_subledger.ProvisionalTests.test_a_pair_with_one_bad_half_posts_neither) ... ok
 test_a_provisional_entry_becomes_final_by_a_reversal_and_a_final_entry_together (tests.test_wm2_04_subledger.ProvisionalTests.test_a_provisional_entry_becomes_final_by_a_reversal_and_a_final_entry_together) ... ok
+test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand (tests.test_wm2_04_subledger.SnapshotTests.test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand) ... ok
 test_a_snapshot_restores_the_same_bytes_and_a_fork_the_same_state (tests.test_wm2_04_subledger.SnapshotTests.test_a_snapshot_restores_the_same_bytes_and_a_fork_the_same_state) ... ok
 test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest (tests.test_wm2_04_subledger.SnapshotTests.test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest) ... ok
 test_restore_in_place_keeps_the_object_and_undoes_every_change (tests.test_wm2_04_subledger.SnapshotTests.test_restore_in_place_keeps_the_object_and_undoes_every_change) ... ok
@@ -37,22 +38,26 @@ test_a_fork_that_cannot_clone_one_part_clones_none (tests.test_wm2_04_runtime.Br
 test_a_jump_at_a_change_of_tier_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run) ... ok
 test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force) ... ok
 test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all) ... ok
+test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own) ... ok
 test_a_posting_whose_row_cannot_be_written_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_posting_whose_row_cannot_be_written_stops_the_branch) ... ok
 test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch) ... ok
 test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap) ... ok
 test_a_rollback_that_fails_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_rollback_that_fails_stops_the_branch) ... ok
 test_a_run_that_stops_and_goes_on_is_the_same_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_run_that_stops_and_goes_on_is_the_same_run) ... ok
 test_a_tier_d_window_is_logged_with_its_residuals_and_a_residual_past_tolerance_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_tier_d_window_is_logged_with_its_residuals_and_a_residual_past_tolerance_stops_the_run) ... ok
+test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has) ... ok
 test_an_input_due_now_does_not_hide_a_later_one (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_input_due_now_does_not_hide_a_later_one) ... ok
 test_every_draw_comes_from_the_kernel_and_a_fork_draws_the_same_numbers (tests.test_wm2_04_runtime.BranchRuntimeTests.test_every_draw_comes_from_the_kernel_and_a_fork_draws_the_same_numbers) ... ok
 test_every_tank_closes_each_step_at_the_mass_its_flows_give (tests.test_wm2_04_runtime.BranchRuntimeTests.test_every_tank_closes_each_step_at_the_mass_its_flows_give) ... ok
 test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows) ... ok
 test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance (tests.test_wm2_04_runtime.BranchRuntimeTests.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance) ... ok
 test_one_manifest_seals_the_kernel_and_every_companion (tests.test_wm2_04_runtime.BranchRuntimeTests.test_one_manifest_seals_the_kernel_and_every_companion) ... ok
+test_rows_that_stay_in_the_database_follow_the_rows_put_back (tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_that_stay_in_the_database_follow_the_rows_put_back) ... ok
 test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again (tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again) ... ok
 test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own) ... ok
 test_the_clock_stops_at_every_boundary_and_changes_tier_at_the_scenario_window (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_clock_stops_at_every_boundary_and_changes_tier_at_the_scenario_window) ... ok
 test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel) ... ok
+test_the_paired_transfer_state_and_the_kernel_have_one_clock (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_paired_transfer_state_and_the_kernel_have_one_clock) ... ok
 test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it (tests.test_wm2_04_runtime.FidelityTierTests.test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it) ... ok
 test_a_number_that_is_not_finite_or_a_side_that_is_missing_is_a_violation (tests.test_wm2_04_runtime.FidelityTierTests.test_a_number_that_is_not_finite_or_a_side_that_is_missing_is_a_violation) ... ok
 test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass (tests.test_wm2_04_runtime.FidelityTierTests.test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass) ... ok
@@ -105,7 +110,7 @@ test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (
 test_there_are_nine_domains_and_each_kind_of_state_has_one_writer (tests.test_wm2_04_runtime.StateAuthorityTests.test_there_are_nine_domains_and_each_kind_of_state_has_one_writer) ... ok
 
 ----------------------------------------------------------------------
-Ran 98 tests in 1.520s
+Ran 103 tests in 1.643s
 
 OK
 

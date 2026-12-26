@@ -11,7 +11,7 @@ test_several_rows_are_added_together_or_not_at_all (tests.test_wm2_04_runtime.Fi
 FAIL: test_several_rows_are_added_together_or_not_at_all (tests.test_wm2_04_runtime.FinanceOutboxTests.test_several_rows_are_added_together_or_not_at_all)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 782, in test_several_rows_are_added_together_or_not_at_all
+  File "<copy>/tests/test_wm2_04_runtime.py", line 785, in test_several_rows_are_added_together_or_not_at_all
     self.assertEqual((box.rows(), self.outbox().rows()), (rows, rows), "a row was kept from a group that was refused")
 AssertionError: Tuples differ: ([{'s[2536 chars]None}, {'sequence': 4, 'idempotency_key': 'k4'[380 chars]ne}]) != ([{'s[2536 chars]None}])
 
@@ -22,6 +22,6 @@ First differing element 1:
 Diff is 3313 characters long. Set self.maxDiff to None to see it. : a row was kept from a group that was refused
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.011s
+Ran 1 test in 0.006s
 
 FAILED (failures=1)

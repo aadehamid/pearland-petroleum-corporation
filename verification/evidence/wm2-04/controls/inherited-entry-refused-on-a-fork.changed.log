@@ -1,0 +1,28 @@
+control: inherited-entry-refused-on-a-fork
+claim: An entry a fork already holds keeps the outbox row it has
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has) ... FAIL
+
+======================================================================
+FAIL: test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1611, in test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has
+    self.assertEqual((again["status"], again.get("effects")), (sa.APPLIED, {"entry_id": "JE-1", "outbox_sequence": 1}),
+AssertionError: Tuples differ: ('ROLLED_BACK', None) != ('APPLIED', {'entry_id': 'JE-1', 'outbox_sequence': 1})
+
+First differing element 0:
+'ROLLED_BACK'
+'APPLIED'
+
+- ('ROLLED_BACK', None)
++ ('APPLIED', {'entry_id': 'JE-1', 'outbox_sequence': 1}) : a fork refused an entry it already holds
+
+----------------------------------------------------------------------
+Ran 1 test in 0.012s
+
+FAILED (failures=1)

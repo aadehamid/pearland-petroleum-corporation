@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_interrupted_work_goes_on_past_its_patience_and_its_window (tests.test_wm2_04_runtime.ResourceQueueTests.test_interrupted_work_goes_on_past_its_patience_and_its_window) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 OK

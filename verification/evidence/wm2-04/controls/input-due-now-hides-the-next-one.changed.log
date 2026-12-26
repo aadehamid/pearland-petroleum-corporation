@@ -11,26 +11,26 @@ test_an_input_due_now_does_not_hide_a_later_one (tests.test_wm2_04_runtime.Branc
 FAIL: test_an_input_due_now_does_not_hide_a_later_one (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_input_due_now_does_not_hide_a_later_one)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1060, in test_an_input_due_now_does_not_hide_a_later_one
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1063, in test_an_input_due_now_does_not_hide_a_later_one
     taken = runtime.advance_to(at(1))
             ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/integration/v2/branch_runtime.py", line 666, in advance_to
+  File "<copy>/integration/v2/branch_runtime.py", line 716, in advance_to
     return self._advance(target, control)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/integration/v2/branch_runtime.py", line 694, in _advance
+  File "<copy>/integration/v2/branch_runtime.py", line 746, in _advance
     self._step_kernel(boundary)
-  File "<copy>/integration/v2/branch_runtime.py", line 655, in _step_kernel
+  File "<copy>/integration/v2/branch_runtime.py", line 697, in _step_kernel
     raise tiers.TierHandoffViolation(
 integration.v2.fidelity_tiers.TierHandoffViolation: Tank TK-301 closed the step to 2026-05-06T17:00:00.000000Z at a mass its flows do not give
 
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1062, in test_an_input_due_now_does_not_hide_a_later_one
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1065, in test_an_input_due_now_does_not_hide_a_later_one
     self.fail(f"a sound run was stopped, because an input due now hid the next one: {exc}")
 AssertionError: a sound run was stopped, because an input due now hid the next one: Tank TK-301 closed the step to 2026-05-06T17:00:00.000000Z at a mass its flows do not give
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.005s
 
 FAILED (failures=1)

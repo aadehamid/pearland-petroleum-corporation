@@ -11,7 +11,7 @@ test_a_backdated_command_does_not_use_a_release_that_has_ended (tests.test_wm2_0
 FAIL: test_a_backdated_command_does_not_use_a_release_that_has_ended (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_backdated_command_does_not_use_a_release_that_has_ended)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1340, in test_a_backdated_command_does_not_use_a_release_that_has_ended
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1343, in test_a_backdated_command_does_not_use_a_release_that_has_ended
     self.assertEqual(runtime.dispatch(self.clear(key, when=when))["status"], sa.REJECTED, "a backdated command used a release that has ended")
 AssertionError: 'APPLIED' != 'REJECTED'
 - APPLIED
@@ -19,6 +19,6 @@ AssertionError: 'APPLIED' != 'REJECTED'
  : a backdated command used a release that has ended
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.064s
+Ran 1 test in 0.065s
 
 FAILED (failures=1)

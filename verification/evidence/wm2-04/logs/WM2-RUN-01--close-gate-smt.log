@@ -1,5 +1,5 @@
 check: WM2-RUN-01/close-gate-smt
-revision: c5f3ba0cc925887ee54a2b29602a4a130a933022
+revision: ec006169ee501bb896ee39cf26fa1ba71ac28e2d
 command: uv run --quiet --no-project --python 3.12 --with z3-solver==5.5.0.0 python3 -m unittest -v verification.z3.test_wm2_close_gate
 exit code: 0
 --- stdout ---
@@ -21,7 +21,7 @@ test_half_even_gives_one_answer_and_moves_an_amount_by_half_a_cent_at_most (veri
 test_the_wrong_rounding_rules_have_counterexamples (verification.z3.test_wm2_close_gate.RoundingProofs.test_the_wrong_rounding_rules_have_counterexamples) ... ok
 
 ----------------------------------------------------------------------
-Ran 14 tests in 0.719s
+Ran 14 tests in 0.786s
 
 OK
 

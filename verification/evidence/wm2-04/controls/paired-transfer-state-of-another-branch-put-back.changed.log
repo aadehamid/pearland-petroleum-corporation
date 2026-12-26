@@ -1,0 +1,22 @@
+control: paired-transfer-state-of-another-branch-put-back
+claim: The paired-transfer state is put back only to a snapshot of its own Branch
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own) ... FAIL
+
+======================================================================
+FAIL: test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1628, in test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own
+    with self.assertRaisesRegex(ValueError, "another Branch", msg="the paired_transfer of another Branch was put back"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : the paired_transfer of another Branch was put back
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+FAILED (failures=1)

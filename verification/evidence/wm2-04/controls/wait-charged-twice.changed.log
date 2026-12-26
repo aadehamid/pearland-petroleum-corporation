@@ -11,7 +11,7 @@ test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice (tests
 FAIL: test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice (tests.test_wm2_04_runtime.ResourceQueueTests.test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 473, in test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice
+  File "<copy>/tests/test_wm2_04_runtime.py", line 476, in test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice
     self.assertEqual([(row["waited_micros"] // rq.HOUR, row["chargeable_wait_micros"] // rq.HOUR) for row in started],
 AssertionError: Lists differ: [(0, 0), (1, 0), (9, 3), (10, 4)] != [(0, 0), (1, 0), (9, 3), (10, 1)]
 
