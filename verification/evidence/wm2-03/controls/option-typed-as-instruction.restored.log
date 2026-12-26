@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.332s
+Ran 1 test in 2.991s
 
 OK

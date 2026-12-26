@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 'adapter: the pin of the module core is not the one the package index lists' not found in [] : a drifted module pin does not stop the release
 
 ----------------------------------------------------------------------
-Ran 1 test in 6.563s
+Ran 1 test in 6.042s
 
 FAILED (failures=1)

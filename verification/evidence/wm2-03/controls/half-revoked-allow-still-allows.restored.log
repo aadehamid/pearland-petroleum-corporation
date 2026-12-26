@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__the_revocation_of_an_allow_grant_has_no_effective_instant (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_revocation_of_an_allow_grant_has_no_effective_instant) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.259s
+Ran 1 test in 2.982s
 
 OK

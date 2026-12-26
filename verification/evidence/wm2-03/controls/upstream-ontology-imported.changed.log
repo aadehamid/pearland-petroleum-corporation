@@ -25,6 +25,6 @@ First extra element 0:
 -   rdflib.term.URIRef('https://w3id.org/ds-bp/ontology/'))] : ppc_bridge.ttl imports an ontology
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

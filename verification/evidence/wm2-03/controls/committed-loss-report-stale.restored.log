@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_committed_loss_report_is_the_one_the_build_gives (tests.test_wm2_03_semantic_release.LossReportTests.test_the_committed_loss_report_is_the_one_the_build_gives) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.048s
+Ran 1 test in 0.044s
 
 OK

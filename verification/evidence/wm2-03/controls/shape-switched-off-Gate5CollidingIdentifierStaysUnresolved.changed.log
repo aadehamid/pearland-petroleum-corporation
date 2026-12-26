@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate5CollidingIdentifierStaysUnresolved'] : pyshacl on: the colliding tag TI-101 is merged into one of its two meanings
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.904s
+Ran 1 test in 2.613s
 
 FAILED (failures=1)

@@ -26,6 +26,6 @@ First extra element 1:
 + ['Gate1InstructionShape', 'Gate4OptionIsNoInstruction'] : pyshacl on: an Option is typed as an Instruction
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.243s
+Ran 1 test in 3.019s
 
 FAILED (failures=1)

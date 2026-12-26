@@ -18,6 +18,6 @@ access_decisions: expected row is missing: (P6-02 [string], DENY [string])
 access_decisions: unexpected row: (P6-02 [string], ALLOW [string])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.052s
+Ran 1 test in 0.046s
 
 FAILED (failures=1)

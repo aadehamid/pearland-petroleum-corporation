@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__the_decision_relies_on_a_revision_delivered_after_its_cutoff (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_decision_relies_on_a_revision_delivered_after_its_cutoff) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.332s
+Ran 1 test in 3.019s
 
 OK

@@ -28,6 +28,6 @@ First extra element 0:
 + ['close_entries'] : Oxigraph, the queries whose rows changed on: an entry of another period is in the close
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.047s
+Ran 1 test in 0.046s
 
 FAILED (failures=1)

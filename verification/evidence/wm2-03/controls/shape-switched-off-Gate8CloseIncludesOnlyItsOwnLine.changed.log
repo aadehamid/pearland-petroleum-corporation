@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate8CloseIncludesOnlyItsOwnLine'] : pyshacl on: an entry of a fork leaks into the close of its parent
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.217s
+Ran 1 test in 2.932s
 
 FAILED (failures=1)

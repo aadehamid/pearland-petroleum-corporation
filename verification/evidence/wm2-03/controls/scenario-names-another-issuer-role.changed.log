@@ -19,6 +19,6 @@ Items in the second set but not the first:
 'Lab Coordinator' : the scenario and the workforce slice name other issuer roles
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.083s
+Ran 1 test in 0.081s
 
 FAILED (failures=1)

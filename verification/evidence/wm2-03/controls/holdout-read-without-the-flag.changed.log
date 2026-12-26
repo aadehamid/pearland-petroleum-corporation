@@ -31,6 +31,6 @@ AssertionError: {'P6-[140 chars]9': 'ALLOW', 'P6-10': 'ALLOW', 'P6-11': 'DENY'[4
    'P6-14': 'ALLOW'} : the Python rules do not give the hand-written access answers
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.039s
+Ran 1 test in 0.040s
 
 FAILED (failures=1)

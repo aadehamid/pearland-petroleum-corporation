@@ -31,6 +31,6 @@ First extra element 0:
 -   'An Option is never an Instruction.')] : pyshacl reports the release graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.294s
+Ran 1 test in 3.066s
 
 FAILED (failures=1)

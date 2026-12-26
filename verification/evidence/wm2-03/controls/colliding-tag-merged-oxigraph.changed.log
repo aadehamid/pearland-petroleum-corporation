@@ -18,6 +18,6 @@ resolutions: expected row is missing: (P5-03 [string], UNRESOLVED [string])
 resolutions: unexpected row: (P5-03 [string], ppc:tag/REFA.CDU.TI_1002.PV [string])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.051s
+Ran 1 test in 0.046s
 
 FAILED (failures=1)

@@ -15,7 +15,7 @@ A property without a line could be stated under a class whose rules no engine ap
 Traceback (most recent call last):
   File "<copy>/tests/test_wm2_03_semantic_release.py", line 1325, in test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
     self.assertEqual(unused, CLASSES_THE_SCENARIO_DOES_NOT_SHOW, "a class of the table that the sound graph does not show")
-AssertionError: {('owningProcess', 'Concept'), ('aboutDat[156 chars]ct')} != frozenset({('aboutDataProduct', 'Potentia[137 chars]t')}) : a class of the table that the sound graph does not show
+AssertionError: {('aboutDataProduct', 'QuantifiedImpact')[156 chars]re')} != frozenset({('validUntilUtc', 'ReleaseAuth[137 chars]t')}) : a class of the table that the sound graph does not show
 
 ----------------------------------------------------------------------
 Ran 1 test in 0.058s

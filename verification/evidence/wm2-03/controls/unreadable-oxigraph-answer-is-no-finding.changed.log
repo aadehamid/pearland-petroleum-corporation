@@ -28,6 +28,6 @@ First extra element 0:
 + ['unit_conversions'] : Oxigraph, the queries whose rows changed on: a conversion factor is no number
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.051s
+Ran 1 test in 0.047s
 
 FAILED (failures=1)

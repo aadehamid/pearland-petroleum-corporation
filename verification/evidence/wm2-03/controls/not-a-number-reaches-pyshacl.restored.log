@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__a_conversion_factor_is_no_number (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_conversion_factor_is_no_number) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.089s
+Ran 1 test in 0.077s
 
 OK
