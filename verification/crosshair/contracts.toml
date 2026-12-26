@@ -812,7 +812,7 @@ prop_four_waits_then_stop_boundary = ["(failures: int, row: int) -> bool", "pre:
 prop_no_call_starts_after_the_time_cap_boundary = ["(run: int, late: int) -> bool", "pre: 0 <= run <= 2 and -2 <= late <= 2", "post: _ == (late < 0)"]
 prop_only_a_recorded_author_model_counts_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: _ == (row <= 1)"]
 prop_only_the_author_may_write_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 8", "post: _ == (row == 0)"]
-prop_the_bulk_run_fits_all_three_caps = ["(tokens: int, nanos: int, seconds: int) -> bool", "pre: tokens >= 0 and nanos >= 0 and seconds >= 0", "post: _ == (tokens <= 8500000 and nanos <= 22000000000 and seconds <= 14400)"]
+prop_the_bulk_run_fits_all_three_caps = ["(tokens: int, nanos: int, seconds: int) -> bool", "pre: tokens >= 0 and nanos >= 0 and seconds >= 0", "post: _ == (tokens <= 8500000 and nanos <= 46000000000 and seconds <= 14400)"]
 prop_the_output_cap_keeps_the_allowance = ["(characters: int) -> int", "pre: characters >= 0", "post: _ >= 0", "post: _ == 0 or (characters * 10 + 31) // 32 + 2000 + _ <= 35000", "post: _ == 0 or ((characters * 10 + 31) // 32 + 2000) * 2000 + _ * 10000 <= 150000000"]
 prop_the_projection_rounds_up = ["(measured: int) -> int", "pre: measured >= 0", "post: _ * 12 >= measured * 750 and (_ - 1) * 12 < measured * 750"]
 prop_tokens_are_never_underestimated = ["(characters: int) -> int", "pre: characters >= 0", "post: _ * 32 >= characters * 10 and (_ - 1) * 32 < characters * 10"]

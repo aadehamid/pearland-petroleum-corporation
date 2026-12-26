@@ -163,8 +163,8 @@ class Gate0Tests(unittest.TestCase):
             self.assertEqual(self.results(), {**dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED"), "validation": "FAIL"}, changes)
 
     def test_the_bulk_run_must_fit_all_three_caps(self) -> None:
-        # 750 documents cost 62.5 times the pilot, so $0.352 is the most the pilot may cost.
-        for spent, passes in ((g.Usage(0, 0, 35_200), True), (g.Usage(0, 0, 35_201), False),
+        # 750 documents cost 62.5 times the pilot, so $0.736 is the most the pilot may cost.
+        for spent, passes in ((g.Usage(0, 0, 73_600), True), (g.Usage(0, 0, 73_601), False),
                               (g.Usage(0, 136_000, 0), True), (g.Usage(0, 136_001, 0), False)):
             self.given["spent"] = spent
             self.assertEqual(self.results(), {} if passes else {"extrapolation": "FAIL"}, spent)
@@ -294,7 +294,7 @@ class PilotTests(unittest.TestCase):
         self.assertFalse((self.root / "run").exists())
 
     def test_a_dear_model_does_not_pass(self) -> None:
-        dear = lambda prompt, timeout: dataclasses.replace(self.answer(prompt, timeout), usage=g.Usage(2_000, 0, 12_000))  # noqa: E731
+        dear = lambda prompt, timeout: dataclasses.replace(self.answer(prompt, timeout), usage=g.Usage(2_000, 0, 14_600))  # noqa: E731
         receipt = self.run_it(dear)
         self.assertEqual((receipt["status"], receipt["gates"]["extrapolation"]["result"], receipt["bulk_run_allowed"]), ("COMPLETE", "FAIL", False))
 

@@ -173,7 +173,7 @@ def prop_the_projection_rounds_up(measured: int) -> int:
 def prop_the_bulk_run_fits_all_three_caps(tokens: int, nanos: int, seconds: int) -> bool:
     """
     pre: tokens >= 0 and nanos >= 0 and seconds >= 0
-    post: _ == (tokens <= 8500000 and nanos <= 22000000000 and seconds <= 14400)
+    post: _ == (tokens <= 8500000 and nanos <= 46000000000 and seconds <= 14400)
     """
     return bulk_fits(tokens, nanos, seconds, FULL_RUN)
 

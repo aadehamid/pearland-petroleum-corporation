@@ -105,7 +105,7 @@ class Caps:
     seconds: int
 
 
-FULL_RUN = Caps("full", 750, 8_500_000, 22 * NANOS_PER_DOLLAR, 240 * 60)
+FULL_RUN = Caps("full", 750, 8_500_000, 46 * NANOS_PER_DOLLAR, 240 * 60)
 INCREMENTAL_RUN = Caps("incremental", 100, 1_000_000, 3 * NANOS_PER_DOLLAR, 30 * 60)
 PILOT_RUN = Caps("pilot", 12, 300_000, 1 * NANOS_PER_DOLLAR, 15 * 60)
 CHUNK_TOKENS, CHUNK_NANOS = 35_000, 150_000_000

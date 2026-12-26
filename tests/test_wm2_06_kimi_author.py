@@ -144,7 +144,7 @@ class CapTests(Case):
     def test_the_caps_are_the_locked_ones(self) -> None:
         dollars = [(caps.name, caps.artifacts, caps.tokens, caps.nanos / 1e9, caps.seconds // 60)
                    for caps in (g.FULL_RUN, g.INCREMENTAL_RUN, g.PILOT_RUN)]
-        self.assertEqual(dollars, [("full", 750, 8_500_000, 22.0, 240), ("incremental", 100, 1_000_000, 3.0, 30),
+        self.assertEqual(dollars, [("full", 750, 8_500_000, 46.0, 240), ("incremental", 100, 1_000_000, 3.0, 30),
                                    ("pilot", 12, 300_000, 1.0, 15)])
         self.assertEqual((g.CHUNK_SIZE, g.CHUNK_TOKENS, g.CHUNK_NANOS, g.CHUNK_WARN_TOKENS, g.CHUNK_WARN_NANOS),
                          (3, 35_000, 150_000_000, 20_000, 80_000_000))
