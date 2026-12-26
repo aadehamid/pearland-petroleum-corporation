@@ -1,0 +1,13 @@
+control: refused-group-keeps-its-first-rows
+claim: Several rows are added together or not at all
+file: integration/v2/finance_outbox.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_several_rows_are_added_together_or_not_at_all
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_several_rows_are_added_together_or_not_at_all (tests.test_wm2_04_runtime.FinanceOutboxTests.test_several_rows_are_added_together_or_not_at_all) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+OK

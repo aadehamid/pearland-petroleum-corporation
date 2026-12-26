@@ -1,0 +1,21 @@
+control: sealed-record-is-not-canonical
+claim: A sealed record is the canonical record with the digest of its content
+file: integration/v2/runtime_records.py
+stage: changed
+detector: tests.test_wm2_04_runtime.RuntimeRecordsTests.test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content (tests.test_wm2_04_runtime.RuntimeRecordsTests.test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content) ... FAIL
+
+======================================================================
+FAIL: test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content (tests.test_wm2_04_runtime.RuntimeRecordsTests.test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 104, in test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content
+    self.assertEqual(sealed, rr.canonical({**payload, "state_digest": rr.digest(payload)}), payload)
+AssertionError: b'{"schema":"s/1","steps":{"R":2},"tier":"R","state_digest":"d[61 chars]ec"}' != b'{"schema":"s/1","state_digest":"db66ac91cd7c8cafab6ddc228aee[61 chars]"R"}' : {'schema': 's/1', 'tier': 'R', 'steps': {'R': 2}}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: undo-point-shares-the-waiting-movements
+claim: The state a subledger goes back to is a copy
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_posting_whose_row_cannot_be_written_stops_the_branch
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_posting_whose_row_cannot_be_written_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_posting_whose_row_cannot_be_written_stops_the_branch) ... FAIL
+
+======================================================================
+FAIL: test_a_posting_whose_row_cannot_be_written_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_posting_whose_row_cannot_be_written_stops_the_branch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1286, in test_a_posting_whose_row_cannot_be_written_stops_the_branch
+    self.assertEqual(ledger.snapshot_bytes(), before, "an entry whose outbox row could not be written stayed in the subledger")
+AssertionError: b'{"b[519 chars]_id":null,"kind":"RECEIPT","movement_id":"M1",[610 chars]d0"}' != b'{"b[519 chars]_id":"HOLD-M1","kind":"RECEIPT","movement_id":[620 chars]8d"}' : an entry whose outbox row could not be written stayed in the subledger
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+FAILED (failures=1)

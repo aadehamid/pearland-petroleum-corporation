@@ -1,0 +1,21 @@
+control: gate-takes-another-kind-of-record
+claim: A gated command takes only a reference of its own kind
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none) ... FAIL
+
+======================================================================
+FAIL: test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 180, in test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none
+    self.assertTrue(sa.command_problems({**gated, "authorization_ref": reference}), reference)
+AssertionError: [] is not true : {'kind': 'ACCESS_GRANT', 'id': 'REL-1'}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

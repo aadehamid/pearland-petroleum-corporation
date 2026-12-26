@@ -1,0 +1,13 @@
+control: override-ceiling-ignored
+claim: An override lifts the limit only up to its ceiling
+file: integration/v2/subledger.py
+stage: restored
+detector: tests.test_wm2_04_subledger.CreditTests.test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit (tests.test_wm2_04_subledger.CreditTests.test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

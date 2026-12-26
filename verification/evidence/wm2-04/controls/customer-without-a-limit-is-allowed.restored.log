@@ -1,0 +1,13 @@
+control: customer-without-a-limit-is-allowed
+claim: A customer with no credit limit on record is denied
+file: integration/v2/subledger.py
+stage: restored
+detector: tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_order_over_the_limit_is_denied_and_held (tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

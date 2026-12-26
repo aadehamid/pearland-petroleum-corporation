@@ -1,0 +1,13 @@
+control: failed-handoff-keeps-the-new-tier
+claim: A handoff that did not hold leaves the Branch in the tier it had
+file: generators/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_jump_at_a_change_of_tier_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK

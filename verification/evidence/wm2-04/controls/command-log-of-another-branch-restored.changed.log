@@ -1,0 +1,22 @@
+control: command-log-of-another-branch-restored
+claim: A command log is restored only on its own Branch
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_the_command_log_is_restored_only_from_its_own_canonical_bytes
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_command_log_is_restored_only_from_its_own_canonical_bytes (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_command_log_is_restored_only_from_its_own_canonical_bytes) ... FAIL
+
+======================================================================
+FAIL: test_the_command_log_is_restored_only_from_its_own_canonical_bytes (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_command_log_is_restored_only_from_its_own_canonical_bytes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 317, in test_the_command_log_is_restored_only_from_its_own_canonical_bytes
+    with self.assertRaisesRegex(ValueError, "another Branch", msg="the command log of another Branch was restored"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : the command log of another Branch was restored
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

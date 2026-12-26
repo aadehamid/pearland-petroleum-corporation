@@ -1,0 +1,13 @@
+control: rush-work-interrupts
+claim: Only SAFETY, TRIP, BREAKDOWN and QUALITY_HOLD interrupt work
+file: integration/v2/resource_queue.py
+stage: restored
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_only_safety_trip_breakdown_and_quality_hold_interrupt_work
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_safety_trip_breakdown_and_quality_hold_interrupt_work (tests.test_wm2_04_runtime.ResourceQueueTests.test_only_safety_trip_breakdown_and_quality_hold_interrupt_work) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

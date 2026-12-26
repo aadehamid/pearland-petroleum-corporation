@@ -1,0 +1,13 @@
+control: unmodeled-quantity-passes
+claim: A quantity no tier models is NOT_EVALUATED and never a pass
+file: integration/v2/fidelity_tiers.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass (tests.test_wm2_04_runtime.FidelityTierTests.test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

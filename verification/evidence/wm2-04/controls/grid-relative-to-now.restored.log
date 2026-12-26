@@ -1,0 +1,13 @@
+control: grid-relative-to-now
+claim: The grid of a tier is absolute
+file: integration/v2/fidelity_tiers.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_tier_r_steps_one_hour_and_tier_c_one_minute_on_an_absolute_grid
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_tier_r_steps_one_hour_and_tier_c_one_minute_on_an_absolute_grid (tests.test_wm2_04_runtime.FidelityTierTests.test_tier_r_steps_one_hour_and_tier_c_one_minute_on_an_absolute_grid) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

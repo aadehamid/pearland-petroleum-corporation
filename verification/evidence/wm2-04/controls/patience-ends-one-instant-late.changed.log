@@ -1,0 +1,27 @@
+control: patience-ends-one-instant-late
+claim: Patience ends at its last instant
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event) ... FAIL
+
+======================================================================
+FAIL: test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 511, in test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event
+    self.assertEqual(q.events_of("T6")[-1]["detail"], {"waited_micros": 45 * rq.MINUTE}, "patience ends at its last instant")
+AssertionError: {'waited_micros': 2700000001} != {'waited_micros': 2700000000}
+- {'waited_micros': 2700000001}
+?                            ^
+
++ {'waited_micros': 2700000000}
+?                            ^
+ : patience ends at its last instant
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

@@ -1,0 +1,13 @@
+control: rows-of-another-run-before-the-rows-that-stay
+claim: The rows that stay in the database follow the rows of the snapshot
+file: integration/v2/finance_outbox.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_that_stay_in_the_database_follow_the_rows_put_back
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_rows_that_stay_in_the_database_follow_the_rows_put_back (tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_that_stay_in_the_database_follow_the_rows_put_back) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+OK

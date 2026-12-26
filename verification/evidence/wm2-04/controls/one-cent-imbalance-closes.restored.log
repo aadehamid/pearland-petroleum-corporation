@@ -1,0 +1,13 @@
+control: one-cent-imbalance-closes
+claim: A journal one cent out of balance does not close
+file: integration/v2/subledger.py
+stage: restored
+detector: tests.test_wm2_04_subledger.CloseTests.test_a_journal_one_cent_out_of_balance_does_not_close
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_journal_one_cent_out_of_balance_does_not_close (tests.test_wm2_04_subledger.CloseTests.test_a_journal_one_cent_out_of_balance_does_not_close) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

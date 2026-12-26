@@ -51,7 +51,10 @@ jobs:
 
   quint:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The job took up to 8 minutes in December 2026 with 10 models and 29 mutants. The runtime
+    # model of WM2-04 and its 16 mutants add about 3 minutes on a fast machine and up to twice
+    # that here. The limit is about twice the sum, so a slow run finishes and reports a result.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v10.0.1

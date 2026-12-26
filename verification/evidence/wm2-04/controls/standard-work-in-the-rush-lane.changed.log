@@ -1,0 +1,21 @@
+control: standard-work-in-the-rush-lane
+claim: The rush lane serves rush work and more urgent work only
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane (tests.test_wm2_04_runtime.ResourceQueueTests.test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane) ... FAIL
+
+======================================================================
+FAIL: test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane (tests.test_wm2_04_runtime.ResourceQueueTests.test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 392, in test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane
+    self.assertFalse(rq.slot_serves("RUSH", "STANDARD") or rq.slot_serves("RUSH", "rush") or rq.slot_serves(None, "RUSH"),
+AssertionError: True is not false : the rush lane took work that is not rush work
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

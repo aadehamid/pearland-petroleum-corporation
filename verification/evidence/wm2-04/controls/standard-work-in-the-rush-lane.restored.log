@@ -1,0 +1,13 @@
+control: standard-work-in-the-rush-lane
+claim: The rush lane serves rush work and more urgent work only
+file: integration/v2/resource_queue.py
+stage: restored
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane (tests.test_wm2_04_runtime.ResourceQueueTests.test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

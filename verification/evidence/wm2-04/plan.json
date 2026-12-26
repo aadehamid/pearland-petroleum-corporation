@@ -1,0 +1,481 @@
+{
+  "format": "verification-plan/1",
+  "properties": {
+    "WM2-RUN-01": {
+      "requirement": "Each kind of state of a Branch has one writing domain, and another domain changes it only through a command that is applied once, refused with a record, or rolled back whole. A period takes its final close only when no cost of that period or an earlier one is unknown and the journal balances to the cent, and a cost nobody knows is never counted as 0. Every journal entry has its outbox row, whether a command or Finance itself posts it. A change of fidelity tier is accepted only when mass, each element and sulfur stay within 1e-6, energy within 1e-4, the ledger moves by 0 cents and the pending queue and outbox state are the same bytes, and a violation stops the Branch in the tier it had. Every request on a resource completes, balks, times out or misses its window with an event, or is still waiting or in service: none is dropped without a record. A restore onto a database that lacks an outbox row the checkpoint recorded raises RECOVERY_GAP, and rows written after the checkpoint are delivered only after their entries were posted again in the same order. A fork or a restore builds every part of a Branch from one SHA-256 manifest or builds nothing. The frozen kernel files are unchanged (ADR-0094).",
+      "criticality": "critical",
+      "checks": {
+        "runtime-tests": {
+          "method": "test",
+          "required": true,
+          "tool": "Python unittest with Hypothesis",
+          "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m unittest -v tests.test_wm2_04_subledger tests.test_wm2_04_runtime, with the Hypothesis settings the tests state",
+          "scope": "103 tests. The subledger against the separately calculated journal and moving-average ledger in fixtures/golden/wm2_subledger_hand_ledger.json, half-even rounding and the rounding-variance line on sampled quantities and costs, the UNKNOWN_COST hold and the close gate, the provisional-to-final pair, credit limits and overrides, and snapshots whose bytes were edited. The command bus: the five-field envelope, the nine-domain matrix, gates of the three kinds, a command applied once, a command for another instant than that of the Branch, a key with other content, a handler that fails or writes state of another domain, an authorizer that changes state, and a rollback that cannot complete. The resource queue: the baseline resources, the serving order, the rush lane, interruption, balking, patience, a missed window, interrupted work that goes on past both, chargeable wait without the time served, escalation, the permit lead and the daily cap, snapshots, and a Hypothesis property that no request is dropped. The finance outbox on a real SQLite write-ahead database: one row per key, several rows added together or not at all, delivery in order, dead-lettering, a database copied as a crash leaves it, a restore without the recorded tail, rows written after the checkpoint, an edited or missing row, and a fork. The tiers: the step grid, the scenario window, the master-clock boundary, the handoff at and just past each tolerance, values that are not finite, a quantity no tier models, the ledger and the pending state, and a null realism skin that gives the truth exactly. The Branch runtime: the clock at every boundary, a run that stops and goes on, the tank balance of every step, an input due now beside a later one, a jump at a change of tier, a Branch that stopped and takes nothing more, draws through the kernel, the domain of each part, a paired-transfer state that moves with the kernel and product in transit that is not passed, an inherited entry sent to a fork again, a movement with its outbox row, the entries Finance posts itself with theirs, a lot that leaves QUALITY_HOLD only by a Release Authorization in force from the holder of the seat or the delegate of an absent holder, checkpoint, fork, restore and restatement. One static test reads the seven new modules and scripts/check.sh for a host clock, another source of chance or a banned package.",
+          "assumptions": [
+            "The coding agent that wrote the subledger also worked out the ledger in wm2_subledger_hand_ledger.json from ADR-0094, apart from the code. No person has checked it yet, so it is not an independent source.",
+            "Sampled values do not cover every quantity, cost or arrival pattern.",
+            "The kernel models mass only. Element, sulfur and energy totals at a Tier R to Tier C handoff are reported as NOT_EVALUATED and are not shown to be conserved by this check.",
+            "The crash test copies the database files while a connection holds rows in the write-ahead log. It does not stop a process at every point of a write.",
+            "The outbox tests use a stand-in for the finance system. No real finance system is called.",
+            "The Tier D window is run with a stand-in solver here. The real solver is the tier-d-tests check.",
+            "The command types TRANSFER_PRODUCT, START_PERMITTED_WORK and RECORD_DELIVERY_RECEIPT have a route and no handler. The tests show that a command without a handler is refused, not that those commands work."
+          ],
+          "control_required": true,
+          "inputs": {
+            "implementation": [
+              "integration/__init__.py",
+              "integration/v2/__init__.py",
+              "integration/v2/authority.py",
+              "integration/v2/clocks.py",
+              "integration/v2/workforce.py",
+              "integration/v2/world_calendar.py",
+              "generators/v2/__init__.py",
+              "generators/v2/branch_runtime.py",
+              "integration/v2/fidelity_tiers.py",
+              "integration/v2/finance_outbox.py",
+              "integration/v2/resource_queue.py",
+              "integration/v2/runtime_records.py",
+              "integration/v2/state_authority.py",
+              "integration/v2/subledger.py",
+              "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
+              "generators/equations.py",
+              "generators/paired_transfer.py",
+              "generators/realism_skin.py",
+              "generators/time_grid_integrator.py",
+              "generators/world_checkpoint.py",
+              "generators/world_kernel.py",
+              "integration/edi_adoption.py",
+              "integration/outbox_inbox_service.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/publisher.py",
+              "lakehouse/delta/reader_as_of.py",
+              "lakehouse/delta/transactions.py",
+              "generators/fcc_dynamic_dae.py"
+            ],
+            "harness": [
+              "tests/test_wm2_04_runtime.py",
+              "tests/test_wm2_04_subledger.py",
+              "tests/test_j13_paired_transfers.py",
+              "scripts/wm2_04_mutation_controls.py",
+              "scripts/wm2_mutation_controls.py"
+            ],
+            "contracts": [
+              "schemas/v2/access_grant.schema.json",
+              "schemas/v2/common.schema.json",
+              "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/release_authorization.schema.json",
+              "schemas/v2/workforce_v2.schema.json",
+              "schemas/v2/workforce_v2_role.schema.json"
+            ],
+            "requirements": [
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md",
+              "docs/adr/0103-wm2-operating-defaults-bays-approvals-and-meter-proving.md",
+              "docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md"
+            ],
+            "domain": [
+              "fixtures/golden/wm2_subledger_hand_ledger.json",
+              "fixtures/golden/workforce_v2.json",
+              "scripts/check.sh"
+            ]
+          }
+        },
+        "tier-d-tests": {
+          "method": "test",
+          "required": true,
+          "tool": "Python unittest with CasADi and SUNDIALS IDAS",
+          "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0, casadi 3.8.2",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m unittest -v tests.test_wm2_04_tier_d",
+          "scope": "2 tests. A Tier D window of the Branch runtime with the FCC model of generators/fcc_dynamic_dae.py integrated by IDAS: the closure residuals of mass, carbon, hydrogen, sulfur and energy against the handoff tolerances, the window in the tier log, and the kernel walking the same window at Tier C.",
+          "assumptions": [
+            "The totals of a Tier D window are those of the FCC control volume. No code links the FCC model to the kernel tanks, so the window does not change kernel state.",
+            "One window is run. Other operating points of the FCC model are not covered here."
+          ],
+          "control_required": false,
+          "inputs": {
+            "implementation": [
+              "integration/__init__.py",
+              "integration/v2/__init__.py",
+              "integration/v2/authority.py",
+              "integration/v2/clocks.py",
+              "integration/v2/workforce.py",
+              "integration/v2/world_calendar.py",
+              "generators/v2/__init__.py",
+              "generators/v2/branch_runtime.py",
+              "integration/v2/fidelity_tiers.py",
+              "integration/v2/finance_outbox.py",
+              "integration/v2/resource_queue.py",
+              "integration/v2/runtime_records.py",
+              "integration/v2/state_authority.py",
+              "integration/v2/subledger.py",
+              "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
+              "generators/equations.py",
+              "generators/paired_transfer.py",
+              "generators/realism_skin.py",
+              "generators/time_grid_integrator.py",
+              "generators/world_checkpoint.py",
+              "generators/world_kernel.py",
+              "integration/edi_adoption.py",
+              "integration/outbox_inbox_service.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/publisher.py",
+              "lakehouse/delta/reader_as_of.py",
+              "lakehouse/delta/transactions.py",
+              "generators/fcc_dynamic_dae.py"
+            ],
+            "harness": [
+              "tests/test_wm2_04_tier_d.py",
+              "tests/test_wm2_04_runtime.py",
+              "tests/test_j13_paired_transfers.py"
+            ],
+            "contracts": [
+              "schemas/v2/access_grant.schema.json",
+              "schemas/v2/common.schema.json",
+              "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/release_authorization.schema.json",
+              "schemas/v2/workforce_v2.schema.json",
+              "schemas/v2/workforce_v2_role.schema.json"
+            ],
+            "requirements": [
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md"
+            ],
+            "domain": [
+              "fixtures/golden/workforce_v2.json"
+            ]
+          }
+        },
+        "close-gate-smt": {
+          "method": "proof",
+          "required": true,
+          "tool": "Z3 through Python unittest",
+          "version": "z3-solver 5.5.0.0",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m unittest -v verification.z3.test_wm2_close_gate",
+          "scope": "14 tests. A model of the close gate and of the cent rounding written from the ticket: an unknown cost or one cent of imbalance blocks the close, periods close in order and once, half-even gives one answer within half a cent, a receipt and an issue balance with a rounding variance of one cent at most, and an issue at the moving average leaves the average unchanged. Each claim is an unsat query, each registered wrong rule gives a counterexample that the shipped function refuses, and four tests compare the model with close_decision, to_cents, receipt_posting and issue_posting on a finite grid.",
+          "assumptions": [
+            "An unsat answer covers the model. It says nothing about code the correspondence tests do not reach (ADR-0090).",
+            "The correspondence tests compare the model with the code on a finite grid and on the models the solver returns, not on every input.",
+            "The model was written from the ticket by the author of the code."
+          ],
+          "control_required": true,
+          "inputs": {
+            "model": [
+              "verification/z3/test_wm2_close_gate.py"
+            ],
+            "implementation": [
+              "integration/__init__.py",
+              "integration/v2/__init__.py",
+              "integration/v2/authority.py",
+              "integration/v2/clocks.py",
+              "integration/v2/runtime_records.py",
+              "integration/v2/subledger.py",
+              "integration/v2/workforce.py",
+              "integration/v2/world_calendar.py"
+            ],
+            "harness": [
+              "scripts/wm2_04_mutation_controls.py",
+              "scripts/wm2_mutation_controls.py"
+            ],
+            "requirements": [
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md",
+              "docs/adr/0090-crosshair-symbolic-checks-for-pure-contracts.md"
+            ]
+          }
+        },
+        "runtime-symbolic": {
+          "method": "symbolic",
+          "required": true,
+          "tool": "CrossHair",
+          "version": "crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python -m verification.crosshair.report check_wm2_runtime, which runs crosshair check --report_all with the per-condition timeout of the manifest and requires one result for each expected condition, exit 0 and empty stderr",
+          "scope": "25 properties with 32 conditions over the pure rules of the subledger, the command envelope, the resource queue and the fidelity tiers, on every input CrossHair explores within the timeout of a condition.",
+          "assumptions": [
+            "A confirmed condition is a bounded symbolic check, not a proof (ADR-0090).",
+            "The properties cover pure functions. The classes that hold state, the SQLite outbox and the Branch runtime are covered by runtime-tests.",
+            "The module check_wm2_runtime has no allow_inconclusive entry.",
+            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other modules are not listed as inputs."
+          ],
+          "control_required": true,
+          "inputs": {
+            "implementation": [
+              "integration/__init__.py",
+              "integration/v2/__init__.py",
+              "integration/v2/authority.py",
+              "integration/v2/clocks.py",
+              "integration/v2/fidelity_tiers.py",
+              "integration/v2/resource_queue.py",
+              "integration/v2/runtime_records.py",
+              "integration/v2/state_authority.py",
+              "integration/v2/subledger.py",
+              "integration/v2/workforce.py",
+              "integration/v2/world_calendar.py"
+            ],
+            "harness": [
+              "verification/crosshair/check_wm2_runtime.py",
+              "verification/crosshair/report.py",
+              "scripts/wm2_04_mutation_controls.py",
+              "scripts/wm2_mutation_controls.py"
+            ],
+            "contracts": [
+              "verification/crosshair/contracts.toml"
+            ],
+            "requirements": [
+              "docs/adr/0090-crosshair-symbolic-checks-for-pure-contracts.md",
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md"
+            ]
+          }
+        },
+        "runtime-model": {
+          "method": "model",
+          "required": true,
+          "tool": "Quint with Apalache",
+          "version": "Quint 0.35.0 through npx @informalsystems/quint@0.35.0, Apalache 0.62.4",
+          "runtime": "Node.js 22.23.2 and OpenJDK 24.0.2, as printed at the top of the log",
+          "configuration": "python3 -B -m scripts.quint_checks, the repository gate, which verifies every registered model and mutant. For this check it runs quint verify --main=wm2_runtime --invariant=safety_all --max-steps=8 and the sixteen wm2rt_mutant_* cases",
+          "scope": "The model verification/quint/wm2_runtime.qnt to depth 8: commands of two kinds from two domains with duplicates, other content under a known key, failing and straying handlers, a journal with its outbox rows, a late cost that Finance posts itself, delivery with transient and fatal answers, an unknown cost and an imbalance at the close, a handoff with a mass jump and a ledger move, a checkpoint, a restore onto a shorter outbox and a fork. The invariant safety_all joins twelve invariants. Each of the sixteen mutants removes or weakens one guard and must give a counterexample on its named invariant.",
+          "assumptions": [
+            "The check is bounded at 8 steps. A violation that needs more steps is not excluded.",
+            "The rule that a key keeps its first command is stated for key k1. No action of the model treats one key differently from another, so it stands for each key.",
+            "The model abstracts amounts to small integers and has no resource queue. It states safety only. That every request leaves with a record is tested in runtime-tests and is not model checked.",
+            "The model is new. verification/quint/po03_idempotency.qnt and po09_branch_isolation.qnt are pinned by SHA-256, and po19_tank_cert_and_crude_switch.qnt by its exact state and mutant counts, so they were not extended.",
+            "That the Python runtime takes the same steps as the model is covered by model-conformance-tests.",
+            "Finance posts one entry of its own at most in the model. More than one is not covered by it.",
+            "The gate also runs the other ten models, their twenty-nine mutants and the PO-09 trace comparison. Their sources are not listed as inputs."
+          ],
+          "control_required": true,
+          "inputs": {
+            "model": [
+              "verification/quint/wm2_runtime.qnt"
+            ],
+            "implementation": [
+              "generators/v2/__init__.py",
+              "generators/v2/branch_runtime.py",
+              "integration/v2/fidelity_tiers.py",
+              "integration/v2/finance_outbox.py",
+              "integration/v2/resource_queue.py",
+              "integration/v2/runtime_records.py",
+              "integration/v2/state_authority.py",
+              "integration/v2/subledger.py"
+            ],
+            "harness": [
+              "scripts/quint_checks.py",
+              "scripts/verification_report.py",
+              "scripts/check_quint.sh"
+            ],
+            "requirements": [
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md"
+            ]
+          }
+        },
+        "model-conformance-tests": {
+          "method": "test",
+          "required": true,
+          "tool": "Python unittest",
+          "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0, jsonschema 4.26.0, referencing 0.37.0, tzdata 2026.6",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m unittest -v tests.test_j34_model_conformance",
+          "scope": "10 tests over the eleven registered Quint models. For wm2_runtime the harness replays eighteen steps of the model through the Python runtime and compares each state, and its mutation probe must diverge at step 10 on unknown_cost_blocks_the_close. The tests also pin the lists of models and of 45 mutants against scripts/quint_checks.py.",
+          "assumptions": [
+            "The replay is one trace written in the harness. It is not every trace of the model.",
+            "The subledger refuses an entry that does not balance, so the replay gives the imbalance of the close straight to close_decision, and the jump that is exactly at the tolerance straight to handoff_record. The other steps go through a Branch runtime.",
+            "The other ten replays import the lakehouse, the policy engine and the OT modules. Those files are listed because the test module loads them."
+          ],
+          "control_required": false,
+          "inputs": {
+            "model": [
+              "verification/quint/wm2_runtime.qnt"
+            ],
+            "implementation": [
+              "evaluations/__init__.py",
+              "evaluations/j26_june_ledger.py",
+              "evaluations/j29_customer_delivery.py",
+              "evaluations/j29_harness.py",
+              "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
+              "generators/equations.py",
+              "generators/equinor_assay_ingest.py",
+              "generators/fcc_dynamic_dae.py",
+              "generators/paired_transfer.py",
+              "generators/ppc018_world_alignment.py",
+              "generators/realism_skin.py",
+              "generators/time_grid_integrator.py",
+              "generators/v2/__init__.py",
+              "generators/v2/branch_runtime.py",
+              "generators/wm3_plantwide_aging.py",
+              "generators/world_checkpoint.py",
+              "generators/world_kernel.py",
+              "integration/__init__.py",
+              "integration/edi_adoption.py",
+              "integration/outbox_inbox_service.py",
+              "integration/v2/__init__.py",
+              "integration/v2/authority.py",
+              "integration/v2/clocks.py",
+              "integration/v2/fidelity_tiers.py",
+              "integration/v2/finance_outbox.py",
+              "integration/v2/resource_queue.py",
+              "integration/v2/runtime_records.py",
+              "integration/v2/state_authority.py",
+              "integration/v2/subledger.py",
+              "integration/v2/workforce.py",
+              "integration/v2/world_calendar.py",
+              "intelligence/optimization/__init__.py",
+              "intelligence/optimization/backcasting.py",
+              "intelligence/optimization/planning_lp.py",
+              "intelligence/optimization/resource_constraints.py",
+              "intelligence/optimization/scenario_c_model.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/publisher.py",
+              "lakehouse/delta/reader_as_of.py",
+              "lakehouse/delta/transactions.py",
+              "ot/__init__.py",
+              "ot/alarm_manager.py",
+              "ot/opcua_sparkplug_v2.py",
+              "ot/sis_safety.py",
+              "policy/__init__.py",
+              "policy/engine.py"
+            ],
+            "harness": [
+              "tests/test_j34_model_conformance.py",
+              "verification/quint/model_witnesses.py",
+              "verification/quint/po09_trace.py",
+              "scripts/quint_checks.py",
+              "scripts/verification_report.py"
+            ],
+            "configuration": [
+              "schemas/policy_thresholds.yaml"
+            ],
+            "domain": [
+              "fixtures/golden/equinor_crude_assays_vintage.json",
+              "fixtures/golden/refinery_a_ot_tags_v2.yaml",
+              "fixtures/golden/workforce_v2.json",
+              "schemas/v2/access_grant.schema.json",
+              "schemas/v2/common.schema.json",
+              "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/release_authorization.schema.json",
+              "schemas/v2/workforce_v2.schema.json",
+              "schemas/v2/workforce_v2_role.schema.json"
+            ],
+            "requirements": [
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md"
+            ]
+          }
+        },
+        "negative-controls": {
+          "method": "behavior",
+          "required": true,
+          "tool": "scripts/wm2_04_mutation_controls.py",
+          "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m scripts.wm2_04_mutation_controls --evidence <folder>",
+          "scope": "152 single changes applied one at a time to a disposable copy: 143 must make a named test fail by assertion and print the text that ties the failure to the claim, and 9 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The five controls the ticket requires are the first five: a journal one cent out of balance that closes, an UNKNOWN_COST valued as 0, a tier jump over tolerance, a dropped restore tail and a write by a domain that is not the writer.",
+          "assumptions": [
+            "Each control is one change. Combinations of changes are not tried.",
+            "A control shows that its detector notices that change. It does not show the detector notices every fault.",
+            "The copy holds integration/v2, evaluations, generators, lakehouse, schemas, fixtures/golden, verification/crosshair, scripts/check.sh and the test files. Only the files a control changes or a detector reads are listed as inputs."
+          ],
+          "control_required": false,
+          "inputs": {
+            "implementation": [
+              "integration/__init__.py",
+              "integration/v2/__init__.py",
+              "integration/v2/authority.py",
+              "integration/v2/clocks.py",
+              "integration/v2/workforce.py",
+              "integration/v2/world_calendar.py",
+              "generators/v2/__init__.py",
+              "generators/v2/branch_runtime.py",
+              "integration/v2/fidelity_tiers.py",
+              "integration/v2/finance_outbox.py",
+              "integration/v2/resource_queue.py",
+              "integration/v2/runtime_records.py",
+              "integration/v2/state_authority.py",
+              "integration/v2/subledger.py",
+              "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
+              "generators/equations.py",
+              "generators/paired_transfer.py",
+              "generators/realism_skin.py",
+              "generators/time_grid_integrator.py",
+              "generators/world_checkpoint.py",
+              "generators/world_kernel.py",
+              "integration/edi_adoption.py",
+              "integration/outbox_inbox_service.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/publisher.py",
+              "lakehouse/delta/reader_as_of.py",
+              "lakehouse/delta/transactions.py",
+              "generators/fcc_dynamic_dae.py"
+            ],
+            "harness": [
+              "tests/test_wm2_04_runtime.py",
+              "tests/test_wm2_04_subledger.py",
+              "tests/test_j13_paired_transfers.py",
+              "tests/test_wm2_04_mutation_controls.py",
+              "verification/z3/test_wm2_close_gate.py",
+              "verification/crosshair/check_wm2_runtime.py",
+              "verification/crosshair/report.py",
+              "scripts/wm2_04_mutation_controls.py",
+              "scripts/wm2_mutation_controls.py"
+            ],
+            "contracts": [
+              "schemas/v2/access_grant.schema.json",
+              "schemas/v2/common.schema.json",
+              "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/release_authorization.schema.json",
+              "schemas/v2/workforce_v2.schema.json",
+              "schemas/v2/workforce_v2_role.schema.json",
+              "verification/crosshair/contracts.toml"
+            ],
+            "requirements": [
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md",
+              "docs/adr/0103-wm2-operating-defaults-bays-approvals-and-meter-proving.md"
+            ],
+            "domain": [
+              "fixtures/golden/wm2_subledger_hand_ledger.json",
+              "fixtures/golden/workforce_v2.json",
+              "scripts/check.sh"
+            ]
+          }
+        },
+        "handoff-dreal": {
+          "method": "proof",
+          "required": false,
+          "tool": "dReal4",
+          "version": "dReal 4.21.06.1, the image the repository pins by digest",
+          "runtime": "Docker",
+          "configuration": "a delta-satisfiability query on the handoff tolerances, checked against the limits of the ticket without weakening them",
+          "scope": "The ticket asks for a dReal4 check of the tier handoff when an image is available. No approved image is on the build machine, and pulling one is a new install that needs the owner's approval.",
+          "assumptions": [
+            "Not run. The handoff tolerances are covered by runtime-tests, runtime-symbolic and the tier-jump controls only.",
+            "The harness named here pins the image and runs another query. The query for the handoff is not written."
+          ],
+          "control_required": true,
+          "inputs": {
+            "implementation": [
+              "integration/v2/fidelity_tiers.py"
+            ],
+            "harness": [
+              "verification/dreal4/verify_po18_dreal4.py"
+            ],
+            "requirements": [
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

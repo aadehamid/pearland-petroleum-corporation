@@ -1,0 +1,22 @@
+control: record-without-a-status-passes
+claim: A tier record without a status stops the run
+file: integration/v2/fidelity_tiers.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance (tests.test_wm2_04_runtime.FidelityTierTests.test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance) ... FAIL
+
+======================================================================
+FAIL: test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance (tests.test_wm2_04_runtime.FidelityTierTests.test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 940, in test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance
+    with self.assertRaises(ft.TierHandoffViolation, msg="a record without a status passed"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: TierHandoffViolation not raised : a record without a status passed
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

@@ -1,0 +1,24 @@
+control: unknown-lot-is-released
+claim: A lot that is not on record is not released
+file: generators/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force) ... FAIL
+
+======================================================================
+FAIL: test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1438, in test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
+    self.assertEqual(runtime.quality.state_of("LOT-9", "DISPATCH"), br.QUALITY_HOLD, "an unknown lot is not released")
+AssertionError: 'RELEASED' != 'QUALITY_HOLD'
+- RELEASED
++ QUALITY_HOLD
+ : an unknown lot is not released
+
+----------------------------------------------------------------------
+Ran 1 test in 0.086s
+
+FAILED (failures=1)

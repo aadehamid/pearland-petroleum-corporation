@@ -1,0 +1,13 @@
+control: escalation-repeats
+claim: A waiting request escalates once
+file: integration/v2/resource_queue.py
+stage: restored
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_waiting_request_escalates_once_and_stays_in_the_queue
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_waiting_request_escalates_once_and_stays_in_the_queue (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_waiting_request_escalates_once_and_stays_in_the_queue) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

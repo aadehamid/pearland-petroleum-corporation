@@ -548,6 +548,38 @@ def approval_route(
 
 
 @reads_a_valid_slice
+def deciding_roles(
+    slice_data: Mapping[str, Any],
+    authority_name: str,
+    action_class: str | None,
+    at_utc: str,
+    *,
+    proposer_person_id: str,
+    person_id: str,
+) -> frozenset[str]:
+    """Return every role in which one person may decide one kind of request at the instant.
+
+    The approval route lists a person once, at the first seat. A person who holds one seat and
+    stands in for the absent holder of another decides in both roles, and this names both. The
+    proposer decides in none.
+    """
+    person = authority.person_key(person_id)
+    if person is None or person == authority.person_key(proposer_person_id):
+        return frozenset()
+    rows = [
+        row for row in slice_data["authority_policies"]
+        if (row["authority"], row["action_class"]) == (authority_name, action_class)
+    ]
+    policy_ids, named = {row["policy_id"] for row in rows}, {row["role_name"] for row in rows}
+    return frozenset(
+        role for position_id, role in seat_roles(slice_data).items()
+        if role in named and any(
+            authority.person_key(decider) == person for decider, _via in _deciders(slice_data, position_id, policy_ids, at_utc)
+        )
+    )
+
+
+@reads_a_valid_slice
 def approval_decision(
     slice_data: Mapping[str, Any],
     *,

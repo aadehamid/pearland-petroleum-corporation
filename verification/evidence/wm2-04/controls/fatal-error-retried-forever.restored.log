@@ -1,0 +1,13 @@
+control: fatal-error-retried-forever
+claim: An error that is not transient dead-letters the row
+file: integration/v2/finance_outbox.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK

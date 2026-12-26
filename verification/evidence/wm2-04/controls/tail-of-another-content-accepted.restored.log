@@ -1,0 +1,13 @@
+control: tail-of-another-content-accepted
+claim: A restored outbox row that differs from the recorded one raises RECOVERY_GAP
+file: integration/v2/finance_outbox.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_restored_database_without_the_recorded_tail_raises_recovery_gap (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+OK

@@ -1,0 +1,13 @@
+control: non-writer-mutation-kept
+claim: A command that changes state of another domain is rolled back
+file: integration/v2/state_authority.py
+stage: restored
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_that_changes_state_of_another_domain_is_rolled_back
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_command_that_changes_state_of_another_domain_is_rolled_back (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_that_changes_state_of_another_domain_is_rolled_back) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK
