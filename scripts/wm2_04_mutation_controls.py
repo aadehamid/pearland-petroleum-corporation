@@ -351,7 +351,7 @@ CONTROLS = (
             f"{RUN}.test_a_tier_d_window_is_logged_with_its_residuals_and_a_residual_past_tolerance_stops_the_run", 'a Tier D window started outside a scenario'),
     Control("host-randomness-imported", "No runtime module imports another source of chance",
             QUEUE, "import heapq\n", "import heapq\nimport random\n",
-            f"{RUN}.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance", "('resource_queue', ['random'])"),
+            f"{RUN}.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance", "('integration/v2/resource_queue.py', ['random'])"),
     Control("start-allowed-at-the-end-of-its-window", "A request may start only inside its half-open window",
             QUEUE, "    return earliest <= now and (window_until is None or now < window_until)",
             "    return earliest <= now and (window_until is None or now <= window_until)",
