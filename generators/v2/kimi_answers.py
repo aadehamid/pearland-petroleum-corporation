@@ -405,20 +405,26 @@ def _own_thinking(line: str) -> list[str]:
             or any(line[place].isalnum() and place not in quoted for place in range(start, end))]
 
 
-def reasoning_leaks(text: str, reasoning: str) -> bool:
-    """Tell whether an answer holds a mark of thinking or a line copied from it.
+def reasoning_leaks(text: str, reasoning: str) -> list[str]:
+    """Return the kind of each piece of thinking an answer holds: a mark of thinking or a line copied from it.
+
+    A kind never repeats the text, so a receipt can say why an answer was refused.
 
     A copied line counts from 60 characters on, and from 20 on when it plans the answer. Marks and spaces do not hide it.
     A draft of the document in quotation marks does not count.
     """
     plain = _ESCAPE.sub(lambda found: chr(int(found[1], 16)) if found[1] else found[2] or " ", text)  # also when it is no whole JSON
     if thinking_marks([text, plain]):
-        return True
+        return ["a mark of thinking or a field of the prompt"]
     forms = _bare_forms([plain])
     lines = [part for line in tidy(reasoning).splitlines() for part in _own_thinking(line)]
-    copied = [_bare(_TAG.sub("", line)) for line in (" ".join(part.split()) for part in lines)
-              if len(line) >= 60 or len(line) >= 20 and _PLANNING.search(" ".join(re.split(r"[\s*~`\"()\[\]\\|_]+", _TAG.sub("", line))))]
-    return any(len(line) >= 12 and line in form for line in copied for form in forms)
+    kinds = {}
+    for line in (" ".join(part.split()) for part in lines):
+        plans = _PLANNING.search(" ".join(re.split(r"[\s*~`\"()\[\]\\|_]+", _TAG.sub("", line))))
+        if len(line) >= 60 or len(line) >= 20 and plans:
+            kinds[_bare(_TAG.sub("", line))] = (f"a copied line of {len(line)} characters, {'with' if plans else 'without'} a word of planning, "
+                                                f"{'with' if '\"' in line else 'without'} a quotation mark")
+    return [kind for line, kind in kinds.items() if len(line) >= 12 and any(line in form for form in forms)]
 
 
 def narrative_problems(doc: Mapping[str, Any], narrative: Any) -> list[str]:

@@ -769,6 +769,14 @@ class AnswerCheckTests(Case):
             self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[text, "Hold."])}), thought), text)
         self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative()}), "-" * 70 + "\n" + "| " * 40), "a line without words is no thinking")
 
+    def test_the_kind_of_thinking_is_told_without_its_text(self) -> None:
+        thought = "I should keep the second result out of this memo."
+        leaky = {"ART-01": narrative(bullet_points=[thought, "<think>Hold.</think>"])}
+        report = self.author(Script(answered({"ART-01": narrative(bullet_points=[thought, "Hold."])}, g.Usage(1, 0, 1), reasoning=thought), good)).run([brief()])
+        kinds = [kind for chunk in report.chunks for kind in chunk.leak_kinds]
+        self.assertEqual(kinds, ["a copied line of 49 characters, with a word of planning, without a quotation mark"])
+        self.assertEqual(ka.reasoning_leaks(json.dumps(leaky), thought), ["a mark of thinking or a field of the prompt"])
+
     def test_a_quoted_draft_of_the_document_is_no_thinking(self) -> None:
         draft = "I will keep the lot on hold until the laboratory reports the second result to the shift."
         answer = json.dumps({"ART-01": narrative(bullet_points=[draft, "Hold. " + draft])})
@@ -820,7 +828,7 @@ class AnswerCheckTests(Case):
     def test_text_around_the_object_is_refused(self) -> None:
         sound = json.dumps({"ART-01": narrative()})
         for text in (sound, f"\n{sound}\n", f"```json\n{sound}\n```", f"```\n{sound}\n```"):
-            self.assertEqual((an.answer_object(text), ka.reasoning_leaks(text, "")), ({"ART-01": narrative()}, False))
+            self.assertEqual((an.answer_object(text), ka.reasoning_leaks(text, "")), ({"ART-01": narrative()}, []))
         aloud = "I should keep RELEASE-77 out of this memo."
         for text in (f"{aloud}\n{sound}", f"{sound}\n{aloud}", f"{aloud}\n```json\n{sound}\n```", aloud, f"Sure,\n{sound}", sound[:-1], sound + sound,
                      "[" * 100_000, "[" * 9, "[1]", '{"a": NaN}', '{"a": 1, "a": 2}'):

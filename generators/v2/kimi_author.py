@@ -583,6 +583,7 @@ class ChunkReport:
     corrective_notes: list[str] = field(default_factory=list)
     answers: list[tuple[str | None, str | None]] = field(default_factory=list)
     reasoning_leaks: int = 0
+    leak_kinds: list[str] = field(default_factory=list)  # what was found, without its text
     answers_out_of_form: int = 0
 
 
@@ -841,7 +842,8 @@ class KimiAuthor:
             unread = []
         asked = {doc["artifact_id"] for doc in group}
         leaked = reasoning_leaks(result.text, result.reasoning)
-        report.reasoning_leaks += leaked
+        report.reasoning_leaks += bool(leaked)
+        report.leak_kinds += leaked
         report.answers_out_of_form += bool(unread) or not in_form(answer, dict.fromkeys(asked, NARRATIVE_FORM))
         failed = []
         for doc in group:
@@ -945,8 +947,9 @@ def author_hidden_ledger(caller: Caller, store: CacheStore, *, version: str, con
             answer = None
         problems = ledger_problems(answer, decision_ids, artifact_ids)
         report.answers_out_of_form += not in_form(answer, _LEDGER_FORM)
-        if reasoning_leaks(result.text, result.reasoning):
+        if leaked := reasoning_leaks(result.text, result.reasoning):
             report.reasoning_leaks += 1
+            report.leak_kinds += leaked
             problems.append(THINKING)
         if not problems:
             store.write(run_id, provenance_header(version, LEDGER_TEMPLATE_VERSION, facts, result.resolved_model_id), answer,
