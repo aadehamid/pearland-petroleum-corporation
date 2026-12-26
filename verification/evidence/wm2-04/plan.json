@@ -12,7 +12,7 @@
           "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_04_subledger tests.test_wm2_04_runtime, with the Hypothesis settings the tests state",
-          "scope": "98 tests. The subledger against the separately calculated journal and moving-average ledger in fixtures/golden/wm2_subledger_hand_ledger.json, half-even rounding and the rounding-variance line on sampled quantities and costs, the UNKNOWN_COST hold and the close gate, the provisional-to-final pair, credit limits and overrides, and snapshots whose bytes were edited. The command bus: the five-field envelope, the nine-domain matrix, gates of the three kinds, a command applied once, a command for another instant than that of the Branch, a key with other content, a handler that fails or writes state of another domain, an authorizer that changes state, and a rollback that cannot complete. The resource queue: the baseline resources, the serving order, the rush lane, interruption, balking, patience, a missed window, interrupted work that goes on past both, chargeable wait without the time served, escalation, the permit lead and the daily cap, snapshots, and a Hypothesis property that no request is dropped. The finance outbox on a real SQLite write-ahead database: one row per key, several rows added together or not at all, delivery in order, dead-lettering, a database copied as a crash leaves it, a restore without the recorded tail, rows written after the checkpoint, an edited or missing row, and a fork. The tiers: the step grid, the scenario window, the master-clock boundary, the handoff at and just past each tolerance, values that are not finite, a quantity no tier models, the ledger and the pending state, and a null realism skin that gives the truth exactly. The Branch runtime: the clock at every boundary, a run that stops and goes on, the tank balance of every step, an input due now beside a later one, a jump at a change of tier, a Branch that stopped and takes nothing more, draws through the kernel, the domain of each part, a movement with its outbox row, the entries Finance posts itself with theirs, a lot that leaves QUALITY_HOLD only by a Release Authorization in force from the holder of the seat or the delegate of an absent holder, checkpoint, fork, restore and restatement. One static test reads the seven new modules and scripts/check.sh for a host clock, another source of chance or a banned package.",
+          "scope": "103 tests. The subledger against the separately calculated journal and moving-average ledger in fixtures/golden/wm2_subledger_hand_ledger.json, half-even rounding and the rounding-variance line on sampled quantities and costs, the UNKNOWN_COST hold and the close gate, the provisional-to-final pair, credit limits and overrides, and snapshots whose bytes were edited. The command bus: the five-field envelope, the nine-domain matrix, gates of the three kinds, a command applied once, a command for another instant than that of the Branch, a key with other content, a handler that fails or writes state of another domain, an authorizer that changes state, and a rollback that cannot complete. The resource queue: the baseline resources, the serving order, the rush lane, interruption, balking, patience, a missed window, interrupted work that goes on past both, chargeable wait without the time served, escalation, the permit lead and the daily cap, snapshots, and a Hypothesis property that no request is dropped. The finance outbox on a real SQLite write-ahead database: one row per key, several rows added together or not at all, delivery in order, dead-lettering, a database copied as a crash leaves it, a restore without the recorded tail, rows written after the checkpoint, an edited or missing row, and a fork. The tiers: the step grid, the scenario window, the master-clock boundary, the handoff at and just past each tolerance, values that are not finite, a quantity no tier models, the ledger and the pending state, and a null realism skin that gives the truth exactly. The Branch runtime: the clock at every boundary, a run that stops and goes on, the tank balance of every step, an input due now beside a later one, a jump at a change of tier, a Branch that stopped and takes nothing more, draws through the kernel, the domain of each part, a paired-transfer state that moves with the kernel and product in transit that is not passed, an inherited entry sent to a fork again, a movement with its outbox row, the entries Finance posts itself with theirs, a lot that leaves QUALITY_HOLD only by a Release Authorization in force from the holder of the seat or the delegate of an absent holder, checkpoint, fork, restore and restatement. One static test reads the seven new modules and scripts/check.sh for a host clock, another source of chance or a banned package.",
           "assumptions": [
             "The coding agent that wrote the subledger also worked out the ledger in wm2_subledger_hand_ledger.json from ADR-0094, apart from the code. No person has checked it yet, so it is not an independent source.",
             "Sampled values do not cover every quantity, cost or arrival pattern.",
@@ -39,18 +39,26 @@
               "integration/v2/state_authority.py",
               "integration/v2/subledger.py",
               "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
               "generators/equations.py",
+              "generators/paired_transfer.py",
               "generators/realism_skin.py",
+              "generators/time_grid_integrator.py",
               "generators/world_checkpoint.py",
               "generators/world_kernel.py",
+              "integration/edi_adoption.py",
               "integration/outbox_inbox_service.py",
               "lakehouse/__init__.py",
               "lakehouse/delta/__init__.py",
-              "lakehouse/delta/transactions.py"
+              "lakehouse/delta/publisher.py",
+              "lakehouse/delta/reader_as_of.py",
+              "lakehouse/delta/transactions.py",
+              "generators/fcc_dynamic_dae.py"
             ],
             "harness": [
               "tests/test_wm2_04_runtime.py",
               "tests/test_wm2_04_subledger.py",
+              "tests/test_j13_paired_transfers.py",
               "scripts/wm2_04_mutation_controls.py",
               "scripts/wm2_mutation_controls.py"
             ],
@@ -65,6 +73,7 @@
             ],
             "requirements": [
               "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md",
+              "docs/adr/0103-wm2-operating-defaults-bays-approvals-and-meter-proving.md",
               "docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md"
             ],
             "domain": [
@@ -103,19 +112,26 @@
               "integration/v2/state_authority.py",
               "integration/v2/subledger.py",
               "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
               "generators/equations.py",
+              "generators/paired_transfer.py",
               "generators/realism_skin.py",
+              "generators/time_grid_integrator.py",
               "generators/world_checkpoint.py",
               "generators/world_kernel.py",
+              "integration/edi_adoption.py",
               "integration/outbox_inbox_service.py",
               "lakehouse/__init__.py",
               "lakehouse/delta/__init__.py",
+              "lakehouse/delta/publisher.py",
+              "lakehouse/delta/reader_as_of.py",
               "lakehouse/delta/transactions.py",
               "generators/fcc_dynamic_dae.py"
             ],
             "harness": [
               "tests/test_wm2_04_tier_d.py",
-              "tests/test_wm2_04_runtime.py"
+              "tests/test_wm2_04_runtime.py",
+              "tests/test_j13_paired_transfers.py"
             ],
             "contracts": [
               "schemas/v2/access_grant.schema.json",
@@ -155,9 +171,11 @@
             "implementation": [
               "integration/__init__.py",
               "integration/v2/__init__.py",
+              "integration/v2/authority.py",
               "integration/v2/clocks.py",
               "integration/v2/runtime_records.py",
               "integration/v2/subledger.py",
+              "integration/v2/workforce.py",
               "integration/v2/world_calendar.py"
             ],
             "harness": [
@@ -189,14 +207,15 @@
             "implementation": [
               "integration/__init__.py",
               "integration/v2/__init__.py",
-              "integration/v2/clocks.py",
-              "integration/v2/world_calendar.py",
               "integration/v2/authority.py",
+              "integration/v2/clocks.py",
               "integration/v2/fidelity_tiers.py",
               "integration/v2/resource_queue.py",
               "integration/v2/runtime_records.py",
               "integration/v2/state_authority.py",
-              "integration/v2/subledger.py"
+              "integration/v2/subledger.py",
+              "integration/v2/workforce.py",
+              "integration/v2/world_calendar.py"
             ],
             "harness": [
               "verification/crosshair/check_wm2_runtime.py",
@@ -273,30 +292,42 @@
               "verification/quint/wm2_runtime.qnt"
             ],
             "implementation": [
+              "evaluations/__init__.py",
+              "evaluations/j26_june_ledger.py",
+              "evaluations/j29_customer_delivery.py",
+              "evaluations/j29_harness.py",
+              "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
+              "generators/equations.py",
+              "generators/equinor_assay_ingest.py",
+              "generators/fcc_dynamic_dae.py",
+              "generators/paired_transfer.py",
+              "generators/ppc018_world_alignment.py",
+              "generators/realism_skin.py",
+              "generators/time_grid_integrator.py",
+              "generators/wm3_plantwide_aging.py",
+              "generators/world_checkpoint.py",
+              "generators/world_kernel.py",
               "integration/__init__.py",
+              "integration/edi_adoption.py",
+              "integration/outbox_inbox_service.py",
               "integration/v2/__init__.py",
               "integration/v2/authority.py",
-              "integration/v2/clocks.py",
-              "integration/v2/workforce.py",
-              "integration/v2/world_calendar.py",
               "integration/v2/branch_runtime.py",
+              "integration/v2/clocks.py",
               "integration/v2/fidelity_tiers.py",
               "integration/v2/finance_outbox.py",
               "integration/v2/resource_queue.py",
               "integration/v2/runtime_records.py",
               "integration/v2/state_authority.py",
               "integration/v2/subledger.py",
-              "integration/outbox_inbox_service.py",
-              "evaluations/__init__.py",
-              "evaluations/j29_customer_delivery.py",
-              "evaluations/j29_harness.py",
-              "generators/__init__.py",
-              "generators/equations.py",
-              "generators/equinor_assay_ingest.py",
-              "generators/fcc_dynamic_dae.py",
-              "generators/wm3_plantwide_aging.py",
-              "generators/world_checkpoint.py",
-              "generators/world_kernel.py",
+              "integration/v2/workforce.py",
+              "integration/v2/world_calendar.py",
+              "intelligence/optimization/__init__.py",
+              "intelligence/optimization/backcasting.py",
+              "intelligence/optimization/planning_lp.py",
+              "intelligence/optimization/resource_constraints.py",
+              "intelligence/optimization/scenario_c_model.py",
               "lakehouse/__init__.py",
               "lakehouse/delta/__init__.py",
               "lakehouse/delta/publisher.py",
@@ -343,7 +374,7 @@
           "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_04_mutation_controls --evidence <folder>",
-          "scope": "135 single changes applied one at a time to a disposable copy: 126 must make a named test fail by assertion and print the text that ties the failure to the claim, and 9 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The five controls the ticket requires are the first five: a journal one cent out of balance that closes, an UNKNOWN_COST valued as 0, a tier jump over tolerance, a dropped restore tail and a write by a domain that is not the writer.",
+          "scope": "152 single changes applied one at a time to a disposable copy: 143 must make a named test fail by assertion and print the text that ties the failure to the claim, and 9 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The five controls the ticket requires are the first five: a journal one cent out of balance that closes, an UNKNOWN_COST valued as 0, a tier jump over tolerance, a dropped restore tail and a write by a domain that is not the writer.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault.",
@@ -366,18 +397,26 @@
               "integration/v2/state_authority.py",
               "integration/v2/subledger.py",
               "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
               "generators/equations.py",
+              "generators/paired_transfer.py",
               "generators/realism_skin.py",
+              "generators/time_grid_integrator.py",
               "generators/world_checkpoint.py",
               "generators/world_kernel.py",
+              "integration/edi_adoption.py",
               "integration/outbox_inbox_service.py",
               "lakehouse/__init__.py",
               "lakehouse/delta/__init__.py",
-              "lakehouse/delta/transactions.py"
+              "lakehouse/delta/publisher.py",
+              "lakehouse/delta/reader_as_of.py",
+              "lakehouse/delta/transactions.py",
+              "generators/fcc_dynamic_dae.py"
             ],
             "harness": [
               "tests/test_wm2_04_runtime.py",
               "tests/test_wm2_04_subledger.py",
+              "tests/test_j13_paired_transfers.py",
               "tests/test_wm2_04_mutation_controls.py",
               "verification/z3/test_wm2_close_gate.py",
               "verification/crosshair/check_wm2_runtime.py",
@@ -396,7 +435,8 @@
               "verification/crosshair/contracts.toml"
             ],
             "requirements": [
-              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md"
+              "docs/adr/0094-wm2-runtime-stack-fidelity-tiers-and-state-authority.md",
+              "docs/adr/0103-wm2-operating-defaults-bays-approvals-and-meter-proving.md"
             ],
             "domain": [
               "fixtures/golden/wm2_subledger_hand_ledger.json",

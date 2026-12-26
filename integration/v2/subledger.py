@@ -612,14 +612,19 @@ class Subledger:
                 movement["hold_id"] = None
         return posted
 
-    def _move(self, kind: str, *, movement_id: str, product: str, quantity: Any, unit_cost_cents: Any,
-              effective_at_utc: str, contra_account: str, source_ref: str, provenance_class: str) -> dict[str, Any]:
-        if not is_key(product):
-            raise SubledgerError("A movement names its product in the one spelling of a product")
+    @staticmethod
+    def _require_origin(movement_id: Any, contra_account: Any, source_ref: Any, provenance_class: Any) -> None:
+        """Refuse a movement that does not say what it is, where it comes from or which account is on its other side."""
         if not _named(movement_id) or not _named(source_ref) or provenance_class not in PROVENANCE_CLASSES:
             raise SubledgerError("A movement needs an identifier, a source and a provenance class")
         if account_problems(contra_account) or contra_account.partition(":")[0] == INVENTORY:
             raise SubledgerError("A movement needs an account of the chart, other than inventory, for its other side")
+
+    def _move(self, kind: str, *, movement_id: str, product: str, quantity: Any, unit_cost_cents: Any,
+              effective_at_utc: str, contra_account: str, source_ref: str, provenance_class: str) -> dict[str, Any]:
+        if not is_key(product):
+            raise SubledgerError("A movement names its product in the one spelling of a product")
+        self._require_origin(movement_id, contra_account, source_ref, provenance_class)
         quantity = _exact(quantity, "quantity", positive=True)
         cost = None if unit_cost_cents is None else _exact(unit_cost_cents, "unit_cost_cents", positive=False)
         try:
@@ -926,17 +931,22 @@ class Subledger:
         held, seen, explained = {}, set(), set()
         for product, moves in self.movements.items():
             pool = {"quantity": Fraction(0), "exact_cents": Fraction(0), "gl_cents": 0}
-            open_from = None
+            open_from, on_hand = None, Fraction(0)
             for index, movement in enumerate(moves):
                 cost = movement.get("unit_cost_cents")
                 if set(movement) != _MOVEMENT_KEYS or movement["product"] != product or movement["movement_id"] in seen \
-                        or not _named(movement["movement_id"]) or movement["kind"] not in ("RECEIPT", "ISSUE") \
+                        or movement["kind"] not in ("RECEIPT", "ISSUE") \
                         or type(movement["valued"]) is not bool or movement["quantity"] <= 0 \
                         or (cost is not None and (cost < 0 or movement["kind"] == "ISSUE")) \
                         or movement["period"] != world_calendar.period_of(movement["effective_at_utc"]) \
+                        or movement["period"] < self.first_period \
                         or (index and clocks.utc_z_to_micros(movement["effective_at_utc"])
                             < clocks.utc_z_to_micros(moves[index - 1]["effective_at_utc"])):
                     raise SubledgerError("The snapshot holds a malformed movement")
+                self._require_origin(*(movement[name] for name in ("movement_id", "contra_account", "source_ref", "provenance_class")))
+                on_hand += movement["quantity"] if movement["kind"] == "RECEIPT" else -movement["quantity"]
+                if on_hand < 0:
+                    raise SubledgerError("The snapshot issues more of a product than it had on hand")
                 seen.add(movement["movement_id"])
                 if movement["valued"]:
                     if open_from is not None or movement["hold_id"] is not None:
@@ -977,7 +987,8 @@ class Subledger:
         if type(self.credit_limits) is not dict or any(
                 not is_key(customer) or not is_cents(limit) or limit < 0 for customer, limit in self.credit_limits.items()):
             raise SubledgerError("The snapshot holds a malformed credit limit")
-        if type(self.credit_overrides) is not list or any(override_problems(override) for override in self.credit_overrides):
+        if type(self.credit_overrides) is not list or any(override_problems(override) for override in self.credit_overrides) \
+                or len({override["override_id"] for override in self.credit_overrides}) != len(self.credit_overrides):
             raise SubledgerError("The snapshot holds a malformed credit override")
         if type(self.credit_orders) is not dict:
             raise SubledgerError("The snapshot holds a malformed credit order")

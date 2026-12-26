@@ -14,16 +14,19 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from datetime import timedelta
 from pathlib import Path
 
 from hypothesis import given, settings, strategies as st
 
-from generators import realism_skin
+from generators import realism_skin, world_checkpoint as cut
+from generators.paired_transfer import PairedTransferState
 from generators.time_grid_integrator import IntervalControlState
 from generators.world_kernel import RefineryWorldKernel, TankState, WorldEvent, WorldState
 from integration.outbox_inbox_service import AtomicStagingInboxService
 from integration.v2 import authority, branch_runtime as br, clocks, fidelity_tiers as ft, finance_outbox as fo
 from integration.v2 import resource_queue as rq, runtime_records as rr, state_authority as sa, subledger as sl, workforce, world_calendar
+from tests import test_j13_paired_transfers as j13
 
 ROOT = Path(__file__).resolve().parents[1]
 T0 = "2026-05-06T16:00:00.000000Z"
@@ -1535,6 +1538,122 @@ class BranchRuntimeTests(WithDatabase):
         with self.assertRaisesRegex(br.CheckpointError, "same instant", msg="parts of two instants were sealed together"):
             runtime.checkpoint()
 
+    def test_the_paired_transfer_state_and_the_kernel_have_one_clock(self):
+        route = j13._route_spec("R-1", "TK-SRC", "TERM-01", transit_delay_s=3600.0)
+        first = clocks.parse_utc_z(T0) - timedelta(seconds=60)
+        state = PairedTransferState(j13._make_kernel({"TK-SRC": (0, 5000, 400000.0), "TERM-01": (0, 5000, 300000.0)}, branch_id="main", start_time=first))
+        papers = {**j13._valid_j08_kwargs(branch_id="main"), "assay_time_utc": "2026-05-06T10:00:00Z", "disposition_time_utc": "2026-05-06T10:30:00Z",
+                  "release_time_utc": "2026-05-06T11:00:00Z", "as_of_utc": "2026-05-06T11:30:00Z"}
+
+        def transfer(paired, legs):
+            with tempfile.TemporaryDirectory() as folder:
+                registry = j13.EDIAdoptionRegistry(db_path=Path(folder) / "edi.sqlite")
+                try:
+                    j13._adopt_test_cfg0(registry, Path(folder), branch_id="main", effective_at_utc="2026-05-01T00:00:00Z", known_at_utc="2026-05-01T00:00:00Z")
+                    return j13.apply_transfer_batch(paired, legs, routes={"R-1": route}, edi_registry=registry, world_id=j13.WORLD_ID, branch_id="main")
+                finally:
+                    registry.close()
+
+        sent = transfer(state, [j13._cert_leg("MV-1", route, 1.0, 60.0, 0.0, certification_kwargs=papers, branch_id="main")])
+        self.assertEqual((sent["status"], len(state.transit_queue)), ("COMMITTED", 1), sent)
+        arrives = clocks.format_utc_z(j13.datetime.fromisoformat(state.transit_queue[0].arrive_time_utc))
+
+        def branch(paired, when=T0):
+            return br.BranchRuntime(kernel=paired.kernel, queue=rq.ResourceQueue("main", rq.baseline_resources(SLICE["craft_daily_caps"]), when),
+                                    subledger=sl.Subledger("main", "2026-05"), outbox=self.outbox(), workforce_slice=SLICE, paired=paired)
+
+        with self.assertRaisesRegex(ValueError, "same instant", msg="a paired-transfer state of another instant was taken"):
+            other = PairedTransferState(j13._make_kernel({"TK-SRC": (0, 5000, 400000.0)}, branch_id="main", start_time=clocks.parse_utc_z(T0)),
+                                        clock_utc=first.isoformat())
+            branch(other)
+        runtime = branch(state)
+        with self.assertRaisesRegex(ValueError, "settles that arrival", msg="the Branch went past product in transit"):
+            runtime.advance_to(at(3))
+        self.assertIsNone(runtime.halted, "a refusal before anything moved stopped the Branch")
+        try:
+            runtime.advance_to(arrives)
+        except ft.TierHandoffViolation as exc:
+            self.fail(f"the paired-transfer clock stayed behind the kernel: {exc}")
+        self.assertEqual(clocks.format_utc_z(j13.datetime.fromisoformat(state.clock_utc)), arrives)
+        before = runtime.kernel.state.tanks["TERM-01"].mass_kg
+        checkpoint = runtime.checkpoint()
+        restored = br.BranchRuntime.restore(checkpoint, outbox_db_path=self.db, workforce_slice=SLICE)
+        self._open.append(restored.outbox)
+        self.assertEqual(restored.checkpoint().to_bytes(), checkpoint.to_bytes())
+        settled = transfer(runtime.own(sa.PLANT_PHYSICS, "paired_transfer"), [])
+        self.assertEqual((settled["status"], state.transit_queue, runtime.now_utc()), ("COMMITTED", [], arrives), settled)
+        self.assertAlmostEqual(runtime.kernel.state.tanks["TERM-01"].mass_kg - before, 60.0)
+        runtime.advance_to(at(5))
+        runtime.checkpoint()
+        state.clock_utc = clocks.parse_utc_z(at(4)).isoformat()
+        with self.assertRaisesRegex(br.CheckpointError, "same instant", msg="a paired-transfer state of another instant was sealed"):
+            runtime.checkpoint()
+        with self.assertRaisesRegex(ft.TierHandoffViolation, "paired-transfer state", msg="the Branch moved on with two clocks"):
+            runtime.advance_to(at(6))
+
+    def test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has(self):
+        def entry(branch, name="JE-1", cents=70):
+            return {"entry_id": name, "idempotency_key": f"key:{name}", "branch_id": branch, "period": "2026-05", "effective_at_utc": T0,
+                    "kind": "FINAL", "currency": "USD", "reverses": None, "source_ref": "SRC-1", "provenance_class": "SYNTHETIC",
+                    "lines": [{"account": "1100-CASH", "debit_cents": cents, "credit_cents": 0},
+                              {"account": "3000-EQUITY", "debit_cents": 0, "credit_cents": cents}]}
+
+        def post(runtime, key, record):
+            return runtime.dispatch(sa.command("POST_JOURNAL_ENTRY", idempotency_key=key, effective_at_utc=T0, source_domain=sa.COMMERCIAL_CRM,
+                                               payload={"entry": record}))
+
+        runtime = self.runtime()
+        runtime.finance(lambda books: books.post(entry("main")))
+        self.assertEqual(post(runtime, "k-1", entry("main"))["effects"], {"entry_id": "JE-1", "outbox_sequence": 1})
+        child = br.BranchRuntime.fork(runtime.checkpoint(), "what-if", outbox_db_path=self.db, workforce_slice=SLICE)
+        self._open.append(child.outbox)
+        again = post(child, "k-2", entry("what-if"))
+        self.assertEqual((again["status"], again.get("effects")), (sa.APPLIED, {"entry_id": "JE-1", "outbox_sequence": 1}),
+                         "a fork refused an entry it already holds")
+        self.assertEqual(post(child, "k-3", entry("what-if", cents=71))["status"], sa.ROLLED_BACK, "the key was used for another entry")
+        self.assertEqual(post(child, "k-4", entry("what-if", "JE-2"))["effects"]["outbox_sequence"], 2)
+        self.assertEqual((len(child.subledger.entries), len(child.outbox.rows())), (2, 2))
+        child.checkpoint()
+
+    def test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own(self):
+        runtime = self.runtime()
+        self.db = str(Path(self.folder) / "other.sqlite")
+        other = self.runtime("what-if")
+        for name in ("kernel", "tar", "subledger", "finance_outbox", "tier_log"):
+            part = runtime.tier_log if name == "tier_log" else runtime.parts()[name]
+            foreign = other.tier_log if name == "tier_log" else other.parts()[name]
+            with self.assertRaisesRegex(ValueError, "another Branch", msg=f"the {name} of another Branch was put back"):
+                part.restore_in_place(foreign.snapshot_bytes())
+        pairs = [br.StateCompanion(PairedTransferState(kernel(branch))) for branch in ("main", "what-if")]
+        with self.assertRaisesRegex(ValueError, "another Branch", msg="the paired_transfer of another Branch was put back"):
+            pairs[0].restore_in_place(pairs[1].snapshot_bytes())
+        note = {name: "x" for name in br.TierLog.RESTATEMENT} | {"event_type": sorted(cut.EVENT_ORDER_PRIORITY)[0], "effective_from_utc": at(1)}
+        sealed = json.loads(runtime.tier_log.snapshot_bytes())
+        del sealed["state_digest"]
+        runtime.tier_log.restore_in_place(rr.sealed({**sealed, "restatements": [note]}))
+        for wrong in ({"event_type": "NO_SUCH_EVENT"}, {"effective_from_utc": "yesterday"}):
+            forged = {**note, **wrong}
+            with self.assertRaises(br.CheckpointError, msg=f"a note of a restatement with {sorted(wrong)[0]} of no kind was put back"):
+                runtime.tier_log.restore_in_place(rr.sealed({**sealed, "restatements": [forged]}))
+
+    def test_rows_that_stay_in_the_database_follow_the_rows_put_back(self):
+        box = self.outbox()
+        for name in ("a", "b", "c"):
+            box.enqueue(f"key:{name}", {"n": name})
+        diverged = self.outbox(db=str(Path(self.folder) / "diverged.sqlite"))
+        diverged.enqueue("key:z", {"n": "z"})
+        head = {"sequence": 1, "row_sha256": box.rows()[0]["row_sha256"]}
+        own = self.outbox(db=str(Path(self.folder) / "own.sqlite"))
+        own.enqueue("key:a", {"n": "a"})
+        box.close()
+        again = fo.recovered(self.db, "main", head)
+        self._open.append(again)
+        with self.assertRaisesRegex(fo.OutboxError, "do not follow", msg="rows of another run were put before the rows that stay"):
+            again.restore_in_place(diverged.snapshot_bytes())
+        again.restore_in_place(own.snapshot_bytes())
+        self.assertEqual(fo.chain_problems("main", again._all_rows()), [])
+        self.assertEqual(len(again.rows_to_post_again()), 2)
+
     def test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap(self):
         runtime, _ = self.checkpointed()
         runtime.outbox.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -1688,7 +1807,15 @@ class BranchRuntimeTests(WithDatabase):
         for label, event, words in (("a superseded input came back", feed("feed-a", 32000.0), "queued again"),
                                     ("a new input took the place of the original", feed("feed-a1", 32000.0), "would change the order")):
             branch = restate(earlier, "r-" + event.event_id, "feed-a", feed("feed-a2", 30000.0))
+            sound = branch.checkpoint()
             branch.kernel.schedule_event(event)
+            with self.assertRaisesRegex(br.CheckpointError, words, msg=f"{label} and was sealed"):
+                branch.checkpoint()
+            kernel_part = branch.kernel.checkpoint_bytes()
+            forged = br.BranchCheckpoint.seal({k: v for k, v in sound.manifest.items() if k not in ("schema", "components", "manifest_sha256")},
+                                              {**sound.components, "kernel": kernel_part})
+            with self.assertRaisesRegex(br.CheckpointError, words, msg=f"{label} and was restored"):
+                br.BranchRuntime.restore(forged, outbox_db_path=self.db, workforce_slice=SLICE)
             try:
                 branch.advance_to(at(1))
             except ValueError as exc:

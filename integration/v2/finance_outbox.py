@@ -160,6 +160,10 @@ class FinanceOutbox:
         rows = self.rows()
         return {"sequence": rows[-1]["sequence"], "row_sha256": rows[-1]["row_sha256"]} if rows else {"sequence": 0, "row_sha256": GENESIS}
 
+    def row_of(self, idempotency_key: str) -> Optional[dict[str, Any]]:
+        """Return the row of an entry this Branch holds, or ``None``."""
+        return next((row for row in self.rows() if row["idempotency_key"] == idempotency_key), None)
+
     def _last_row(self) -> dict[str, Any]:
         """Return the place and the SHA-256 of the last row in the database."""
         row = self.conn.execute(
@@ -353,7 +357,11 @@ class FinanceOutbox:
         record = self.read_snapshot(data)
         if record["branch_id"] != self.branch_id:
             raise OutboxError("The snapshot belongs to another Branch")
-        self._replace(record["rows"], self._kept)
+        rows = record["rows"]
+        after = next((row for row in self._all_rows() if row["sequence"] == len(rows) + 1), None) if self._kept > len(rows) else None
+        if after is not None and after["previous_row_sha256"] != (rows[-1]["row_sha256"] if rows else GENESIS):
+            raise OutboxError("The rows that stay in the database do not follow the rows of the snapshot")
+        self._replace(rows, self._kept)
 
     def adopt_fork(self, parent_snapshot: bytes) -> None:
         """Fill this Branch, which must be empty and new, with the rows of its parent's snapshot.

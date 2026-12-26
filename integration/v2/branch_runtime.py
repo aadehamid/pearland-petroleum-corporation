@@ -87,8 +87,9 @@ def kernel_micros(kernel: Any) -> int:
     return clocks.utc_z_to_micros(clocks.format_utc_z(kernel.state.current_time_utc))
 
 
-def interval_micros(interval: Any) -> int:
-    return clocks.utc_z_to_micros(clocks.format_utc_z(datetime.fromisoformat(interval.clock_utc)))
+def iso_micros(moment: str) -> int:
+    """Read an instant as the paired-transfer and the interval-control state write it."""
+    return clocks.utc_z_to_micros(clocks.format_utc_z(datetime.fromisoformat(moment)))
 
 
 # -- companions -----------------------------------------------------------------------------
@@ -205,26 +206,40 @@ class KernelCompanion:
     """The kernel as a companion the command bus can put back."""
 
     def __init__(self, kernel: Any):
-        self.kernel = kernel
+        self.kernel, self.branch_id = kernel, kernel.state.branch_id
 
     def snapshot_bytes(self) -> bytes:
         return self.kernel.checkpoint_bytes()
 
     def restore_in_place(self, data: bytes) -> None:
-        _copy_kernel(self.kernel, type(self.kernel).from_checkpoint_bytes(bytes(data)))
+        restored = type(self.kernel).from_checkpoint_bytes(bytes(data))
+        if restored.state.branch_id != self.branch_id:
+            raise CheckpointError("The snapshot belongs to another Branch")
+        _copy_kernel(self.kernel, restored)
 
 
 class StateCompanion:
-    """``PairedTransferState`` or ``IntervalControlState`` as a companion. Both write their own checkpoint bytes."""
+    """``PairedTransferState`` or ``IntervalControlState`` as a companion. Both write their own checkpoint bytes.
+
+    The interval-control state records no Branch, so only the snapshot of the other one is checked for it.
+    """
 
     def __init__(self, state: Any):
         self.state = state
+        self.branch_id = self._branch_of(state)
+
+    @staticmethod
+    def _branch_of(state: Any) -> Optional[str]:
+        kernel = getattr(state, "kernel", None)
+        return None if kernel is None else kernel.state.branch_id
 
     def snapshot_bytes(self) -> bytes:
         return self.state.to_checkpoint_bytes()
 
     def restore_in_place(self, data: bytes) -> None:
         restored = type(self.state).from_checkpoint_bytes(bytes(data))
+        if self._branch_of(restored) != self.branch_id:
+            raise CheckpointError("The snapshot belongs to another Branch")
         for name, value in vars(restored).items():
             if name == "kernel":
                 _copy_kernel(self.state.kernel, value)
@@ -248,12 +263,25 @@ class TierLog:
         return _sealed({"schema": TIER_LOG_SCHEMA, "branch_id": self.branch_id, "tier": self.tier, "steps": self.steps,
                         "records": self.records, "restatements": self.restatements})
 
+    @classmethod
+    def _is_note(cls, note: Any) -> bool:
+        """Tell whether ``restate`` could have written this note of a restatement."""
+        from generators.world_checkpoint import EVENT_ORDER_PRIORITY
+
+        if type(note) is not dict or set(note) != cls.RESTATEMENT or not all(_named(value) for value in note.values()) \
+                or note["event_type"] not in EVENT_ORDER_PRIORITY:
+            return False
+        try:
+            clocks.utc_z_to_micros(note["effective_from_utc"])
+        except ValueError:
+            return False
+        return True
+
     def restore_in_place(self, data: bytes, branch_id: Optional[str] = None) -> None:
         record = _unsealed(data, TIER_LOG_SCHEMA, {"schema", "branch_id", "tier", "steps", "records", "restatements"})
         if record["tier"] not in (tiers.TIER_R, tiers.TIER_C) or type(record["records"]) is not list \
                 or type(record["restatements"]) is not list \
-                or any(type(note) is not dict or set(note) != self.RESTATEMENT or not all(_named(value) for value in note.values())
-                       for note in record["restatements"]) \
+                or not all(self._is_note(note) for note in record["restatements"]) \
                 or type(record["steps"]) is not dict or set(record["steps"]) != {tiers.TIER_R, tiers.TIER_C} \
                 or any(type(count) is not int or count < 0 for count in record["steps"].values()) \
                 or any(type(item) is not dict or item.get("status") != tiers.PASS for item in record["records"]):
@@ -288,8 +316,13 @@ def _need(payload: Mapping[str, Any], *names: str) -> list[Any]:
 
 def _post_journal_entry(command: Mapping[str, Any], parts: Mapping[str, Any]) -> dict[str, Any]:
     (entry,) = _need(command["payload"], "entry")
-    posted = parts["subledger"].post(entry)
-    row = parts["finance_outbox"].enqueue(posted["idempotency_key"], posted)
+    ledger, outbox = parts["subledger"], parts["finance_outbox"]
+    held = len(ledger.entries)
+    posted = ledger.post(entry)
+    # The rows a fork inherits name its parent. An entry the Branch already held keeps the row it has.
+    row = outbox.row_of(posted["idempotency_key"]) if len(ledger.entries) == held else None
+    if row is None:
+        row = outbox.enqueue(posted["idempotency_key"], posted)
     return {"entry_id": posted["entry_id"], "outbox_sequence": row["sequence"]}
 
 
@@ -436,10 +469,9 @@ class BranchRuntime:
             raise ValueError("The kernel and every companion belong to one Branch")
         if paired is not None and paired.kernel is not kernel:
             raise ValueError("The paired-transfer state wraps the kernel of this Branch")
-        if queue.now != kernel_micros(kernel):
-            raise ValueError("The resource queue and the kernel stand at the same instant")
-        if interval is not None and interval_micros(interval) != kernel_micros(kernel):
-            raise ValueError("The interval-control state and the kernel stand at the same instant")
+        problems = self._clock_problems()
+        if problems:
+            raise ValueError("; ".join(problems))
         tier = tiers.tier_at(queue.now, self._windows)
         kernel.step_seconds = tiers.STEP_MICROS[tier] // tiers.SECOND
         self.tier_log = TierLog(branch, tier)
@@ -448,6 +480,16 @@ class BranchRuntime:
                                                                   **self._extra[0]},
                                  {sa.RELEASE_AUTHORIZATION: self._release_in_force, **self._extra[1]},
                                  now_micros=lambda: kernel_micros(self.kernel))
+
+    def _clock_problems(self) -> list[str]:
+        """Return every part with a clock of its own that stands at another instant than the kernel."""
+        found = {"resource queue": self.queue.now}
+        if self.paired is not None:
+            found["paired-transfer state"] = iso_micros(self.paired.clock_utc)
+        if self.interval is not None:
+            found["interval-control state"] = iso_micros(self.interval.clock_utc)
+        now = kernel_micros(self.kernel)
+        return [f"the {name} and the kernel do not stand at the same instant" for name, moment in found.items() if moment != now]
 
     # -- parts and writers --------------------------------------------------------------
 
@@ -656,12 +698,20 @@ class BranchRuntime:
                     f"Tank {name} closed the step to {clocks.micros_to_utc_z(boundary)} at a mass its flows do not give")
 
     def advance_to(self, target_utc: str, next_control_interval_utc: Optional[str] = None) -> dict[str, int]:
-        """Move the Branch to ``target_utc`` and return how many steps each tier took. A failed step stops the Branch."""
+        """Move the Branch to ``target_utc`` and return how many steps each tier took. A failed step stops the Branch.
+
+        Product in transit reaches its tank only when Plant and Physics settles the arrival. So the
+        Branch goes no further than the next arrival, and passes it after it is settled.
+        """
         self._require_running()
         target = clocks.utc_z_to_micros(target_utc)
         control = None if next_control_interval_utc is None else clocks.utc_z_to_micros(next_control_interval_utc)
         if target < kernel_micros(self.kernel):
             raise ValueError("The master clock does not go back in time")
+        arrivals = [] if self.paired is None else [iso_micros(entry.arrive_time_utc) for entry in self.paired.transit_queue]
+        if arrivals and target > max(min(arrivals), kernel_micros(self.kernel)):
+            raise ValueError(f"Product in transit arrives at {clocks.micros_to_utc_z(min(arrivals))}. "
+                             "Plant and Physics settles that arrival before the Branch goes past it")
         try:
             return self._advance(target, control)
         except BaseException as exc:
@@ -674,6 +724,8 @@ class BranchRuntime:
             now = kernel_micros(self.kernel)
             if self.queue.now != now:
                 raise tiers.TierHandoffViolation("The resource queue and the kernel no longer stand at the same instant")
+            if self.paired is not None and iso_micros(self.paired.clock_utc) != now:
+                raise tiers.TierHandoffViolation("The paired-transfer state and the kernel no longer stand at the same instant")
             tier = tiers.tier_at(now, self._windows)
             if tier != self.tier_log.tier:
                 self._handoff(tier)
@@ -693,6 +745,8 @@ class BranchRuntime:
                 tiers.next_tier_change(now, self._windows)))
             self._step_kernel(boundary)
             self.queue.advance_to(clocks.micros_to_utc_z(boundary))
+            if self.paired is not None:  # it wraps this kernel, so the two have one clock
+                self.paired.clock_utc = self.kernel.state.current_time_utc.isoformat()
             self.tier_log.steps[tier] += 1
             taken[tier] += 1
 
@@ -729,14 +783,12 @@ class BranchRuntime:
         """Seal the kernel and every companion at this instant under one manifest.
 
         A Branch that stopped is not sealed. Neither is one whose journal and outbox differ, or
-        whose resource queue or interval-control state stands at another instant than the kernel.
+        one of whose parts stands at another instant than the kernel, or whose queued inputs break
+        one of its restatements.
         """
         self._require_running()
         problems = self._outbox_problems(self.subledger.entries, self.outbox.rows())
-        if self.queue.now != kernel_micros(self.kernel):
-            problems.append("the resource queue and the kernel do not stand at the same instant")
-        if self.interval is not None and interval_micros(self.interval) != kernel_micros(self.kernel):
-            problems.append("the interval-control state and the kernel do not stand at the same instant")
+        problems += self._clock_problems() + self._restatement_problems()
         if problems:
             raise CheckpointError("; ".join(problems))
         components = {name: part.snapshot_bytes() for name, part in self.parts().items()}
@@ -800,6 +852,9 @@ class BranchRuntime:
         runtime.bus.restore_in_place(parts["command_bus"], manifest["branch_id"])
         if runtime.now_utc() != manifest["at_utc"] or runtime.tier_log.tier != manifest["tier"]:
             raise CheckpointError("The parts do not stand at the instant and the tier of the manifest")
+        problems = runtime._restatement_problems()
+        if problems:
+            raise CheckpointError("; ".join(problems))
         runtime._enter_tier(runtime.tier_log.tier)
         return runtime
 

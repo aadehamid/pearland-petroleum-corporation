@@ -534,6 +534,27 @@ class SnapshotTests(unittest.TestCase):
             with self.assertRaises(sl.SubledgerError, msg=repr(name)):
                 sl.Subledger.from_snapshot_bytes(data, name)
 
+    def test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand(self):
+        ledger = sl.Subledger("main", "2026-05")
+        origin = {"product": "ULSD", "effective_at_utc": AT, "source_ref": "SRC-1", "provenance_class": "SYNTHETIC"}
+        ledger.receive(movement_id="H1", quantity=3, unit_cost_cents=None, **origin)
+        ledger.issue(movement_id="H2", quantity=3, **origin)
+        data = ledger.snapshot_bytes()
+        self.assertEqual(sl.Subledger.from_snapshot_bytes(data).snapshot_bytes(), data)
+
+        def early(doc):
+            for movement in doc["movements"]["ULSD"]:
+                movement.update({"effective_at_utc": "2026-04-10T06:00:00.000000Z", "period": "2026-04"})
+            for hold in doc["holds"].values():
+                hold["period"] = "2026-04"
+
+        def short(doc):
+            doc["movements"]["ULSD"][1]["quantity"] = "4/1"
+
+        for why, change in {"a movement before the first period": early, "an issue of more than was on hand": short}.items():
+            with self.assertRaises(sl.SubledgerError, msg=f"{why} was restored"):
+                sl.Subledger.from_snapshot_bytes(recomputed(data, change))
+
     def test_restore_in_place_keeps_the_object_and_undoes_every_change(self):
         ledger = self.build()
         data = ledger.snapshot_bytes()
@@ -587,6 +608,10 @@ class SnapshotTests(unittest.TestCase):
             "an entry of another Branch": set_path("entries", ar, "branch_id", "what-if"),
             "a quantity below zero": set_path("movements", "ULSD", 0, "quantity", "-3/1"),
             "a fraction not in lowest terms": set_path("movements", "ULSD", 0, "quantity", "6/2"),
+            "a movement of unknown cost without a source": set_path("movements", "GASOLINE", 1, "source_ref", ""),
+            "a movement of unknown cost of no provenance class": set_path("movements", "GASOLINE", 1, "provenance_class", "GUESS"),
+            "a movement of unknown cost against no account": set_path("movements", "GASOLINE", 1, "contra_account", "9999-NOTHING"),
+            "two overrides under one identifier": lambda doc: doc["credit_overrides"].append(dict(doc["credit_overrides"][0])),
         }
         for why, change in edits.items():
             with self.assertRaises(sl.SubledgerError, msg=f"{why} was restored"):
