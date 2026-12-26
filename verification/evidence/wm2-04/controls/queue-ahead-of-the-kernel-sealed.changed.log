@@ -1,6 +1,6 @@
 control: queue-ahead-of-the-kernel-sealed
 claim: A checkpoint holds the queue and the kernel at one instant
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_command_takes_effect_at_the_instant_the_branch_stands_at
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,12 +11,12 @@ test_a_command_takes_effect_at_the_instant_the_branch_stands_at (tests.test_wm2_
 FAIL: test_a_command_takes_effect_at_the_instant_the_branch_stands_at (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_command_takes_effect_at_the_instant_the_branch_stands_at)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1334, in test_a_command_takes_effect_at_the_instant_the_branch_stands_at
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1336, in test_a_command_takes_effect_at_the_instant_the_branch_stands_at
     with self.assertRaisesRegex(br.CheckpointError, "resource queue and the kernel", msg="a queue ahead of the kernel was sealed"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : a queue ahead of the kernel was sealed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

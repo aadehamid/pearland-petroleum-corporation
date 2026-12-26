@@ -1,6 +1,6 @@
 control: note-of-no-event-type-put-back
 claim: A note of a restatement names a kind of input the kernel has
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,12 +11,12 @@ test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own (tests.test_wm2
 FAIL: test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1636, in test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1638, in test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own
     with self.assertRaises(br.CheckpointError, msg=f"a note of a restatement with {sorted(wrong)[0]} of no kind was put back"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : a note of a restatement with event_type of no kind was put back
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.010s
 
 FAILED (failures=1)

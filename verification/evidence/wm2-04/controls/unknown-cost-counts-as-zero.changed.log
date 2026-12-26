@@ -23,6 +23,6 @@ First differing element 0:
 + ('UNKNOWN_COST', [], 'HOLD-G2') : a receipt without a cost was valued, as if an unknown cost were 0
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.020s
 
 FAILED (failures=1)

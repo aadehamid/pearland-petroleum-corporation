@@ -1,6 +1,6 @@
 control: failed-rollback-goes-on
 claim: A Branch whose rollback failed stops
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: restored
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_rollback_that_fails_stops_the_branch
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)

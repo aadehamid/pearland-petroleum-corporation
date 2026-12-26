@@ -17,6 +17,6 @@ Traceback (most recent call last):
 AssertionError: SubledgerError not raised : a reversal of an entry that is not there was restored
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.026s
+Ran 1 test in 0.016s
 
 FAILED (failures=1)

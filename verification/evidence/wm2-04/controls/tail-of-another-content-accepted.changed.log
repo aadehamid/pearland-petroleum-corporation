@@ -11,7 +11,7 @@ test_a_restored_database_without_the_recorded_tail_raises_recovery_gap (tests.te
 FAIL: test_a_restored_database_without_the_recorded_tail_raises_recovery_gap (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 766, in test_a_restored_database_without_the_recorded_tail_raises_recovery_gap
+  File "<copy>/tests/test_wm2_04_runtime.py", line 768, in test_a_restored_database_without_the_recorded_tail_raises_recovery_gap
     with self.assertRaisesRegex(fo.RecoveryGap, "is not the row the checkpoint recorded",
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: RecoveryGap not raised : a tail row of other content was accepted

@@ -1,6 +1,6 @@
 control: companion-of-another-branch-forked
 claim: Every companion of a fork comes from the Branch its manifest names
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: restored
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_fork_takes_no_part_of_another_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.064s
+Ran 1 test in 0.079s
 
 OK

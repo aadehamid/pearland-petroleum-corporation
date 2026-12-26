@@ -1,6 +1,6 @@
 control: note-of-no-event-type-put-back
 claim: A note of a restatement names a kind of input the kernel has
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: restored
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_part_is_put_back_only_to_a_snapshot_that_could_be_its_own) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.008s
 
 OK

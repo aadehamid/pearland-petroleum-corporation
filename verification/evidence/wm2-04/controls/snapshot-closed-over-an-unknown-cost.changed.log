@@ -17,6 +17,6 @@ Traceback (most recent call last):
 AssertionError: SubledgerError not raised : a period closed over an unknown cost was restored
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.005s
 
 FAILED (failures=1)

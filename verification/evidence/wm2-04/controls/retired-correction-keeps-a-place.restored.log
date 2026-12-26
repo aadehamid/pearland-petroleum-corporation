@@ -1,6 +1,6 @@
 control: retired-correction-keeps-a-place
 claim: Only the last correction of a chain has a place in the queue
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: restored
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.042s
+Ran 1 test in 0.040s
 
 OK

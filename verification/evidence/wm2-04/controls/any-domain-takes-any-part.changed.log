@@ -1,6 +1,6 @@
 control: any-domain-takes-any-part
 claim: A domain is handed only the parts it writes
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,7 +11,7 @@ test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy (t
 FAIL: test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1165, in test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1167, in test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy
     with self.assertRaisesRegex(br.SingleWriterViolation, "sends a command", msg=f"{domain} was handed {name}"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: SingleWriterViolation not raised : COMMERCIAL_CRM was handed subledger

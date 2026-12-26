@@ -1,6 +1,6 @@
 control: retired-correction-keeps-a-place
 claim: Only the last correction of a chain has a place in the queue
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,24 +11,24 @@ test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original (tests.
 FAIL: test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1848, in test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1850, in test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original
     self.assertEqual(run(number, peer, *names), expected)
                      ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1837, in run
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1839, in run
     runtime = br.BranchRuntime.restate(runtime.checkpoint(), f"r-{step}", original_id=old, correction=feed(new, 30000.0 - step),
               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/integration/v2/branch_runtime.py", line 938, in restate
+  File "<copy>/generators/v2/branch_runtime.py", line 941, in restate
     raise ValueError("; ".join(problems))
 ValueError: feed-a3 takes the place of feed-a and lies on the other side of feed-a2 at the same instant, so the correction would change the order
 
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1850, in test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1852, in test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original
     self.fail(f"a sound chain of corrections was refused: {exc}")
 AssertionError: a sound chain of corrections was refused: feed-a3 takes the place of feed-a and lies on the other side of feed-a2 at the same instant, so the correction would change the order
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.016s
+Ran 1 test in 0.015s
 
 FAILED (failures=1)

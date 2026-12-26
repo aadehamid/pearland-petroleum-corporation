@@ -1,5 +1,5 @@
 check: WM2-RUN-01/runtime-tests
-revision: ec006169ee501bb896ee39cf26fa1ba71ac28e2d
+revision: 34a36e944d3a91b52858dc0747cc9284ff3ad3c3
 command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_04_subledger tests.test_wm2_04_runtime
 exit code: 0
 --- stdout ---
@@ -110,7 +110,7 @@ test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (
 test_there_are_nine_domains_and_each_kind_of_state_has_one_writer (tests.test_wm2_04_runtime.StateAuthorityTests.test_there_are_nine_domains_and_each_kind_of_state_has_one_writer) ... ok
 
 ----------------------------------------------------------------------
-Ran 103 tests in 1.643s
+Ran 103 tests in 1.601s
 
 OK
 

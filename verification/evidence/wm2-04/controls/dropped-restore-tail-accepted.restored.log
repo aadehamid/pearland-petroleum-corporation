@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_restored_database_without_the_recorded_tail_raises_recovery_gap (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.005s
 
 OK

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_close_decision_is_the_gate_of_the_model (verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_close_decision_is_the_gate_of_the_model) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.043s
+Ran 1 test in 0.044s
 
 OK

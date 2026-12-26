@@ -1,5 +1,5 @@
 check: WM2-RUN-01/model-conformance-tests
-revision: ec006169ee501bb896ee39cf26fa1ba71ac28e2d
+revision: 34a36e944d3a91b52858dc0747cc9284ff3ad3c3
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with jsonschema==4.26.0 --with referencing==0.37.0 --with tzdata==2026.6 python3 -m unittest -v tests.test_j34_model_conformance
 exit code: 0
 --- stdout ---
@@ -17,7 +17,7 @@ test_v18_po15_sparkplug_mod256_raw_check_and_condition_15_1 (tests.test_j34_mode
 test_v24_po14_all_64_votes_16_ce_cases_and_condition_14_2_isolation (tests.test_j34_model_conformance.TestJ34ModelConformance.test_v24_po14_all_64_votes_16_ce_cases_and_condition_14_2_isolation) ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 2.230s
+Ran 10 tests in 1.260s
 
 OK
 

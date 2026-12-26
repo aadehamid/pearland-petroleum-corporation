@@ -1,6 +1,6 @@
 control: paired-transfer-clock-left-behind
 claim: The paired-transfer state moves with the kernel it wraps
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_paired_transfer_state_and_the_kernel_have_one_clock
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,23 +11,23 @@ test_the_paired_transfer_state_and_the_kernel_have_one_clock (tests.test_wm2_04_
 FAIL: test_the_paired_transfer_state_and_the_kernel_have_one_clock (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_paired_transfer_state_and_the_kernel_have_one_clock)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1574, in test_the_paired_transfer_state_and_the_kernel_have_one_clock
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1576, in test_the_paired_transfer_state_and_the_kernel_have_one_clock
     runtime.advance_to(arrives)
-  File "<copy>/integration/v2/branch_runtime.py", line 716, in advance_to
+  File "<copy>/generators/v2/branch_runtime.py", line 719, in advance_to
     return self._advance(target, control)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/integration/v2/branch_runtime.py", line 728, in _advance
+  File "<copy>/generators/v2/branch_runtime.py", line 731, in _advance
     raise tiers.TierHandoffViolation("The paired-transfer state and the kernel no longer stand at the same instant")
 integration.v2.fidelity_tiers.TierHandoffViolation: The paired-transfer state and the kernel no longer stand at the same instant
 
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1576, in test_the_paired_transfer_state_and_the_kernel_have_one_clock
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1578, in test_the_paired_transfer_state_and_the_kernel_have_one_clock
     self.fail(f"the paired-transfer clock stayed behind the kernel: {exc}")
 AssertionError: the paired-transfer clock stayed behind the kernel: The paired-transfer state and the kernel no longer stand at the same instant
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.011s
+Ran 1 test in 0.012s
 
 FAILED (failures=1)

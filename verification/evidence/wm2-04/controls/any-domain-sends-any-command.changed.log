@@ -11,7 +11,7 @@ test_a_refused_command_leaves_a_rejection_record_and_changes_nothing (tests.test
 FAIL: test_a_refused_command_leaves_a_rejection_record_and_changes_nothing (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_refused_command_leaves_a_rejection_record_and_changes_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 185, in test_a_refused_command_leaves_a_rejection_record_and_changes_nothing
+  File "<copy>/tests/test_wm2_04_runtime.py", line 187, in test_a_refused_command_leaves_a_rejection_record_and_changes_nothing
     self.assertEqual(record["status"], sa.REJECTED, "a domain that does not send the command had it applied")
 AssertionError: 'APPLIED' != 'REJECTED'
 - APPLIED
@@ -19,6 +19,6 @@ AssertionError: 'APPLIED' != 'REJECTED'
  : a domain that does not send the command had it applied
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

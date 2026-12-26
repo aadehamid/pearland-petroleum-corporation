@@ -1,6 +1,6 @@
 control: entry-without-its-outbox-row
 claim: A movement posts its entry and its outbox row together
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: restored
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)

@@ -1,6 +1,6 @@
 control: absent-holder-issues-a-release
 claim: While the holder is out of office the delegate issues the release
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_delegate_issues_a_release_while_the_holder_is_out_of_office
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,7 +11,7 @@ test_a_delegate_issues_a_release_while_the_holder_is_out_of_office (tests.test_w
 FAIL: test_a_delegate_issues_a_release_while_the_holder_is_out_of_office (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_delegate_issues_a_release_while_the_holder_is_out_of_office)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1369, in test_a_delegate_issues_a_release_while_the_holder_is_out_of_office
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1371, in test_a_delegate_issues_a_release_while_the_holder_is_out_of_office
     self.assertEqual(runtime.dispatch(self.clear("k-" + lot, lot=lot))["status"], expected,
 AssertionError: 'APPLIED' != 'REJECTED'
 - APPLIED

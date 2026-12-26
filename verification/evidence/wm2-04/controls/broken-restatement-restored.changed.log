@@ -1,6 +1,6 @@
 control: broken-restatement-restored
 claim: A checkpoint whose queued inputs break a restatement is not restored
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,12 +11,12 @@ test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (te
 FAIL: test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1817, in test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1819, in test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
     with self.assertRaisesRegex(br.CheckpointError, words, msg=f"{label} and was restored"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : a superseded input came back and was restored
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.033s
+Ran 1 test in 0.040s
 
 FAILED (failures=1)

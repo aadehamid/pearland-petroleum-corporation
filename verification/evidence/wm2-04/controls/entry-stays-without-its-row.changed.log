@@ -1,6 +1,6 @@
 control: entry-stays-without-its-row
 claim: The subledger goes back when the outbox rows cannot be written
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_posting_whose_row_cannot_be_written_stops_the_branch
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,11 +11,11 @@ test_a_posting_whose_row_cannot_be_written_stops_the_branch (tests.test_wm2_04_r
 FAIL: test_a_posting_whose_row_cannot_be_written_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_posting_whose_row_cannot_be_written_stops_the_branch)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1284, in test_a_posting_whose_row_cannot_be_written_stops_the_branch
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1286, in test_a_posting_whose_row_cannot_be_written_stops_the_branch
     self.assertEqual(ledger.snapshot_bytes(), before, "an entry whose outbox row could not be written stayed in the subledger")
 AssertionError: b'{"b[49 chars]ts":{"CUST-07":1000},"credit_orders":{"ORD-1":[2279 chars]27"}' != b'{"b[49 chars]ts":{},"credit_orders":{},"credit_overrides":[[1090 chars]8d"}' : an entry whose outbox row could not be written stayed in the subledger
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.011s
+Ran 1 test in 0.014s
 
 FAILED (failures=1)

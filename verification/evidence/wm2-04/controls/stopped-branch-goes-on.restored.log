@@ -1,6 +1,6 @@
 control: stopped-branch-goes-on
 claim: A Branch that stopped at a check takes no further step
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: restored
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_tier_d_window_is_logged_with_its_residuals_and_a_residual_past_tolerance_stops_the_run
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_tier_d_window_is_logged_with_its_residuals_and_a_residual_past_tolerance_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_tier_d_window_is_logged_with_its_residuals_and_a_residual_past_tolerance_stops_the_run) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.023s
+Ran 1 test in 0.024s
 
 OK

@@ -1,6 +1,6 @@
 control: restatement-keeps-the-original-input
 claim: A restatement replaces the original input
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: restored
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.031s
+Ran 1 test in 0.025s
 
 OK

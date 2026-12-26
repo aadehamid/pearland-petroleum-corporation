@@ -11,7 +11,7 @@ test_rows_that_stay_in_the_database_follow_the_rows_put_back (tests.test_wm2_04_
 FAIL: test_rows_that_stay_in_the_database_follow_the_rows_put_back (tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_that_stay_in_the_database_follow_the_rows_put_back)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1651, in test_rows_that_stay_in_the_database_follow_the_rows_put_back
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1653, in test_rows_that_stay_in_the_database_follow_the_rows_put_back
     with self.assertRaisesRegex(fo.OutboxError, "do not follow", msg="rows of another run were put before the rows that stay"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: OutboxError not raised : rows of another run were put before the rows that stay

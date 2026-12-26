@@ -1,6 +1,6 @@
 control: swapped-part-passes-the-manifest
 claim: A checkpoint part that is not the sealed bytes is refused
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,14 +11,14 @@ test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_
 FAIL: test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1484, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1486, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
     refused("a part replaced by the same part of another run", components={**checkpoint.components, "subledger": foreign["subledger"]})
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1481, in refused
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1483, in refused
     with self.assertRaises(br.CheckpointError, msg=label):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : a part replaced by the same part of another run
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.015s
+Ran 1 test in 0.014s
 
 FAILED (failures=1)

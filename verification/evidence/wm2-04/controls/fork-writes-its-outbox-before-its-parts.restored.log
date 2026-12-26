@@ -1,6 +1,6 @@
 control: fork-writes-its-outbox-before-its-parts
 claim: A fork that cannot clone one part clones none
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: restored
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_that_cannot_clone_one_part_clones_none
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_fork_that_cannot_clone_one_part_clones_none (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_that_cannot_clone_one_part_clones_none) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.014s
 
 OK

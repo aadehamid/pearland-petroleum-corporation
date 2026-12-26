@@ -1,6 +1,6 @@
 control: broken-restatement-sealed
 claim: A Branch whose queued inputs break a restatement is not sealed
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,12 +11,12 @@ test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (te
 FAIL: test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1812, in test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1814, in test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
     with self.assertRaisesRegex(br.CheckpointError, words, msg=f"{label} and was sealed"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : a superseded input came back and was sealed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.032s
+Ran 1 test in 0.033s
 
 FAILED (failures=1)

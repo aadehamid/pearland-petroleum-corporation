@@ -11,7 +11,7 @@ test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_la
 FAIL: test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane (tests.test_wm2_04_runtime.ResourceQueueTests.test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 390, in test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane
+  File "<copy>/tests/test_wm2_04_runtime.py", line 392, in test_the_rush_lane_serves_rush_work_only_and_a_rush_sample_may_use_a_standard_lane
     self.assertFalse(rq.slot_serves("RUSH", "STANDARD") or rq.slot_serves("RUSH", "rush") or rq.slot_serves(None, "RUSH"),
 AssertionError: True is not false : the rush lane took work that is not rush work
 

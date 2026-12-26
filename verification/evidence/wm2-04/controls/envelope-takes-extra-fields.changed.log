@@ -11,7 +11,7 @@ test_a_command_has_exactly_the_five_envelope_fields_its_type_and_its_payload (te
 FAIL: test_a_command_has_exactly_the_five_envelope_fields_its_type_and_its_payload (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_has_exactly_the_five_envelope_fields_its_type_and_its_payload)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 160, in test_a_command_has_exactly_the_five_envelope_fields_its_type_and_its_payload
+  File "<copy>/tests/test_wm2_04_runtime.py", line 162, in test_a_command_has_exactly_the_five_envelope_fields_its_type_and_its_payload
     self.assertTrue(sa.command_problems({**sound, "extra": 1}), "a command with an extra field was accepted")
 AssertionError: [] is not true : a command with an extra field was accepted
 

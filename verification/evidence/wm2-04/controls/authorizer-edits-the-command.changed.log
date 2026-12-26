@@ -11,7 +11,7 @@ test_an_authorizer_that_writes_is_undone_and_its_command_is_refused (tests.test_
 FAIL: test_an_authorizer_that_writes_is_undone_and_its_command_is_refused (tests.test_wm2_04_runtime.StateAuthorityTests.test_an_authorizer_that_writes_is_undone_and_its_command_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 300, in test_an_authorizer_that_writes_is_undone_and_its_command_is_refused
+  File "<copy>/tests/test_wm2_04_runtime.py", line 302, in test_an_authorizer_that_writes_is_undone_and_its_command_is_refused
     self.assertEqual((bus.dispatch(gated)["status"], seen), (sa.APPLIED, ["LOT-1"]), "an authorizer changed the command the handler got")
 AssertionError: Tuples differ: ('APPLIED', ['LOT-2']) != ('APPLIED', ['LOT-1'])
 

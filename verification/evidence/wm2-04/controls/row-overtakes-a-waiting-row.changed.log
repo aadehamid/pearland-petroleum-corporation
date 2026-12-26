@@ -11,7 +11,7 @@ test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row 
 FAIL: test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 717, in test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+  File "<copy>/tests/test_wm2_04_runtime.py", line 719, in test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
     self.assertEqual([(o["idempotency_key"], o["status"]) for o in box.deliver(finance)], [("k1", "PENDING")],
 AssertionError: Lists differ: [('k1', 'PENDING'), ('k2', 'POSTED'), ('k3', 'POSTED'), ('k4', 'POSTED')] != [('k1', 'PENDING')]
 

@@ -1,6 +1,6 @@
 control: fork-mixes-the-parts-of-two-branches
 claim: The kernel, the queue and the subledger of a fork come from the Branch its manifest names
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,12 +11,12 @@ test_a_fork_takes_no_part_of_another_branch (tests.test_wm2_04_runtime.BranchRun
 FAIL: test_a_fork_takes_no_part_of_another_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1729, in test_a_fork_takes_no_part_of_another_branch
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1731, in test_a_fork_takes_no_part_of_another_branch
     with self.assertRaises(ValueError, msg=f"a fork took the {name} of another Branch"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : a fork took the kernel of another Branch
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.036s
+Ran 1 test in 0.035s
 
 FAILED (failures=1)

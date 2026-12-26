@@ -11,7 +11,7 @@ test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (
 FAIL: test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 207, in test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined
+  File "<copy>/tests/test_wm2_04_runtime.py", line 209, in test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined
     self.assertEqual(other["status"], sa.QUARANTINED, "a key used for another command was not quarantined")
 AssertionError: 'APPLIED' != 'QUARANTINED'
 - APPLIED

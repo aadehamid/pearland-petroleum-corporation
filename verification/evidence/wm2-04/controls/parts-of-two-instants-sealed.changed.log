@@ -1,6 +1,6 @@
 control: parts-of-two-instants-sealed
 claim: A checkpoint holds the parts of one instant
-file: integration/v2/branch_runtime.py
+file: generators/v2/branch_runtime.py
 stage: changed
 detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,12 +11,12 @@ test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_
 FAIL: test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1538, in test_the_interval_control_state_stands_at_the_instant_of_the_kernel
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1540, in test_the_interval_control_state_stands_at_the_instant_of_the_kernel
     with self.assertRaisesRegex(br.CheckpointError, "same instant", msg="parts of two instants were sealed together"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : parts of two instants were sealed together
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.016s
+Ran 1 test in 0.018s
 
 FAILED (failures=1)
