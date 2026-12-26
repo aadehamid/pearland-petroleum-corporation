@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__prov_used_is_stated_for_a_revision_the_decider_could_read_and_did_not_rely_on (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__prov_used_is_stated_for_a_revision_the_decider_could_read_and_did_not_rely_on) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.990s
+Ran 1 test in 2.985s
 
 OK

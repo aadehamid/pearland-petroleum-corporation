@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_engines_agree__the_dataset_of_a_grant_is_typed_as_a_unit (tests.test_wm2_03_semantic_release.BrokenGateTests.test_engines_agree__the_dataset_of_a_grant_is_typed_as_a_unit) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.077s
+Ran 1 test in 0.079s
 
 OK

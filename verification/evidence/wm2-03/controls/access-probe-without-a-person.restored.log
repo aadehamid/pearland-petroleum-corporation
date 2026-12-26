@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__an_access_probe_names_no_person (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_access_probe_names_no_person) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.982s
+Ran 1 test in 3.040s
 
 OK

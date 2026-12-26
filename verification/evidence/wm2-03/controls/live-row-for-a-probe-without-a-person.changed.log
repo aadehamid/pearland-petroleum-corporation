@@ -1388,6 +1388,6 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32827 chars]{}}}} !=
    'sound_cypher_seed_sha256': '8e8269439af30bff27368e38e158fd3472d7c99164c90983b6c9fe60b1bfd35b'} : Relate does not return the recorded rows of the broken gates
 
 ----------------------------------------------------------------------
-Ran 1 test in 28.778s
+Ran 1 test in 28.495s
 
 FAILED (failures=2)

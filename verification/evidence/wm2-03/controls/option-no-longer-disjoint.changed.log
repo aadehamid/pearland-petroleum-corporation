@@ -24,6 +24,6 @@ First extra element 0:
 -  'Option is not disjoint with Decision'] : Option is not disjoint with Instruction; Option is not disjoint with Decision
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

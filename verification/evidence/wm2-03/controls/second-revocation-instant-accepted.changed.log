@@ -30,6 +30,6 @@ First extra element 1:
 + ['Gate3ReleaseAuthorizationShape', 'OneValueOneDatatypeOneSpelling'] : pyshacl on: a Release Authorization in force holds two revocation recording instants
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.022s
+Ran 1 test in 3.075s
 
 FAILED (failures=1)

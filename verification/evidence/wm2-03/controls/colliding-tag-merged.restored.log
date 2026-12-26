@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_resolver_gives_the_hand_written_answers (tests.test_wm2_03_semantic_release.CrosswalkTests.test_the_resolver_gives_the_hand_written_answers) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.034s
+Ran 1 test in 0.036s
 
 OK

@@ -18,6 +18,6 @@ revision_states: expected row is missing: (DEC-0001 [string], REV-A2 [string], E
 revision_states: unexpected row: (DEC-0001 [string], REV-A2 [string], ACCESSIBLE_NOT_RELIED_ON [string])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.046s
+Ran 1 test in 0.047s
 
 FAILED (failures=1)

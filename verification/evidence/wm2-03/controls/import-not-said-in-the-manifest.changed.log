@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not True : the manifest of a release with an import says it has none
 
 ----------------------------------------------------------------------
-Ran 1 test in 6.144s
+Ran 1 test in 6.100s
 
 FAILED (failures=1)

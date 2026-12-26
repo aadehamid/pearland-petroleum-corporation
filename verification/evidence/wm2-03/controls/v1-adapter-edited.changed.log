@@ -19,6 +19,6 @@ AssertionError: 'c62b087c128984dbfc218ac064f2dd25681dfc2bf9e07501e4de43a23f4c8de
  : the v1 adapter record changed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

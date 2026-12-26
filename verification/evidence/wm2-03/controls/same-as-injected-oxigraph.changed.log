@@ -18,6 +18,6 @@ same_as_links: 1 rows returned and 0 expected
 same_as_links: unexpected row: (https://ppc.local/id/lot/LOT-44 [string], https://ppc.local/id/lot/LOT-51 [string])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.051s
+Ran 1 test in 0.048s
 
 FAILED (failures=1)

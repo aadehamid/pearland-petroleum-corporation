@@ -27,6 +27,6 @@ First extra element 0:
 -   'its requester issued or that a role without an Authority Policy issued.')] : pyshacl reports the release graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.005s
+Ran 1 test in 3.042s
 
 FAILED (failures=1)

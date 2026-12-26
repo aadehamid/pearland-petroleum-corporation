@@ -26,6 +26,6 @@ First extra element 0:
 + [] : the queries on which Oxigraph and Relate differ on: the Dataset of a grant is typed as a Unit
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.085s
+Ran 1 test in 0.079s
 
 FAILED (failures=1)

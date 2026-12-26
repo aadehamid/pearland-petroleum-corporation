@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 0 != 1 : no line about the records on: exposure/EXP-0001 as Concept
 
 ----------------------------------------------------------------------
-Ran 1 test in 5.861s
+Ran 1 test in 5.869s
 
 FAILED (failures=1)
