@@ -26,7 +26,7 @@ Eight release gates and one unit-conversion rule must pass before the build writ
 2. Oxigraph answers the SPARQL queries.
 3. Relate answers the Cypher queries on the property graph that the release graph is projected to.
 
-The answers are compared with `semantic/gates/v2/expected_rows.json`. The coding agent worked those rows out from the scenario and wrote them by hand. No program writes or changes them, and no person has checked them row by row. The file also lists the 150 records of the release graph. That list was printed from the graph once and compared with the scenario.
+The answers are compared with `semantic/gates/v2/expected_rows.json`. The coding agent worked those rows out from the scenario and wrote them by hand. No program writes or changes them, and no person has checked them row by row. The file also lists the 150 records of the release graph. The coding agent printed that list from the graph once and compared it with the scenario, and no person has checked it.
 
 The build also stops when the ontology, the shapes, the scenario or the release graph holds an `owl:imports` statement, and when the adapter record is no sound pin of the upstream release.
 

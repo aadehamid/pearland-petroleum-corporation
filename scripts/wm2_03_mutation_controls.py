@@ -367,7 +367,7 @@ NEW_CONTROLS = (
             SHAPES, "sh:path dsbp:produces ; sh:class ppcb:DataProductBinding ;", "sh:path dsbp:produces ;",
             f"{SUITE}.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph",
             "a link has no class of the record it points at"),
-    Control("retyped-record-accepted", "No record leaves the rules of its class by taking another class",
+    Control("retyped-record-accepted", "The shapes refuse a record that takes another class, except the three that the list of records stops",
             SHAPES, "ppcs:PropertyBelongsToItsClass a sh:NodeShape ;\n", "ppcs:PropertyBelongsToItsClass a sh:NodeShape ; sh:deactivated true ;\n",
             f"{SUITE}.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class", "a record that took another class"),
     Control("record-list-not-asked", "The release build compares the records of the graph with the listed ones",
