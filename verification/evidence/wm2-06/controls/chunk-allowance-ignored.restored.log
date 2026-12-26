@@ -1,0 +1,13 @@
+control: chunk-allowance-ignored
+claim: A chunk stops at its allowance
+file: generators/v2/kimi_guards.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CapTests.test_a_chunk_warns_and_then_stops
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_chunk_warns_and_then_stops (tests.test_wm2_06_kimi_author.CapTests.test_a_chunk_warns_and_then_stops) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

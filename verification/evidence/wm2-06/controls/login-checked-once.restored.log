@@ -1,0 +1,13 @@
+control: login-checked-once
+claim: The login is checked before each call
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_the_login_is_checked_before_each_call
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_login_is_checked_before_each_call (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_login_is_checked_before_each_call) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

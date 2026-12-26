@@ -1,0 +1,13 @@
+control: timeout-is-free
+claim: A call that timed out is charged its whole allowance, whatever it had reported by then
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_a_late_call_keeps_its_whole_charge
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_late_call_keeps_its_whole_charge (tests.test_wm2_06_kimi_author.SessionTests.test_a_late_call_keeps_its_whole_charge) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+OK

@@ -1,0 +1,13 @@
+control: another-service
+claim: A live call goes to the subscription service only
+file: generators/v2/kimi_guards.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_only_the_subscription_login_is_used
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_the_subscription_login_is_used (tests.test_wm2_06_kimi_author.LiveCallTests.test_only_the_subscription_login_is_used) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK

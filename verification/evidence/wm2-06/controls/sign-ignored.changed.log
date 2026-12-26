@@ -1,0 +1,21 @@
+control: sign-ignored
+claim: A number that changed its sign is refused
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_another_form_of_a_number_does_not_pass
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_another_form_of_a_number_does_not_pass) ... FAIL
+
+======================================================================
+FAIL: test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_another_form_of_a_number_does_not_pass)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 590, in test_another_form_of_a_number_does_not_pass
+    self.assertTrue(ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
+AssertionError: [] is not true : Sulfur is -8.4 ppm.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

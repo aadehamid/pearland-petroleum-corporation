@@ -1,0 +1,13 @@
+control: refused-answer-not-recorded
+claim: An answer that names neither model nor effort is on record as refused
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_transport_is_held_to_the_model_and_the_effort (tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.020s
+
+OK

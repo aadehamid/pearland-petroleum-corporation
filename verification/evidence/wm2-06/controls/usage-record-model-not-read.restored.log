@@ -1,0 +1,13 @@
+control: usage-record-model-not-read
+claim: The model of a usage record counts
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_the_model_is_read_from_the_usage_record_too
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_model_is_read_from_the_usage_record_too (tests.test_wm2_06_kimi_author.SessionTests.test_the_model_is_read_from_the_usage_record_too) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+OK

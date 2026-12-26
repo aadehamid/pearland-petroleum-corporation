@@ -1,0 +1,13 @@
+control: hidden-context-checked-too-late
+claim: A hidden context that is not usable costs nothing
+file: generators/v2/kimi_pilot.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_a_hidden_context_that_is_not_usable_costs_nothing
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_hidden_context_that_is_not_usable_costs_nothing (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_hidden_context_that_is_not_usable_costs_nothing) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

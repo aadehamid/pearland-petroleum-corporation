@@ -1,0 +1,30 @@
+control: output-cap-over-the-allowance
+claim: The output cap keeps a call inside its chunk allowance
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: CrossHair check_wm2_kimi prop_the_output_cap_keeps_the_allowance
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_kimi.py:53: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:54: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:55: error: false when calling prop_the_output_cap_keeps_the_allowance(0) (which returns 15000)
+<copy>/verification/crosshair/check_wm2_kimi.py:63: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:71: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:79: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:87: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:99: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:100: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:107: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:115: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:128: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:136: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:147: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:158: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:168: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:176: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:184: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:196: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:197: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:198: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:206: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:218: info: Confirmed over all paths.

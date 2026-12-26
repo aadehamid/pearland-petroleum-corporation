@@ -22,9 +22,9 @@ env:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    # About twice the longest recent run (41 minutes on 2026-12-24), so a slow run finishes
+    # About twice the longest recent run (66 minutes on 2026-12-25), so a slow run finishes
     # and reports a result. A job cancelled at its limit reports no failure.
-    timeout-minutes: 80
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
         with:

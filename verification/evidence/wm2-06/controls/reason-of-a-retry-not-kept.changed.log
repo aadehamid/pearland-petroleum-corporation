@@ -1,0 +1,28 @@
+control: reason-of-a-retry-not-kept
+claim: The receipt tells why an answer was asked for again
+file: generators/v2/kimi_pilot.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_why_an_answer_was_asked_for_again
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_receipt_tells_why_an_answer_was_asked_for_again (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_why_an_answer_was_asked_for_again) ... FAIL
+
+======================================================================
+FAIL: test_the_receipt_tells_why_an_answer_was_asked_for_again (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_why_an_answer_was_asked_for_again)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 276, in test_the_receipt_tells_why_an_answer_was_asked_for_again
+    self.assertEqual((len(notes), "the number 987 is not in the brief" in "".join(notes)), (1, True), "the receipt does not tell the reason")
+AssertionError: Tuples differ: (0, False) != (1, True)
+
+First differing element 0:
+0
+1
+
+- (0, False)
++ (1, True) : the receipt does not tell the reason
+
+----------------------------------------------------------------------
+Ran 1 test in 0.078s
+
+FAILED (failures=1)

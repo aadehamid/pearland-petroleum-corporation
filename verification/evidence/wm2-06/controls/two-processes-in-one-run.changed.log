@@ -1,0 +1,21 @@
+control: two-processes-in-one-run
+claim: One process holds a run
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CapTests.test_one_process_holds_a_run
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_one_process_holds_a_run (tests.test_wm2_06_kimi_author.CapTests.test_one_process_holds_a_run) ... FAIL
+
+======================================================================
+FAIL: test_one_process_holds_a_run (tests.test_wm2_06_kimi_author.CapTests.test_one_process_holds_a_run)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 274, in test_one_process_holds_a_run
+    self.assertIn("Another process holds this run", other())
+AssertionError: 'Another process holds this run' not found in 'opened\n'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.661s
+
+FAILED (failures=1)

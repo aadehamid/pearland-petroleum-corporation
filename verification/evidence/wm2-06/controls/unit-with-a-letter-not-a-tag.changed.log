@@ -1,0 +1,22 @@
+control: unit-with-a-letter-not-a-tag
+claim: A whole number with a capital letter is checked as a tag too
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier) ... FAIL
+
+======================================================================
+FAIL: test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 614, in test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier
+    self.assertEqual(an.identifiers_in(text), names, text)
+AssertionError: Items in the second set but not the first:
+'5a' : Unit 5A
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

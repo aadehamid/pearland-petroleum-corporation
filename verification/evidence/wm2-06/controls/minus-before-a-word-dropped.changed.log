@@ -1,0 +1,21 @@
+control: minus-before-a-word-dropped
+claim: The word minus or negative stays when no number follows it
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_minus_before_a_word_stays_a_word
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_minus_before_a_word_stays_a_word (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_minus_before_a_word_stays_a_word) ... FAIL
+
+======================================================================
+FAIL: test_minus_before_a_word_stays_a_word (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_minus_before_a_word_stays_a_word)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 531, in test_minus_before_a_word_stays_a_word
+    self.assertEqual(an._states(text, value), sound, (text, value))
+AssertionError: True != False : ('The unit shows positive margin.', 'negative margin')
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

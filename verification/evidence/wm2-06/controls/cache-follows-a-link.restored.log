@@ -1,0 +1,13 @@
+control: cache-follows-a-link
+claim: The folder of a cache is no link
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CacheTests.test_a_link_does_not_lead_the_cache_elsewhere
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_link_does_not_lead_the_cache_elsewhere (tests.test_wm2_06_kimi_author.CacheTests.test_a_link_does_not_lead_the_cache_elsewhere) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK

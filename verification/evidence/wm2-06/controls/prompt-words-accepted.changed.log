@@ -1,0 +1,21 @@
+control: prompt-words-accepted
+claim: A narrative that names a field of the prompt is refused
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt) ... FAIL
+
+======================================================================
+FAIL: test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 764, in test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
+    self.assertIn(ka.THINKING, ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
+AssertionError: 'the answer holds thinking text' not found in [] : The as_of_cutoff_utc is near.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)

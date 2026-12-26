@@ -1,0 +1,13 @@
+control: ledger-lists-out-of-form
+claim: The lists of artifacts in a hidden ledger belong to its form
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_thinking_text_in_the_ledger_is_counted
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_thinking_text_in_the_ledger_is_counted (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_thinking_text_in_the_ledger_is_counted) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.026s
+
+OK

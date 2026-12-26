@@ -1,0 +1,13 @@
+control: markup-accepted
+claim: A document with markup is refused
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_document_is_plain_text
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_document_is_plain_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_document_is_plain_text) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK

@@ -1,0 +1,28 @@
+control: answers-out-of-form-pass-the-gate
+claim: An answer out of form leaves the reasoning gate open
+file: generators/v2/kimi_gate0.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_text_before_the_object_leaves_the_reasoning_gate_open
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_text_before_the_object_leaves_the_reasoning_gate_open (tests.test_wm2_06_kimi_gate0.PilotTests.test_text_before_the_object_leaves_the_reasoning_gate_open) ... FAIL
+
+======================================================================
+FAIL: test_text_before_the_object_leaves_the_reasoning_gate_open (tests.test_wm2_06_kimi_gate0.PilotTests.test_text_before_the_object_leaves_the_reasoning_gate_open)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 284, in test_text_before_the_object_leaves_the_reasoning_gate_open
+    self.assertEqual((receipt["status"], receipt["gates"]["reasoning"]["result"], receipt["bulk_run_allowed"]), ("COMPLETE", "NOT_ESTABLISHED", False))
+AssertionError: Tuples differ: ('COMPLETE', 'PASS', True) != ('COMPLETE', 'NOT_ESTABLISHED', False)
+
+First differing element 1:
+'PASS'
+'NOT_ESTABLISHED'
+
+- ('COMPLETE', 'PASS', True)
++ ('COMPLETE', 'NOT_ESTABLISHED', False)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.079s
+
+FAILED (failures=1)

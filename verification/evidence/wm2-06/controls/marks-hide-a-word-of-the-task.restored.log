@@ -1,0 +1,13 @@
+control: marks-hide-a-word-of-the-task
+claim: A word of the task is found with marks around it
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_line_that_speaks_of_the_task_is_thinking
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quoted_line_that_speaks_of_the_task_is_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_line_that_speaks_of_the_task_is_thinking) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

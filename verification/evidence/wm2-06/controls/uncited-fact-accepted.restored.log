@@ -1,0 +1,13 @@
+control: uncited-fact-accepted
+claim: A fact to cite must be cited as given
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_fact_to_cite_must_be_cited
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_fact_to_cite_must_be_cited) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

@@ -1,0 +1,28 @@
+control: refused-answer-not-recorded
+claim: An answer that names neither model nor effort is on record as refused
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_transport_is_held_to_the_model_and_the_effort (tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort) ... FAIL
+
+======================================================================
+FAIL: test_every_transport_is_held_to_the_model_and_the_effort (tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1042, in test_every_transport_is_held_to_the_model_and_the_effort
+    self.assertEqual(report.chunks[0].answers, [({"effort": "high", **fields}["effort"], {"resolved_model_id": "k3.1-pro", **fields}["resolved_model_id"])])
+AssertionError: Lists differ: [] != [(None, None)]
+
+Second list contains 1 additional elements.
+First extra element 0:
+(None, None)
+
+- []
++ [(None, None)]
+
+----------------------------------------------------------------------
+Ran 1 test in 0.017s
+
+FAILED (failures=1)

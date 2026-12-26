@@ -1,0 +1,24 @@
+control: dots-of-a-tag-ignored
+claim: The site, unit and attribute of a tag belong to it
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier) ... FAIL
+
+======================================================================
+FAIL: test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 614, in test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier
+    self.assertEqual(an.identifiers_in(text), names, text)
+AssertionError: Items in the first set but not the second:
+'fi_5101'
+Items in the second set but not the first:
+'refa.dht.fi_5101.pv' : REFA.DHT.FI_5101.PV reads
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

@@ -1,0 +1,13 @@
+control: payment-is-retried
+claim: A call that asks for a payment stops the run
+file: generators/v2/kimi_guards.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_failures_are_sorted
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_failures_are_sorted (tests.test_wm2_06_kimi_author.RetryTests.test_failures_are_sorted) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

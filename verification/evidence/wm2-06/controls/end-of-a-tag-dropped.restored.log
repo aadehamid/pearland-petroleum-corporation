@@ -1,0 +1,13 @@
+control: end-of-a-tag-dropped
+claim: A word joined to a tag with an underscore belongs to the tag
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+OK

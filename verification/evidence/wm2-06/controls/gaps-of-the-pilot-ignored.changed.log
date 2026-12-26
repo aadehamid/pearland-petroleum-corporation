@@ -1,0 +1,27 @@
+control: gaps-of-the-pilot-ignored
+claim: A pilot with a cached or missing document passes no gate but the first
+file: generators/v2/kimi_gate0.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_a_cached_document_measures_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_cached_document_measures_nothing (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_a_cached_document_measures_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_cached_document_measures_nothing (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_a_cached_document_measures_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 110, in test_a_cached_document_measures_nothing
+    self.assertEqual(self.results(), dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED"))
+AssertionError: {} != {'live_model': 'NOT_ESTABLISHED', 'effort'[116 chars]HED'}
+- {}
++ {'effort': 'NOT_ESTABLISHED',
++  'extrapolation': 'NOT_ESTABLISHED',
++  'live_model': 'NOT_ESTABLISHED',
++  'reasoning': 'NOT_ESTABLISHED',
++  'validation': 'NOT_ESTABLISHED'}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+FAILED (failures=1)

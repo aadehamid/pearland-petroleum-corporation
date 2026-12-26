@@ -1,0 +1,21 @@
+control: raising-transport-is-free
+claim: A call whose transport raised is charged
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_transport_that_raises_is_charged_a_whole_allowance
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_transport_that_raises_is_charged_a_whole_allowance (tests.test_wm2_06_kimi_author.RetryTests.test_a_transport_that_raises_is_charged_a_whole_allowance) ... FAIL
+
+======================================================================
+FAIL: test_a_transport_that_raises_is_charged_a_whole_allowance (tests.test_wm2_06_kimi_author.RetryTests.test_a_transport_that_raises_is_charged_a_whole_allowance)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 421, in test_a_transport_that_raises_is_charged_a_whole_allowance
+    self.assertEqual(author.ledger.spent, g.CUT_OFF_CALL)
+AssertionError: Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=True) != Usage(input_tokens=25000, cached_tokens=0, output_tokens=10000, measured=False)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)

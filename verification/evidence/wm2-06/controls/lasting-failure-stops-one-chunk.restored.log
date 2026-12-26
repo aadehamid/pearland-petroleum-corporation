@@ -1,0 +1,13 @@
+control: lasting-failure-stops-one-chunk
+claim: Four waits that did not help stop the run
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_that_stays_stops_the_run_for_later
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_rate_limit_that_stays_stops_the_run_for_later (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_that_stays_stops_the_run_for_later) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+OK

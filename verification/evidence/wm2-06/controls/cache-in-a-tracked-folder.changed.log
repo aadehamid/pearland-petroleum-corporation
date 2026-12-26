@@ -1,0 +1,22 @@
+control: cache-in-a-tracked-folder
+claim: No cache lands in a working tree of Git
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CacheTests.test_no_cache_lands_in_a_tracked_folder
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_cache_lands_in_a_tracked_folder (tests.test_wm2_06_kimi_author.CacheTests.test_no_cache_lands_in_a_tracked_folder) ... FAIL
+
+======================================================================
+FAIL: test_no_cache_lands_in_a_tracked_folder (tests.test_wm2_06_kimi_author.CacheTests.test_no_cache_lands_in_a_tracked_folder)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1192, in test_no_cache_lands_in_a_tracked_folder
+    with self.assertRaises(ka.AuthoringError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AuthoringError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+FAILED (failures=1)

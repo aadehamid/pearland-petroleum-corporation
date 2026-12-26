@@ -1,0 +1,14 @@
+control: stop-between-check-and-reservation
+claim: No stop comes between the check and the reservation of a call
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CapTests.test_no_call_starts_after_a_stop
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_call_starts_after_a_stop (tests.test_wm2_06_kimi_author.CapTests.test_no_call_starts_after_a_stop)
+A stop that comes between the check and the reservation of another worker still counts. ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.210s
+
+OK

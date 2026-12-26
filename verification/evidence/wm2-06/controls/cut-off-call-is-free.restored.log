@@ -1,0 +1,13 @@
+control: cut-off-call-is-free
+claim: A call that was cut off is charged its whole allowance
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CapTests.test_a_call_that_was_cut_off_is_charged_its_whole_allowance
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_call_that_was_cut_off_is_charged_its_whole_allowance (tests.test_wm2_06_kimi_author.CapTests.test_a_call_that_was_cut_off_is_charged_its_whole_allowance) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+OK

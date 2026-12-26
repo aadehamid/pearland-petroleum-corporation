@@ -1,0 +1,28 @@
+control: field-reads-on-into-the-next
+claim: A word at the end of one field does not change the next one
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_field_reads_on_into_the_next (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next) ... FAIL
+
+======================================================================
+FAIL: test_no_field_reads_on_into_the_next (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 543, in test_no_field_reads_on_into_the_next
+    self.assertEqual(ka.narrative_problems(doc, narrative(bullet_points=["The margin is negative", "8.4 ppm sulfur"])), [])
+AssertionError: Lists differ: ['the number -8.4 is not in the brief'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'the number -8.4 is not in the brief'
+
+- ['the number -8.4 is not in the brief']
++ []
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

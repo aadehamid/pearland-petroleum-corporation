@@ -1,0 +1,13 @@
+control: failed-reservation-stays-open
+claim: A call that could not be written down is not in flight
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CapTests.test_a_call_that_could_not_be_written_down_does_not_start
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_call_that_could_not_be_written_down_does_not_start (tests.test_wm2_06_kimi_author.CapTests.test_a_call_that_could_not_be_written_down_does_not_start) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

@@ -1,0 +1,34 @@
+check: WM2-KIMI-01/guards-symbolic
+revision: 2c3b68028f9f2534f985d824a696b2b28f18e7de
+command: uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_kimi
+exit code: 0
+--- stdout ---
+Checking verification.crosshair.check_wm2_kimi (23 postconditions, timeout=60s)
+<repo>/verification/crosshair/check_wm2_kimi.py:53: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:54: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:55: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:63: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:71: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:79: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:87: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:99: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:100: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:107: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:115: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:128: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:136: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:147: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:158: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:168: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:176: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:184: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:196: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:197: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:198: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:206: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_kimi.py:218: info: Confirmed over all paths.
+  ok  check_wm2_kimi: 23 confirmed, 0 allowed inconclusive
+CrossHair total: 23 confirmed, 0 allowed inconclusive across 1 modules.
+
+--- stderr ---
+

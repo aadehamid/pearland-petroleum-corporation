@@ -1,0 +1,21 @@
+control: fallback-accepted
+claim: No document counts when a fallback model wrote it
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields) ... FAIL
+
+======================================================================
+FAIL: test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 160, in test_the_provenance_needs_its_eight_fields
+    self.assertEqual(len(g.provenance_problems({**header, **change})), 1, change)
+AssertionError: 0 != 1 : {'fallback_used': True}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)

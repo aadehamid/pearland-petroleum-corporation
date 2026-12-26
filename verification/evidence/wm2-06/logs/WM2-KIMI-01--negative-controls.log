@@ -1,0 +1,177 @@
+check: WM2-KIMI-01/negative-controls
+revision: 2c3b68028f9f2534f985d824a696b2b28f18e7de
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-_nlgz9zq/controls
+exit code: 0
+--- stdout ---
+  ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
+  ok    future-number-accepted · A number from after the cutoff is refused, also when the brief leaks it
+  ok    changed-digit-accepted · A number that is not in the brief is refused
+  ok    thinking-text-accepted · An answer that holds the model's thinking is refused
+  ok    another-model-accepted · Only the named author may write
+  ok    missing-provenance-accepted · Every entry carries the eight provenance fields
+  ok    rate-limit-changes-the-prompt · A rate limit waits and leaves the corrective note alone
+  ok    fallback-accepted · No document counts when a fallback model wrote it
+  ok    other-effort-in-the-header · An entry written at another effort does not count
+  ok    other-effort-not-refused · A call that ran at another effort stops the run
+  ok    other-model-not-refused · An answer of another model stops the run
+  ok    unrecorded-effort-accepted · An answer whose effort was not recorded does not count
+  ok    usage-record-model-not-read · The model of a usage record counts
+  ok    api-key-in-the-environment · An API key in the environment stops a live call
+  ok    api-key-in-the-settings · An API key in the settings of the CLI stops a live call
+  ok    no-subscription-login · A provider without the subscription login stops a live call
+  ok    another-service · A live call goes to the subscription service only
+  ok    login-checked-once · The login is checked before each call
+  ok    another-settings-folder · The CLI reads the settings folder that was checked
+  ok    payment-is-retried · A call that asks for a payment stops the run
+  ok    output-not-capped · Each call has an output cap
+  ok    output-cap-over-the-allowance · The output cap keeps a call inside its chunk allowance
+  ok    cap-checked-after-the-call · A call starts only when its whole allowance fits
+  ok    calls-in-flight-not-counted · The allowance of every call in flight counts
+  ok    full-cap-raised · The full run stops at 46 dollars
+  ok    chunk-allowance-ignored · A chunk stops at its allowance
+  ok    late-call-allowed · No call starts once the time cap is reached
+  ok    thinking-tokens-not-estimated · A call without reported tokens is charged 9,000 thinking tokens
+  ok    resumed-run-forgets-its-cost · A resumed run goes on counting
+  ok    cut-off-call-is-free · A call that was cut off is charged its whole allowance
+  ok    timeout-is-free · A call that timed out is charged its whole allowance, whatever it had reported by then
+  ok    raising-transport-is-free · A call whose transport raised is charged
+  ok    artifact-cap-ignored · A list longer than the cap starts nothing
+  ok    more-workers-without-the-flag · More than four workers need the flag
+  ok    fifth-retry-allowed · Four waits, and then the run stops
+  ok    retry-after-ignored · The wait the server asks for counts
+  ok    exhausted-window-is-retried · An exhausted usage window stops the run at once
+  ok    fourth-content-attempt · A document gets three attempts
+  ok    partial-entry-left-behind · A stop ends the run and is told apart from a finished one
+  ok    guards-shown-to-the-model · The prompt does not name what the author must not know
+  ok    two-cutoffs-in-one-prompt · No prompt mixes two cutoffs
+  ok    uncited-fact-accepted · A fact to cite must be cited as given
+  ok    called-under-ci · CI never calls Kimi
+  ok    called-without-the-switch · A live call needs allow_live=True
+  ok    tools-left-on · The author has no tools
+  ok    cli-retries-by-itself · Each call this module counts is one call of the service
+  ok    cached-tokens-counted-twice · Cached tokens are counted once
+  ok    half-read-tokens-taken-as-measured · One record that cannot be read makes the tokens unknown
+  ok    session-left-behind · The session file, which holds the prompt, is deleted
+  ok    session-name-cut-by-the-cli · The name of a call's session is short enough for the CLI to keep it whole
+  ok    replying-model-not-read · The model that replied counts, also when the usage record names the author
+  ok    changed-facts-reuse-the-entry · A change of the facts is a miss
+  ok    hand-edited-entry-accepted · An entry is checked again when it is read
+  ok    cache-in-a-tracked-folder · No cache lands in a working tree of Git
+  ok    hidden-marker-in-the-open-cache · The observable cache takes no hidden marker
+  ok    hidden-ledger-in-the-open-cache · The hidden ledger goes to the hidden cache only
+  ok    ledger-names-an-unknown-artifact · The hidden ledger names artifacts of the run only
+  ok    cache-sent-to-the-other-bucket · The hidden cache never goes to the open bucket
+  ok    upload-not-read-back · Each upload is read back and compared
+  ok    estimated-tokens-open-the-bulk-run · Estimated tokens do not open the bulk run
+  ok    unknown-gate-taken-as-passed · A gate that was not measured is not passed
+  ok    projection-over-the-cap-accepted · The bulk run must fit all three caps
+  ok    projection-rounded-down · The projection rounds up
+  ok    retries-of-half-the-chunks-accepted · At most a quarter of the chunks may need another attempt
+  ok    retry-note-repeats-a-secret · No retry note repeats what a document of the chunk may not know
+  ok    message-names-the-token · No message names a token from after the cutoff
+  ok    batch-key-not-checked · The name of the batch is checked like the rest of the brief
+  ok    sign-ignored · A number that changed its sign is refused
+  ok    exponent-ignored · A number is read with its power of ten
+  ok    other-digits-accepted · A digit outside 0 to 9 is refused
+  ok    unknown-identifier-accepted · An identifier that is not in the brief is refused
+  ok    text-fact-not-looked-for · A text to cite must stand in the answer, not only its digits
+  ok    shape-not-checked · An answer of another shape is refused
+  ok    thinking-behind-an-escape · Thinking text is found in the decoded answer
+  ok    short-planning-line-accepted · A short line that plans the answer counts as thinking
+  ok    prompt-words-accepted · A narrative that names a field of the prompt is refused
+  ok    unrecorded-model-in-the-header · An entry whose model was not recorded does not count
+  ok    later-line-hides-another-model · Another model in one line of the stream is not hidden by a later line
+  ok    missing-model-overlooked · One usage record without a model makes the model unknown
+  ok    cut-off-charge-over-the-reservation · The charge of a cut-off call is what was reserved for it
+  ok    part-of-the-tokens-taken-as-all · A part of the tokens does not lower the charge of a cut-off call
+  ok    failed-call-that-ran-is-free · A failed call with a sign that the model worked is charged
+  ok    two-processes-in-one-run · One process holds a run
+  ok    incomplete-ledger-accepted · A run ledger with a missing or negative field stops the run
+  ok    failed-reservation-stays-open · A call that could not be written down is not in flight
+  ok    stop-between-check-and-reservation · No stop comes between the check and the reservation of a call
+  ok    lasting-failure-stops-one-chunk · Four waits that did not help stop the run
+  ok    failures-counted-per-chunk · Five failures in a row stop the run, also over several chunks
+  ok    marker-behind-an-escape · A file the cache did not write in this form is not uploaded
+  ok    entry-without-a-field-accepted · An entry holds exactly its four fields
+  ok    cache-follows-a-link · The folder of a cache is no link
+  ok    ledger-in-the-open-cache-by-hand · An entry of the hidden ledger does not count in the observable cache
+  ok    gaps-of-the-pilot-ignored · A pilot with a cached or missing document passes no gate but the first
+  ok    ledger-call-not-judged · The model of the hidden ledger counts for the pilot
+  ok    unmeasured-time-accepted · A time that is no number gives no projection
+  ok    stopped-ledger-reported-as-complete · A pilot whose hidden ledger stopped is not complete
+  ok    hidden-context-checked-too-late · A hidden context that is not usable costs nothing
+  ok    text-around-the-object-accepted · An answer is one JSON object and nothing around it
+  ok    key-given-twice-accepted · An answer that gives a key twice is refused
+  ok    cost-of-a-cut-off-call-not-kept · A cut-off call costs its reserved dollars also when it read many cached tokens
+  ok    failed-call-recorded-as-an-answer · A call that failed before the model answered says nothing about the author
+  ok    retried-call-closes-the-gate · A pilot with one retried call can still pass
+  ok    refused-answer-not-recorded · An answer that names neither model nor effort is on record as refused
+  ok    tag-with-digits-first-not-seen · A tag that starts with digits is an identifier
+  ok    dots-of-a-tag-ignored · The site, unit and attribute of a tag belong to it
+  ok    sign-of-a-text-fact-ignored · A text to cite keeps the sign of its number
+  ok    small-number-read-as-a-tag · A number with a negative power of ten is a number
+  ok    digit-that-nobody-reads · Each digit of a text belongs to a number or to an identifier
+  ok    part-of-a-number-cited · A text to cite is not found inside a longer number
+  ok    sign-word-with-two-spaces-ignored · The word minus counts with any space after it
+  ok    end-of-a-tag-dropped · A word joined to a tag with an underscore belongs to the tag
+  ok    unit-with-a-letter-not-a-tag · A whole number with a capital letter is checked as a tag too
+  ok    field-nobody-asked-for-accepted · An answer with a further key is refused
+  ok    minus-before-a-word-dropped · The word minus or negative stays when no number follows it
+  ok    sign-after-an-underscore-dropped · A minus sign counts also behind an underscore
+  ok    part-of-a-second-dropped · The digits after the second of a time are read
+  ok    invisible-character-accepted · A brief with an invisible character is not sent
+  ok    sign-word-after-an-underscore-dropped · The word minus counts also behind an underscore
+  ok    mark-between-sign-and-number-hides-the-sign · A sign counts also when a mark such as * stands before the number
+  ok    field-reads-on-into-the-next · A word at the end of one field does not change the next one
+  ok    answer-out-of-form-not-counted · An answer with more than the form it was asked for is counted
+  ok    text-around-the-object-not-counted · An answer with text around its object is counted
+  ok    ledger-out-of-form-not-counted · A hidden ledger with more than its three lists is counted
+  ok    key-inside-an-entry-not-seen · The form holds for every entry of a list
+  ok    object-in-place-of-a-text-not-seen · An object where a text was asked for is outside the form
+  ok    answers-out-of-form-pass-the-gate · An answer out of form leaves the reasoning gate open
+  ok    list-in-place-of-a-text-not-seen · A list where one text was asked for is outside the form
+  ok    text-in-place-of-a-list-not-seen · A text where a list was asked for is outside the form
+  ok    ledger-lists-out-of-form · The lists of artifacts in a hidden ledger belong to its form
+  ok    prompt-name-between-marks-not-seen · A field name of the prompt between underscores is thinking
+  ok    planning-between-marks-not-seen · A short line that plans the answer counts with marks in it too
+  ok    quoted-draft-counted-as-thinking · A draft of the document in a closed quotation is no leaked thinking
+  ok    nested-quotation-not-seen · A quotation inside a draft belongs to the draft
+  ok    open-quotation-hides-thinking · A quotation that is never closed hides nothing
+  ok    words-after-a-quotation-hidden · A closed quotation hides nothing that stands after it
+  ok    sentence-after-a-quotation-not-split · A sentence after a closed quotation counts by itself
+  ok    field-name-before-a-draft-counted · The name of a field before a draft makes no leak
+  ok    any-label-hides-its-line · Only the name of a field may stand before a draft
+  ok    quoted-line-about-the-task-passes · A quoted line that speaks of the task counts as thinking
+  ok    marks-hide-a-word-of-the-task · A word of the task is found with marks around it
+  ok    kind-of-thinking-not-kept · The kind of thinking in an answer is kept with its chunk
+  ok    kind-of-thinking-of-the-ledger-not-kept · The kind of thinking in the hidden ledger is kept
+  ok    kind-of-thinking-not-in-the-receipt · The receipt says what kind of thinking an answer held
+  ok    reason-of-a-retry-not-kept · The receipt tells why an answer was asked for again
+  ok    line-without-words-counted · A line of marks with a few words is no copied thinking
+  ok    mark-hides-a-future-token · A future token is found with marks inside it
+  ok    tag-hides-a-future-token · A future token is found with a tag inside it
+  ok    mark-hides-a-hidden-marker · A hidden marker is found with marks inside it
+  ok    fact-put-together-from-two-fields · A text to cite stands in one field
+  ok    thinking-in-a-broken-object-not-seen · Thinking is found behind an escape when the answer is no whole object
+  ok    markup-accepted · A document with markup is refused
+  ok    underscore-around-a-word-accepted · An underscore around a word is markup
+  ok    comparison-taken-for-a-tag · A text between < and > is no tag
+  ok    future-token-put-together-from-two-fields · A future token stands in one field
+  ok    comma-hides-a-future-token · A future token is found with or without the commas of its numbers
+  ok    tag-hides-a-copied-line · A copied line of thinking is found with a tag inside it
+  ok    mark-inside-a-prompt-name-not-seen · A field name of the prompt is found with marks inside it
+  ok    refusal-hidden-by-the-fifth-failure · A wrong model on the fifth failure is a refusal and not a wait
+  ok    reason-on-the-other-output-ignored · The reason of a failure may be on either output
+  ok    answer-read-as-a-reason · The words of the model are no reason of a failure
+  ok    paid-refusals-not-counted · Five paid refusals in a row stop the run
+  ok    refusal-hidden-by-an-earlier-stop · A refusal is reported also when the run was stopping already
+  ok    report-repeats-a-secret-of-a-sibling · The report names nothing that another document of the chunk may not know
+  ok    unreadable-entry-stops-the-run · An entry that cannot be read is a miss
+  ok    linked-entry-read · An entry that is a link is a miss
+  ok    linked-entry-sent · An entry that is a link is not uploaded
+  ok    version-not-checked-before-paying · A run without a CLI version makes no call
+  ok    receipt-written-after-the-run-is-let-go · The receipt is written while the run is held
+168 of 168 negative controls failed before the change was undone and passed after it.
+
+--- stderr ---
+

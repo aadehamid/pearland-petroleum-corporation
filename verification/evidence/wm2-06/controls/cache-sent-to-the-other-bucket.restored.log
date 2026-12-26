@@ -1,0 +1,13 @@
+control: cache-sent-to-the-other-bucket
+claim: The hidden cache never goes to the open bucket
+file: generators/v2/kimi_cache_sync.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CacheSyncTests.test_no_cache_goes_to_the_other_bucket
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_cache_goes_to_the_other_bucket (tests.test_wm2_06_kimi_author.CacheSyncTests.test_no_cache_goes_to_the_other_bucket) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+OK

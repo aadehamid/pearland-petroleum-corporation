@@ -1,0 +1,13 @@
+control: text-around-the-object-not-counted
+claim: An answer with text around its object is counted
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.033s
+
+OK

@@ -851,3 +851,48 @@ prop_the_queue_order_is_priority_then_time_then_arrival = "5098e3d14eeb97d09aadf
 prop_the_start_window_is_half_open = "ee984ad5bb773d6ba67c295a8c56af14ea27b81758b9f64c1589cd1019976d0e"
 prop_unknown_cost_blocks_the_close_boundary = "9cf24866fc51f1a8536dd894507cb851b4aa7cdd185007aedbdf1298ff7a7b37"
 prop_whole_cents_are_not_changed = "2fc2ea92a4e518acb53325697583c60891b3432338139b7aa9ecc5b9077cb54a"
+
+[check_wm2_kimi]
+timeout = 60
+helpers_sha256 = "ed3d0b5bd218a5b5f4a2099e66e3cfd64e96881ac36b22525b7f589fefbd87bd"
+allow_inconclusive = []
+
+[check_wm2_kimi.functions]
+prop_a_call_starts_only_inside_the_cost_cap = ["(given: int, cached: int, output: int, flying: int) -> bool", "pre: given >= 0 and cached >= 0 and output >= 0 and 0 <= flying <= 12", "post: not _ or given * 2000 + cached * 200 + output * 10000 + (flying + 1) * 150000000 <= 1000000000"]
+prop_a_call_starts_only_inside_the_token_cap = ["(given: int, cached: int, output: int, flying: int) -> bool", "pre: given >= 0 and cached >= 0 and output >= 0 and 0 <= flying <= 12", "post: not _ or given + cached + output + (flying + 1) * 35000 <= 300000"]
+prop_a_call_that_fits_may_start = ["(output: int, seconds: int) -> bool", "pre: 0 <= output and 0 <= seconds <= 1000000", "post: _ == (output + 35000 <= 8500000 and output * 10000 + 150000000 <= 46000000000 and seconds < 14400)"]
+prop_a_changed_header_is_no_hit_boundary = ["(field: int, change: bool, strict: bool) -> str", "pre: 0 <= field <= 7", "post: _ == (\"HIT\" if not change else \"HIT_WITH_OLDER_CLI\" if field == 4 and not strict else \"MISS\")"]
+prop_a_cut_off_call_costs_its_whole_allowance = ["(given: int, cached: int, output: int) -> Usage", "pre: given >= 0 and cached >= 0 and output >= 0", "post: _.tokens >= 35000 and _.nanos >= 150000000", "post: _.tokens >= given + cached + output and _.nanos >= given * 2000 + cached * 200 + output * 10000", "post: not _.measured"]
+prop_a_cut_off_call_stays_inside_the_cap = ["(given: int, cached: int, output: int) -> bool", "pre: given >= 0 and cached >= 0 and output >= 0", "post: _"]
+prop_a_missing_provenance_field_is_reported_boundary = ["(field: int, drop: bool) -> bool", "pre: 0 <= field <= 7", "post: _ == drop"]
+prop_an_answer_needs_the_author_on_record_boundary = ["(effort: int, model: int, failed: bool) -> bool", "pre: 0 <= effort <= 2 and 0 <= model <= 2", "post: _ == ((effort == 0 or effort == 1 and failed) and (model == 0 or model == 1 and failed))"]
+prop_chunk_allowance = ["(given: int, output: int) -> str", "pre: given >= 0 and output >= 0", "post: (_ == \"STOP\") == (given + output >= 35000 or given * 2000 + output * 10000 >= 150000000)", "post: (_ == \"OK\") == (given + output < 20000 and given * 2000 + output * 10000 < 80000000)"]
+prop_four_waits_then_stop_boundary = ["(failures: int, row: int) -> bool", "pre: 1 <= failures <= 9 and 0 <= row <= 6", "post: __return__"]
+prop_no_call_starts_after_the_time_cap_boundary = ["(run: int, late: int) -> bool", "pre: 0 <= run <= 2 and -2 <= late <= 2", "post: _ == (late < 0)"]
+prop_only_a_recorded_author_model_counts_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: _ == (row <= 1)"]
+prop_only_the_author_may_write_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 8", "post: _ == (row == 0)"]
+prop_the_bulk_run_fits_all_three_caps = ["(tokens: int, nanos: int, seconds: int) -> bool", "pre: tokens >= 0 and nanos >= 0 and seconds >= 0", "post: _ == (tokens <= 8500000 and nanos <= 46000000000 and seconds <= 14400)"]
+prop_the_output_cap_keeps_the_allowance = ["(characters: int) -> int", "pre: characters >= 0", "post: _ >= 0", "post: _ == 0 or (characters * 10 + 31) // 32 + 2000 + _ <= 35000", "post: _ == 0 or ((characters * 10 + 31) // 32 + 2000) * 2000 + _ * 10000 <= 150000000"]
+prop_the_projection_rounds_up = ["(measured: int) -> int", "pre: measured >= 0", "post: _ * 12 >= measured * 750 and (_ - 1) * 12 < measured * 750"]
+prop_tokens_are_never_underestimated = ["(characters: int) -> int", "pre: characters >= 0", "post: _ * 32 >= characters * 10 and (_ - 1) * 32 < characters * 10"]
+prop_worker_limit = ["(workers: int, raised: bool) -> bool", "post: _ == (1 <= workers <= (12 if raised else 4))"]
+
+[check_wm2_kimi.body_hashes]
+prop_a_call_starts_only_inside_the_cost_cap = "ac6007b852a16e2e88189e20093adbd3dba88a10e46a770362ae334cc35dbfd8"
+prop_a_call_starts_only_inside_the_token_cap = "ac6007b852a16e2e88189e20093adbd3dba88a10e46a770362ae334cc35dbfd8"
+prop_a_call_that_fits_may_start = "782708cc8152f9526e72f884988d5f465f6f6bd59fe9b932f8ade5d6152b637b"
+prop_a_changed_header_is_no_hit_boundary = "16c062c5d4ca3334decf23f20307993b726f52015834a41c58ec17d8a5bd8400"
+prop_a_cut_off_call_costs_its_whole_allowance = "f81777ab942ff1ba75dfdfbb8275d4b32db60b77156407bc94c1db7bdce60597"
+prop_a_cut_off_call_stays_inside_the_cap = "3c9086e5f2b7c92b976da16f0b471039d4e76b161314b1c219af74182d042e21"
+prop_a_missing_provenance_field_is_reported_boundary = "d7409890aa9305e8b37c8d68001da226913205fd392318eda71255ffc0f80599"
+prop_an_answer_needs_the_author_on_record_boundary = "3d422cf6f6da562c990086e60f09b6f4c6cc988ca634fff6b1c5ffaa6b29419a"
+prop_chunk_allowance = "eb9d4c939f714e8d544f8a363f880398de06e19d8e9db9677fcb9e34c567302b"
+prop_four_waits_then_stop_boundary = "c1d68c4ccf0f2452fe004b96161cb7d86cb82683cabf224fd1df0058856efce8"
+prop_no_call_starts_after_the_time_cap_boundary = "1bbe588c05cb309ae8e5322f27ec8eb81a61a3c224ba5af2f41732f01521ea41"
+prop_only_a_recorded_author_model_counts_boundary = "a7fa78f2cf9e7c42b62537398a9fbbef0fdf43a4b54f32a974a58a659778c1de"
+prop_only_the_author_may_write_boundary = "2b759a03d9ed0fc1ba4ea690e71d1ca619d040e7809f44a91c75dcedf70f0e71"
+prop_the_bulk_run_fits_all_three_caps = "dd3a7654c13798a6460f1ce3e24aaadaf9d025249273f30c5fb75e0f03be88f1"
+prop_the_output_cap_keeps_the_allowance = "ace2f251e476cd4cf72c7662602b9d81d2e6d61532a7b42efa600689e9e31f07"
+prop_the_projection_rounds_up = "a89a8eb2e06ce9240f4a638d8c80083276acafe15fd346eac19ae9ec803249b3"
+prop_tokens_are_never_underestimated = "105289ab6e379ca09845e155e10abbe43fb8a556fa44e19a630e9e382c0c080f"
+prop_worker_limit = "ea9e577d11fd2670848957dfb9352d39426984f6266cc11faba50f7be821ccbd"
