@@ -120,7 +120,10 @@ SUITES = {
                            "fixtures/golden/wm2_schema_vectors.json", "scripts/wm2_mutation_controls.py",
                            "scripts/verification_report.py", "scripts/quint_checks.py",
                            "verification/quint/po09_trace.py", "tests/test_checkpoint_recovery.py",
-                           "verification/crosshair/report.py", "tests/test_crosshair_report.py")),
+                           "verification/crosshair/report.py", "verification/crosshair/contracts.toml",
+                           "verification/crosshair/check_wm2_contracts.py",
+                           "verification/crosshair/check_wm2_verification_outcomes.py",
+                           "tests/test_crosshair_report.py")),
     "v2-authority": Suite("WM2-CAL-02 and WM2-AUTH-01 · v2 business days and shifts, the ULSD spur, the authority "
                           "rules, the workforce slice and their negative controls",
                           ("tests/test_wm2_02_calendar_workforce.py", "tests/test_wm2_02_mutation_controls.py"),
@@ -143,7 +146,7 @@ SUITES = {
                            "scripts/wm2_02_mutation_controls.py", "scripts/wm2_mutation_controls.py",
                            "verification/crosshair/check_wm2_authority.py",
                            "verification/crosshair/check_wm2_calendar.py",
-                           "verification/crosshair/contracts.toml")),
+                           "verification/crosshair/contracts.toml", "verification/crosshair/report.py")),
     "v2-runtime": Suite("WM2-RUN-01 · v2 single writers and the command bus, the resource queue, the subledger and its "
                         "close gate, the finance outbox, the fidelity tiers, the Branch checkpoint and their negative controls",
                         ("tests/test_wm2_04_subledger.py", "tests/test_wm2_04_runtime.py", "tests/test_wm2_04_tier_d.py",
@@ -163,7 +166,7 @@ SUITES = {
                          "schemas/v2/release_authorization.schema.json",
                          "scripts/wm2_04_mutation_controls.py", "scripts/wm2_mutation_controls.py",
                          "verification/crosshair/check_wm2_runtime.py",
-                         "verification/crosshair/contracts.toml")),
+                         "verification/crosshair/contracts.toml", "verification/crosshair/report.py")),
     "v2-kimi": Suite("WM2-KIMI-01 · the Kimi author's model rule, caps, backoff, cache, hidden ledger, pilot gates and "
                      "their negative controls (offline, no model call)",
                      ("tests/test_wm2_06_kimi_author.py", "tests/test_wm2_06_kimi_gate0.py",
@@ -174,7 +177,8 @@ SUITES = {
                       "generators/ppc018_world_alignment.py",
                       "generators/ppc018_corpus_catalog.py", "evaluations/v2_r2_prefix_map.py",
                       "scripts/wm2_06_mutation_controls.py", "scripts/wm2_mutation_controls.py",
-                      "verification/crosshair/check_wm2_kimi.py", "verification/crosshair/contracts.toml")),
+                      "verification/crosshair/check_wm2_kimi.py", "verification/crosshair/contracts.toml",
+                      "verification/crosshair/report.py")),
 }
 # "crosshair" is recorded by verification/crosshair/report.py when check.sh runs every module.
 EXPECTED = [*SUITES, "crosshair", *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]
