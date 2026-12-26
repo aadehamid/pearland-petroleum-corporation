@@ -1,5 +1,5 @@
 check: WM2-KIMI-01/author-tests
-revision: a16c40564f0dd2defb7b67a8b00b330e5d7edc8c
+revision: d5b686f3d5a04478a2e6fd5ce83a28b2eb155280
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
@@ -23,6 +23,7 @@ test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.Answe
 test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier) ... ok
 test_minus_before_a_word_stays_a_word (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_minus_before_a_word_stays_a_word) ... ok
 test_no_field_reads_on_into_the_next (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next) ... ok
+test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token) ... ok
 test_no_prompt_mixes_two_cutoffs (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_prompt_mixes_two_cutoffs) ... ok
 test_no_retry_note_or_report_repeats_what_the_author_may_not_know (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_retry_note_or_report_repeats_what_the_author_may_not_know)
 Also not what another document of the same chunk may not know. ... ok
@@ -32,6 +33,7 @@ test_the_answer_gets_plain_punctuation (tests.test_wm2_06_kimi_author.AnswerChec
 test_the_guards_are_not_in_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_guards_are_not_in_the_prompt) ... ok
 test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_in_an_answer_is_refused) ... ok
 test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt) ... ok
+test_thinking_text_is_found_in_an_answer_that_is_no_whole_object (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object) ... ok
 test_what_came_after_the_cutoff_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_what_came_after_the_cutoff_is_refused) ... ok
 test_a_copy_that_differs_is_reported (tests.test_wm2_06_kimi_author.CacheSyncTests.test_a_copy_that_differs_is_reported) ... ok
 test_an_unsound_remote_entry_is_not_taken (tests.test_wm2_06_kimi_author.CacheSyncTests.test_an_unsound_remote_entry_is_not_taken) ... ok
@@ -41,8 +43,10 @@ test_one_unsound_file_stops_the_upload (tests.test_wm2_06_kimi_author.CacheSyncT
 test_a_changed_fact_or_a_new_rule_is_a_miss (tests.test_wm2_06_kimi_author.CacheTests.test_a_changed_fact_or_a_new_rule_is_a_miss) ... ok
 test_a_link_does_not_lead_the_cache_elsewhere (tests.test_wm2_06_kimi_author.CacheTests.test_a_link_does_not_lead_the_cache_elsewhere) ... ok
 test_a_second_run_pays_nothing_and_keeps_the_first_provenance (tests.test_wm2_06_kimi_author.CacheTests.test_a_second_run_pays_nothing_and_keeps_the_first_provenance) ... ok
+test_a_stand_in_for_a_link_does_not_lead_the_cache_elsewhere (tests.test_wm2_06_kimi_author.CacheTests.test_a_stand_in_for_a_link_does_not_lead_the_cache_elsewhere) ... ok
 test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again) ... ok
 test_an_entry_that_is_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_that_is_a_link_is_neither_read_nor_sent) ... ok
+test_an_entry_that_stands_in_for_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_that_stands_in_for_a_link_is_neither_read_nor_sent) ... ok
 test_each_cache_has_its_own_bucket_prefix (tests.test_wm2_06_kimi_author.CacheTests.test_each_cache_has_its_own_bucket_prefix) ... ok
 test_no_cache_lands_in_a_tracked_folder (tests.test_wm2_06_kimi_author.CacheTests.test_no_cache_lands_in_a_tracked_folder) ... ok
 test_the_header_decides_whether_an_entry_counts (tests.test_wm2_06_kimi_author.CacheTests.test_the_header_decides_whether_an_entry_counts) ... ok
@@ -139,7 +143,7 @@ test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_
 test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 130 tests in 309.236s
+Ran 134 tests in 298.845s
 
 OK
 

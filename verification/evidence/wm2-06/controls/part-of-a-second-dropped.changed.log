@@ -11,11 +11,11 @@ test_a_changed_digit_changes_what_is_read (tests.test_wm2_06_kimi_author.AnswerC
 FAIL: test_a_changed_digit_changes_what_is_read (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_digit_changes_what_is_read)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 497, in test_a_changed_digit_changes_what_is_read
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 498, in test_a_changed_digit_changes_what_is_read
     self.assertNotEqual(an.tokens(changed), an.tokens(text), changed)
 AssertionError: [('number', Decimal('2028')), ('number', Decimal('4')), ('number', Decimal('1')), ('number', Decimal('5')), ('number', Decimal('30')), ('number', Decimal('7'))] == [('number', Decimal('2028')), ('number', Decimal('4')), ('number', Decimal('1')), ('number', Decimal('5')), ('number', Decimal('30')), ('number', Decimal('7'))] : 2028-04-01T05:30:07.087654Z
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

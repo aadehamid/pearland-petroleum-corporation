@@ -11,11 +11,11 @@ test_one_process_holds_a_run (tests.test_wm2_06_kimi_author.CapTests.test_one_pr
 FAIL: test_one_process_holds_a_run (tests.test_wm2_06_kimi_author.CapTests.test_one_process_holds_a_run)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 251, in test_one_process_holds_a_run
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 252, in test_one_process_holds_a_run
     self.assertIn("Another process holds this run", other())
 AssertionError: 'Another process holds this run' not found in 'opened\n'
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.838s
+Ran 1 test in 0.725s
 
 FAILED (failures=1)

@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: a16c40564f0dd2defb7b67a8b00b330e5d7edc8c
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-vsoqvo9c/controls
+revision: d5b686f3d5a04478a2e6fd5ce83a28b2eb155280
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-x0mxy06h/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -110,7 +110,7 @@ exit code: 0
   ok    minus-before-a-word-dropped · The word minus or negative stays when no number follows it
   ok    sign-after-an-underscore-dropped · A minus sign counts also behind an underscore
   ok    part-of-a-second-dropped · The digits after the second of a time are read
-  ok    other-dash-hides-a-token · A future token written with another dash is found in the brief
+  ok    other-dash-hides-a-marker · A hidden marker written with another dash is found
   ok    invisible-character-accepted · A brief with an invisible character is not sent
   ok    sign-word-after-an-underscore-dropped · The word minus counts also behind an underscore
   ok    mark-between-sign-and-number-hides-the-sign · A sign counts also when a mark such as * stands before the number
@@ -121,6 +121,18 @@ exit code: 0
   ok    key-inside-an-entry-not-seen · The form holds for every entry of a list
   ok    object-in-place-of-a-text-not-seen · An object where a text was asked for is outside the form
   ok    answers-out-of-form-pass-the-gate · An answer out of form leaves the reasoning gate open
+  ok    list-in-place-of-a-text-not-seen · A list where one text was asked for is outside the form
+  ok    text-in-place-of-a-list-not-seen · A text where a list was asked for is outside the form
+  ok    ledger-lists-out-of-form · The lists of artifacts in a hidden ledger belong to its form
+  ok    prompt-name-between-marks-not-seen · A field name of the prompt between underscores is thinking
+  ok    prompt-name-with-escaped-underscores-not-seen · A field name of the prompt with \_ in it is thinking
+  ok    planning-between-marks-not-seen · A short line that plans the answer counts with marks in it too
+  ok    line-without-words-counted · A line of marks alone is no copied thinking
+  ok    mark-hides-a-future-token · A future token is found with marks inside it
+  ok    tag-hides-a-future-token · A future token is found with a tag inside it
+  ok    mark-hides-a-hidden-marker · A hidden marker is found with marks inside it
+  ok    fact-put-together-from-two-fields · A text to cite stands in one field
+  ok    thinking-in-a-broken-object-not-seen · Thinking is found behind an escape when the answer is no whole object
   ok    refusal-hidden-by-the-fifth-failure · A wrong model on the fifth failure is a refusal and not a wait
   ok    reason-on-the-other-output-ignored · The reason of a failure may be on either output
   ok    answer-read-as-a-reason · The words of the model are no reason of a failure
@@ -132,7 +144,7 @@ exit code: 0
   ok    linked-entry-sent · An entry that is a link is not uploaded
   ok    version-not-checked-before-paying · A run without a CLI version makes no call
   ok    receipt-written-after-the-run-is-let-go · The receipt is written while the run is held
-129 of 129 negative controls failed before the change was undone and passed after it.
+141 of 141 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

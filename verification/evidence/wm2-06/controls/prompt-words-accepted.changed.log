@@ -11,11 +11,11 @@ test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_th
 FAIL: test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 695, in test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 716, in test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
     self.assertIn(ka.THINKING, ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
 AssertionError: 'the answer holds thinking text' not found in [] : The as_of_cutoff_utc is near.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

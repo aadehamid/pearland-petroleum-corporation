@@ -1,5 +1,5 @@
 check: WM2-KIMI-01/guards-symbolic
-revision: a16c40564f0dd2defb7b67a8b00b330e5d7edc8c
+revision: d5b686f3d5a04478a2e6fd5ce83a28b2eb155280
 command: uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_kimi
 exit code: 0
 --- stdout ---

@@ -11,7 +11,7 @@ test_the_reason_of_a_failure_is_read_from_both_outputs (tests.test_wm2_06_kimi_a
 FAIL: test_the_reason_of_a_failure_is_read_from_both_outputs (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1240, in test_the_reason_of_a_failure_is_read_from_both_outputs
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1297, in test_the_reason_of_a_failure_is_read_from_both_outputs
     self.assertEqual(call("x", 1).failure, kind, (out, err))
 AssertionError: 'TRANSIENT' != 'RATE_LIMITED'
 - TRANSIENT
@@ -19,6 +19,6 @@ AssertionError: 'TRANSIENT' != 'RATE_LIMITED'
  : ('HTTP 429\n', 'a warning')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

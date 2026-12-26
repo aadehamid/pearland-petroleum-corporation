@@ -2,12 +2,12 @@ control: thinking-behind-an-escape
 claim: Thinking text is found in the decoded answer
 file: generators/v2/kimi_answers.py
 stage: restored
-detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
 
-test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt) ... ok
+test_thinking_text_is_found_in_an_answer_that_is_no_whole_object (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.001s
 
 OK

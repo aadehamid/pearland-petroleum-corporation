@@ -11,7 +11,7 @@ test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.Answe
 FAIL: test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_another_form_of_a_number_does_not_pass)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 528, in test_another_form_of_a_number_does_not_pass
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 548, in test_another_form_of_a_number_does_not_pass
     self.assertEqual(ka.narrative_problems(small, narrative(bullet_points=[text, "Hold."])) == [], sound, text)
 AssertionError: False != True : It is 0.0000084.
 

@@ -1,0 +1,21 @@
+control: fact-put-together-from-two-fields
+claim: A text to cite stands in one field
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_field_reads_on_into_the_next (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next) ... FAIL
+
+======================================================================
+FAIL: test_no_field_reads_on_into_the_next (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 524, in test_no_field_reads_on_into_the_next
+    self.assertEqual(f"the fact {key} is not cited as given" not in ka.narrative_problems(doc, narrative(bullet_points=points)), sound, points)
+AssertionError: True != False : ['Check TK-301', 'TERM-01 is open']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

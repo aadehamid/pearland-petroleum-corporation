@@ -11,11 +11,11 @@ test_a_transport_that_raises_is_charged_a_whole_allowance (tests.test_wm2_06_kim
 FAIL: test_a_transport_that_raises_is_charged_a_whole_allowance (tests.test_wm2_06_kimi_author.RetryTests.test_a_transport_that_raises_is_charged_a_whole_allowance)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 398, in test_a_transport_that_raises_is_charged_a_whole_allowance
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 399, in test_a_transport_that_raises_is_charged_a_whole_allowance
     self.assertEqual(author.ledger.spent, g.CUT_OFF_CALL)
 AssertionError: Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=True) != Usage(input_tokens=25000, cached_tokens=0, output_tokens=10000, measured=False)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

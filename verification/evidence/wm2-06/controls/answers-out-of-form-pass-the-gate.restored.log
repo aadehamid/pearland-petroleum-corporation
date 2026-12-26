@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_text_before_the_object_leaves_the_reasoning_gate_open (tests.test_wm2_06_kimi_gate0.PilotTests.test_text_before_the_object_leaves_the_reasoning_gate_open) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.040s
+Ran 1 test in 0.038s
 
 OK
