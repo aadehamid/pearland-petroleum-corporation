@@ -34,13 +34,14 @@ TURNS = [{"speaker_role": "Lab Analyst", "speaker_name": "A", "offset_min": 0, "
 
 def pilot(docs: list[dict], *, resolved: str | None = "k3.1-pro", seconds: float = 60.0) -> dict:
     """Return the arguments of ``evaluate`` for a pilot that passes: 42,000 tokens and $0.324."""
-    chunks = [ka.ChunkReport(f"B1 #{n}", g.Usage(3_000, 0, 7_000), calls=1, content_attempts=1, seconds=seconds) for n in range(4)]
+    chunks = [ka.ChunkReport(f"B1 #{n}", g.Usage(3_000, 0, 7_000), calls=1, content_attempts=1, seconds=seconds, answers=[("high", resolved)])
+              for n in range(4)]
     header = ka.provenance_header(VERSION, ka.PROMPT_TEMPLATE_VERSION, "0" * 64, resolved)
     spent = g.Usage(12_000, 0, 30_000)
     run = ka.RunReport(ka.COMPLETE, {doc["artifact_id"]: narrative(dialogue_or_thread=TURNS) for doc in docs},
-                       {doc["artifact_id"]: dict(header) for doc in docs}, {}, chunks, {}, 0, spent, 100.0)
-    ledger = ka.ChunkReport("PILOT-1", g.Usage(0, 0, 2_000), calls=1, content_attempts=1, seconds=30.0)
-    return {"docs": docs, "run": run, "ledger": ledger, "efforts": ["high"] * 5, "spent": spent, "seconds": 130.0}
+                       {doc["artifact_id"]: dict(header) for doc in docs}, {}, chunks, {}, spent, 100.0)
+    ledger = ka.ChunkReport("PILOT-1", g.Usage(0, 0, 2_000), calls=1, content_attempts=1, seconds=30.0, answers=[("high", resolved)])
+    return {"docs": docs, "run": run, "ledger": ledger, "spent": spent, "seconds": 130.0}
 
 
 class Gate0Tests(unittest.TestCase):
@@ -54,6 +55,15 @@ class Gate0Tests(unittest.TestCase):
 
     def change(self, **changes) -> None:
         self.given["run"] = dataclasses.replace(self.given["run"], **changes)
+
+    def answer(self, chunk: int, *answers) -> None:
+        """Give one chunk of the run, or the hidden ledger for chunk 4, other recorded efforts and models."""
+        if chunk == 4:
+            self.given["ledger"] = dataclasses.replace(self.given["ledger"], answers=list(answers))
+        else:
+            chunks = list(self.given["run"].chunks)
+            chunks[chunk] = dataclasses.replace(chunks[chunk], answers=list(answers))
+            self.change(chunks=chunks)
 
     def test_a_sound_pilot_opens_the_bulk_run(self) -> None:
         receipt = gate0.evaluate(**self.given)
@@ -82,24 +92,44 @@ class Gate0Tests(unittest.TestCase):
 
     def test_the_live_model_gate(self) -> None:
         header = self.given["run"].provenance["ART-00"]
-        for changes in ({"requested_model_alias": "kimi-code/kimi-for-coding"}, {"fallback_used": True}, {"fallback_used": None}):
+        for changes in ({"requested_model_alias": "kimi-code/kimi-for-coding"}, {"fallback_used": True}, {"fallback_used": None},
+                        {"fallback_reason": "throttled"}, {"resolved_model_id": "k3"}):
             self.change(provenance={**self.given["run"].provenance, "ART-00": {**header, **changes}})
             self.assertEqual(self.results(), {"live_model": "FAIL"})
         self.given = pilot(pilot_docs(), resolved=None)
         self.assertEqual(self.results(), {"live_model": "NOT_ESTABLISHED"})
+        for chunk in (0, 4):
+            for model, result in (("k3", "FAIL"), (None, "NOT_ESTABLISHED")):
+                self.given = pilot(pilot_docs())
+                self.answer(chunk, ("high", model), ("high", "k3.1-pro"))
+                self.assertEqual(self.results(), {"live_model": result}, (chunk, model))
 
     def test_a_cached_document_measures_nothing(self) -> None:
         self.change(cache_hits={"ART-00": g.HIT})
-        self.assertEqual(self.results(), {"live_model": "NOT_ESTABLISHED", "extrapolation": "NOT_ESTABLISHED"})
+        self.assertEqual(self.results(), dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED"))
+        self.change(cache_hits={doc["artifact_id"]: g.HIT for doc in self.given["docs"]}, chunks=[])
+        self.assertEqual(self.results(), dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED"))
+
+    def test_a_part_of_the_pilot_passes_no_gate_but_the_first(self) -> None:
+        run = self.given["run"]
+        part = {name: run.narratives[name] for name in ("ART-00", "ART-01", "ART-02")}
+        self.change(status=ka.CAP_REACHED, narratives=part, provenance={name: run.provenance[name] for name in part}, chunks=run.chunks[:1])
+        self.given["ledger"] = ka.ChunkReport("PILOT-1")
+        self.assertEqual(self.results(), {**dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED"), "validation": "FAIL"})
 
     def test_the_effort_gate(self) -> None:
-        for efforts, result in ((["high"] * 4 + ["max"], "FAIL"), (["high"] * 4 + [None], "NOT_ESTABLISHED"),
-                                (["high"] * 4, "NOT_ESTABLISHED"), ([], "NOT_ESTABLISHED"), (["max", None], "FAIL")):
-            self.given["efforts"] = efforts
-            self.assertEqual(self.results(), {"effort": result}, efforts)
+        for chunk in (0, 4):
+            for efforts, result in ((["max", "high"], "FAIL"), ([None, "high"], "NOT_ESTABLISHED"), (["max", None], "FAIL")):
+                self.given = pilot(pilot_docs())
+                self.answer(chunk, *((effort, "k3.1-pro") for effort in efforts))
+                self.assertEqual(self.results(), {"effort": result}, efforts)
 
     def test_the_reasoning_gate(self) -> None:
-        self.change(reasoning_leaks=1)
+        chunks = [dataclasses.replace(chunk, reasoning_leaks=1) for chunk in self.given["run"].chunks]
+        self.change(chunks=chunks)
+        self.assertEqual(self.results(), {"reasoning": "FAIL"})
+        self.given = pilot(pilot_docs())
+        self.given["ledger"] = dataclasses.replace(self.given["ledger"], reasoning_leaks=1)
         self.assertEqual(self.results(), {"reasoning": "FAIL"})
 
     def test_the_validation_gate(self) -> None:
@@ -108,12 +138,11 @@ class Gate0Tests(unittest.TestCase):
         self.change(narratives=wrong)
         self.assertEqual(self.results(), {"validation": "FAIL"})
         self.change(narratives={name: text for name, text in run.narratives.items() if name != "ART-03"})
-        self.assertEqual(self.results(), {"reasoning": "NOT_ESTABLISHED", "validation": "FAIL", "extrapolation": "NOT_ESTABLISHED"})
+        self.assertEqual(self.results(), {**dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED"), "validation": "FAIL"})
         self.given["run"] = dataclasses.replace(run, status=ka.CAP_REACHED)
         self.assertEqual(self.results(), {"validation": "FAIL"})
 
     def test_one_chunk_of_four_may_need_one_further_attempt(self) -> None:
-        self.given["efforts"] = ["high"] * 8
         for attempts, passes in (((2, 1, 1, 1), True), ((2, 2, 1, 1), False), ((3, 1, 1, 1), False)):
             chunks = [dataclasses.replace(chunk, content_attempts=n) for chunk, n in zip(self.given["run"].chunks, attempts)]
             self.change(chunks=chunks)
@@ -123,9 +152,7 @@ class Gate0Tests(unittest.TestCase):
         sound = self.given["ledger"]
         for changes in ({"problems": {"PILOT-1": ["x"]}}, {"stopped": "cap"}, {"content_attempts": 0}):
             self.given["ledger"] = dataclasses.replace(sound, **changes)
-            self.assertEqual(self.results(), {"validation": "FAIL"}, changes)
-        self.given["ledger"] = ka.ChunkReport("PILOT-1")
-        self.assertEqual(self.results(), {"validation": "FAIL", "extrapolation": "NOT_ESTABLISHED"})
+            self.assertEqual(self.results(), {**dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED"), "validation": "FAIL"}, changes)
 
     def test_the_bulk_run_must_fit_all_three_caps(self) -> None:
         # 750 documents cost 62.5 times the pilot, so $0.352 is the most the pilot may cost.
@@ -140,6 +167,18 @@ class Gate0Tests(unittest.TestCase):
 
     def test_estimated_tokens_do_not_open_the_bulk_run(self) -> None:
         self.given["spent"] = g.Usage(12_000, 0, 30_000, False)
+        self.assertEqual(self.results(), {"extrapolation": "NOT_ESTABLISHED"})
+
+    def test_figures_that_were_not_measured_give_no_projection(self) -> None:
+        self.given["spent"] = g.Usage()
+        self.assertEqual(self.results(), {"extrapolation": "NOT_ESTABLISHED"}, "a run that cost nothing")
+        for seconds in (float("nan"), float("inf"), -1.0):
+            self.given = pilot(pilot_docs())
+            self.given["seconds"] = seconds
+            self.assertEqual(self.results(), {"extrapolation": "NOT_ESTABLISHED"}, seconds)
+            self.given = pilot(pilot_docs(), seconds=seconds)
+            self.assertEqual(self.results(), {"extrapolation": "NOT_ESTABLISHED"}, seconds)
+        self.given = {**pilot(pilot_docs()), "workers": 100}
         self.assertEqual(self.results(), {"extrapolation": "NOT_ESTABLISHED"})
 
     def test_the_pilot_keeps_its_own_cap(self) -> None:
@@ -196,7 +235,26 @@ class PilotTests(unittest.TestCase):
     def test_a_resumed_pilot_cannot_pass(self) -> None:
         self.run_it(self.answer)
         receipt = self.run_it(self.answer)
-        self.assertEqual((receipt["bulk_run_allowed"], receipt["gates"]["extrapolation"]["result"]), (False, "NOT_ESTABLISHED"))
+        self.assertFalse(receipt["bulk_run_allowed"])
+        self.assertEqual({name: gate["result"] for name, gate in receipt["gates"].items()},
+                         {"coverage": "PASS", **dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED")})
+
+    def test_a_ledger_that_stops_gives_the_receipt_its_status(self) -> None:
+        for number, (last, status, code) in enumerate((
+                (ka.CallResult(failure=g.WINDOW_EXHAUSTED, message="quota"), "RESUME_LATER", 75), (ka.CallResult(failure=g.FATAL, message="401"), "REFUSED", 5),
+                (ka.CallResult("{}", usage=g.Usage(1, 0, 1), effort="high", resolved_model_id="k3.1-pro"), "INCOMPLETE", 4))):
+            self.root = self.root / str(number)
+            receipt = self.run_it(lambda prompt, timeout: self.answer(prompt, timeout) if "DOCUMENTS:" in prompt else last)
+            self.assertEqual((receipt["status"], receipt["exit_code"], receipt["bulk_run_allowed"]), (status, code, False))
+            self.assertEqual(receipt["gates"]["validation"]["result"], "FAIL")
+
+    def test_a_hidden_context_that_is_not_usable_costs_nothing(self) -> None:
+        for hidden in ({}, [], {"decision_ids": ["A"]}, {"decision_ids": ["A"], "timeline": {}}, {"decision_ids": [], "timeline": {"x": 1}},
+                       {"decision_ids": ["A"], "timeline": {"x": 1}, "note": 1}):
+            self.hidden = hidden
+            with self.assertRaisesRegex(ka.AuthoringError, "not usable"):
+                self.run_it(mock.Mock(side_effect=AssertionError("called")))
+        self.assertFalse((self.root / "run").exists())
 
     def test_a_dear_model_does_not_pass(self) -> None:
         dear = lambda prompt, timeout: dataclasses.replace(self.answer(prompt, timeout), usage=g.Usage(2_000, 0, 12_000))  # noqa: E731
@@ -216,6 +274,9 @@ class PilotTests(unittest.TestCase):
             briefs.write_text(json.dumps(pilot_docs()))
             self.assertEqual(pilot_module.main(arguments), 0)
             briefs.write_text(json.dumps(pilot_docs()[:11]))
+            self.assertEqual(pilot_module.main([*arguments, "--live"]), 5)
+            briefs.write_text(json.dumps(pilot_docs()))
+            context.write_text(json.dumps({"timeline": {}}))
             self.assertEqual(pilot_module.main([*arguments, "--live"]), 5)
         self.assertFalse((self.root / "run").exists())
 

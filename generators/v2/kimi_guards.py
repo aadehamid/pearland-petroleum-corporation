@@ -28,7 +28,9 @@ BLOCKED_ALIASES: Mapping[str, str] = {
 }
 
 NANOS_PER_DOLLAR = 1_000_000_000
-# API-equivalent price of kimi-k3.1-pro in nano-dollars per token (docs/research/kimi-v2-authoring-cost.md).
+# API-equivalent price of kimi-k3.1-pro in nano-dollars per token as
+# docs/research/kimi-v2-authoring-cost.md gives them on the branch research/kimi-v2-authoring-cost, commit 1685573.
+# That note takes them from the provider's documentation summary and from price trackers.
 PRICE_INPUT, PRICE_CACHED_INPUT, PRICE_OUTPUT = 2_000, 200, 10_000
 
 CHUNK_SIZE = 3
@@ -108,8 +110,8 @@ INCREMENTAL_RUN = Caps("incremental", 100, 1_000_000, 3 * NANOS_PER_DOLLAR, 30 *
 PILOT_RUN = Caps("pilot", 12, 300_000, 1 * NANOS_PER_DOLLAR, 15 * 60)
 CHUNK_TOKENS, CHUNK_NANOS = 35_000, 150_000_000
 CHUNK_WARN_TOKENS, CHUNK_WARN_NANOS = 20_000, 80_000_000
-# What a call is charged when the program ended before it knew the tokens: at least one whole chunk allowance.
-CUT_OFF_CALL = Usage(0, 20_000, 15_000, False)
+# What a call is charged when nobody knows its tokens: exactly the chunk allowance that was reserved for it.
+CUT_OFF_CALL = Usage(25_000, 0, 10_000, False)
 
 
 def tokens_of(characters: int) -> int:
@@ -124,6 +126,31 @@ def estimated_usage(prompt_characters: int, output_characters: int) -> Usage:
     return Usage(tokens_of(prompt_characters), 0, tokens_of(output_characters) + ASSUMED_THINKING_TOKENS, False)
 
 
+def usage_is_sound(usage: Usage) -> bool:
+    """Tell whether every token count is a whole number and not negative, and ``measured`` a yes or a no."""
+    counts = (usage.input_tokens, usage.cached_tokens, usage.output_tokens)
+    return all(type(count) is int and count >= 0 for count in counts) and type(usage.measured) is bool
+
+
+def cut_off_usage(seen: Usage | None) -> Usage:
+    """Return the charge of a call that was cut off. ``seen`` is what it had reported by then, which is a part at most."""
+    if seen is None or (seen.tokens <= CUT_OFF_CALL.tokens and seen.nanos <= CUT_OFF_CALL.nanos):
+        return CUT_OFF_CALL
+    return Usage(seen.input_tokens, seen.cached_tokens, seen.output_tokens, False)
+
+
+def answer_refusal(effort: Any, model: Any, failed: bool) -> str:
+    """Return why a call may not count, or an empty text.
+
+    An answer needs the author's effort and model on record. A failed call may lack them, but not name others.
+    """
+    if effort != AUTHOR_EFFORT and not (failed and effort is None):
+        return "the call ran at another effort" if effort else "the effort of the call was not recorded"
+    if not is_author_model(model) and not (failed and model is None):
+        return "another model answered the call" if model else "the model of the call was not recorded"
+    return ""
+
+
 def output_limit(prompt_characters: int) -> int:
     """Return the most output tokens a call may use, so that it stays inside its chunk allowance."""
     given = tokens_of(prompt_characters) + CLI_PROMPT_TOKENS
@@ -132,7 +159,9 @@ def output_limit(prompt_characters: int) -> int:
 
 def may_start_call(spent: Usage, calls_in_flight: int, elapsed_seconds: float, caps: Caps) -> bool:
     """Return whether one more call fits when every call in flight uses its whole chunk allowance."""
-    if type(calls_in_flight) is not int or calls_in_flight < 0 or not math.isfinite(elapsed_seconds):
+    if type(calls_in_flight) is not int or calls_in_flight < 0 or not usage_is_sound(spent):
+        return False
+    if type(elapsed_seconds) not in (int, float) or not math.isfinite(elapsed_seconds):
         return False
     calls = calls_in_flight + 1
     return (spent.tokens + calls * CHUNK_TOKENS <= caps.tokens and spent.nanos + calls * CHUNK_NANOS <= caps.nanos
@@ -215,10 +244,8 @@ def provenance_problems(record: Any) -> list[str]:
         return found
     if record["requested_model_alias"] != AUTHOR_ALIAS:
         found.append("requested_model_alias is not the author")
-    if record["resolved_model_id"] is not None and not _text(record["resolved_model_id"]):
-        found.append("resolved_model_id is neither text nor null")
-    elif record["resolved_model_id"] is not None and not is_author_model(record["resolved_model_id"]):
-        found.append("another model answered")
+    if not is_author_model(record["resolved_model_id"]):
+        found.append("resolved_model_id is not the author")
     if record["fallback_used"] is not False or record["fallback_reason"] is not None:
         found.append("a fallback was used, and none is named")
     for name in ("cli_version", "prompt_template_version"):
@@ -239,16 +266,17 @@ def cache_verdict(entry: Any, artifact_id: str, wanted: Mapping[str, Any], *, in
     """Compare the header of a cache entry with what the run would write now.
 
     A change of the facts, the prompt, the effort or the alias is a miss. A newer CLI alone keeps the
-    entry with its first provenance, unless ``invalidate_cli_drift`` is set.
+    entry with its first provenance, unless ``invalidate_cli_drift`` is set. ``wanted`` names no resolved
+    model, because no call was made yet, and the model of the entry must be the author.
     """
     if not isinstance(entry, Mapping) or entry.get("artifact_id") != artifact_id:
         return MISS
     header = entry.get("provenance")
-    if provenance_problems(header) or provenance_problems(wanted):
+    if provenance_problems(header):
         return MISS
-    if any(header[name] != wanted[name] for name in
+    if any(header[name] != wanted.get(name) for name in
            ("requested_model_alias", "effective_effort", "prompt_template_version", "facts_sha256", "fallback_used")):
         return MISS
-    if header["cli_version"] == wanted["cli_version"]:
+    if header["cli_version"] == wanted.get("cli_version"):
         return HIT
     return MISS if invalidate_cli_drift else CLI_DRIFT

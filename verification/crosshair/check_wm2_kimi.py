@@ -2,7 +2,7 @@
 
 Property ``WM2-KIMI-01`` (issue 269, ADR-0095 and ADR-0102). Each postcondition states the rule in
 its own words and with its own numbers, so CrossHair compares the code with the rule on every input
-in the stated domain. The rules are one allowed model, no call that could pass a cap, a chunk
+in the stated domain. The rules are one allowed model and effort, no call that could pass a cap, a chunk
 allowance, four waits between transient failures, eight provenance fields, no reuse of a cache entry
 whose header differs, and a pilot whose totals fit the bulk caps.
 
@@ -12,16 +12,19 @@ from __future__ import annotations
 
 from generators.v2.kimi_guards import (
     BLOCKED_ALIASES,
+    CUT_OFF_CALL,
     FULL_RUN,
     INCREMENTAL_RUN,
     PILOT_RUN,
     PROVENANCE_FIELDS,
     ModelRefused,
     Usage,
+    answer_refusal,
     backoff_seconds,
     bulk_fits,
     cache_verdict,
     chunk_state,
+    cut_off_usage,
     may_start_call,
     output_limit,
     provenance_problems,
@@ -33,13 +36,14 @@ from generators.v2.kimi_guards import (
 
 _RUNS = (FULL_RUN, INCREMENTAL_RUN, PILOT_RUN)
 _HEADER = {
-    "requested_model_alias": "kimi-code/k3.1-pro", "resolved_model_id": None, "fallback_used": False, "fallback_reason": None,
+    "requested_model_alias": "kimi-code/k3.1-pro", "resolved_model_id": "k3.1-pro", "fallback_used": False, "fallback_reason": None,
     "cli_version": "2.11.0", "effective_effort": "high", "prompt_template_version": "v1", "facts_sha256": "a" * 64,
 }
 _OTHER = {
-    "requested_model_alias": "kimi-code/kimi-for-coding", "resolved_model_id": "", "fallback_used": True, "fallback_reason": "x",
+    "requested_model_alias": "kimi-code/kimi-for-coding", "resolved_model_id": "kimi-code/kimi-for-coding", "fallback_used": True, "fallback_reason": "x",
     "cli_version": "2.12.0", "effective_effort": "max", "prompt_template_version": "v2", "facts_sha256": "b" * 64,
 }
+_WANTED = {**_HEADER, "resolved_model_id": None}  # before a call, a run knows no model that answered
 _NAMES = ("kimi-code/k3.1-pro", *sorted(BLOCKED_ALIASES), "kimi-code/kimi-for-coding", "KIMI-CODE/K3.1-PRO", "")
 
 
@@ -155,7 +159,7 @@ def prop_a_changed_header_is_no_hit_boundary(field: int, change: bool, strict: b
     """
     name = PROVENANCE_FIELDS[field]
     header = {**_HEADER, name: _OTHER[name]} if change else dict(_HEADER)
-    return cache_verdict({"artifact_id": "A", "provenance": header}, "A", _HEADER, invalidate_cli_drift=strict)
+    return cache_verdict({"artifact_id": "A", "provenance": header}, "A", _WANTED, invalidate_cli_drift=strict)
 
 
 def prop_the_projection_rounds_up(measured: int) -> int:
@@ -172,3 +176,49 @@ def prop_the_bulk_run_fits_all_three_caps(tokens: int, nanos: int, seconds: int)
     post: _ == (tokens <= 8500000 and nanos <= 22000000000 and seconds <= 14400)
     """
     return bulk_fits(tokens, nanos, seconds, FULL_RUN)
+
+
+def prop_a_cut_off_call_stays_inside_the_cap(given: int, cached: int, output: int) -> bool:
+    """
+    pre: given >= 0 and cached >= 0 and output >= 0
+    post: _
+    """
+    spent = Usage(given, cached, output)
+    if not may_start_call(spent, 0, 0.0, PILOT_RUN):
+        return True
+    after = spent.plus(CUT_OFF_CALL)
+    return after.tokens <= 300_000 and after.nanos <= 1_000_000_000
+
+
+def prop_a_cut_off_call_costs_its_whole_allowance(given: int, cached: int, output: int) -> Usage:
+    """
+    pre: given >= 0 and cached >= 0 and output >= 0
+    post: _.tokens >= 35000 or _.nanos >= 150000000
+    post: _.tokens >= given + cached + output and _.nanos >= given * 2000 + cached * 200 + output * 10000
+    post: not _.measured
+    """
+    return cut_off_usage(Usage(given, cached, output))
+
+
+def prop_only_a_recorded_author_model_counts_boundary(row: int) -> bool:
+    """
+    pre: 0 <= row <= 5
+    post: _ == (row <= 1)
+    """
+    for number, name in enumerate(("k3.1-pro", "kimi-code/k3.1-pro", None, "", "K3.1-PRO", "kimi-code/k3")):
+        if number == row:
+            entry = {"artifact_id": "A", "provenance": {**_HEADER, "resolved_model_id": name}}
+            return cache_verdict(entry, "A", _WANTED) == "HIT"
+    return False
+
+
+def prop_an_answer_needs_the_author_on_record_boundary(effort: int, model: int, failed: bool) -> bool:
+    """
+    pre: 0 <= effort <= 2 and 0 <= model <= 2
+    post: _ == ((effort == 0 or effort == 1 and failed) and (model == 0 or model == 1 and failed))
+    """
+    for number, name in enumerate(("high", None, "max")):
+        for place, answered in enumerate(("k3.1-pro", None, "kimi-code/k3")):
+            if number == effort and place == model:
+                return answer_refusal(name, answered, failed) == ""
+    return False
