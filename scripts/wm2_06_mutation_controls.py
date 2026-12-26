@@ -397,7 +397,7 @@ CONTROLS = (
             f"{ANSWER}.test_a_number_is_read_with_its_sign_and_its_whole_form", "minus **8.4**"),
     Control("field-reads-on-into-the-next", "A word at the end of one field does not change the next one",
             ANSWERS, "    return \"\\n|\\n\".join(strings(value))", "    return \"\\n\".join(strings(value))",
-            f"{ANSWER}.test_no_field_reads_on_into_the_next", "['The pressure is negative', '5.0 C at the outlet']"),
+            f"{ANSWER}.test_no_field_reads_on_into_the_next", "the number -8.4 is not in the brief"),
     Control("answer-out-of-form-not-counted", "An answer with more than the form it was asked for is counted",
             AUTHOR, "bool(unread) or not in_form(answer, dict.fromkeys(asked, NARRATIVE_FORM))", "bool(unread)",
             f"{ANSWER}.test_a_field_that_nobody_asked_for_is_refused", "('COMPLETE', 0, 2) != ('COMPLETE', 1, 2)"),

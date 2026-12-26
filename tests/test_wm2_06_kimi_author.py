@@ -666,7 +666,7 @@ class AnswerCheckTests(Case):
             doc["knowledge_state"]["structured_facts"].update(on_hold=True, tags=["a"])
             doc["validation_guards"].update(rules)
             leaks.append(doc)
-        for note in ("RELEASE\u201377 comes tomorrow", "RELEASE\u201177 comes tomorrow", "RELE\u200bASE-77 comes tomorrow"):
+        for note in ("RELEASE\u201377 comes tomorrow", "RELEASE\u201177 comes tomorrow", "RELE\u200bASE-77 comes tomorrow", "Hold the\u200b lot"):
             leaks.append(brief())
             leaks[-1]["knowledge_state"]["stale_or_disputed_note"] = note
         odd = brief()
