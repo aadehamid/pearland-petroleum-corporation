@@ -397,11 +397,11 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "integration.v2.finance_outbox.FinanceOutbox.deliver",
             "integration.v2.finance_outbox.recovered",
             "integration.v2.subledger.close_decision",
-            "integration.v2.branch_runtime.BranchRuntime.finance",
-            "integration.v2.branch_runtime.BranchRuntime.advance_to",
-            "integration.v2.branch_runtime.BranchRuntime.checkpoint",
-            "integration.v2.branch_runtime.BranchRuntime.restore",
-            "integration.v2.branch_runtime.BranchRuntime.fork",
+            "generators.v2.branch_runtime.BranchRuntime.finance",
+            "generators.v2.branch_runtime.BranchRuntime.advance_to",
+            "generators.v2.branch_runtime.BranchRuntime.checkpoint",
+            "generators.v2.branch_runtime.BranchRuntime.restore",
+            "generators.v2.branch_runtime.BranchRuntime.fork",
             "integration.v2.fidelity_tiers.handoff_record",
         ),
         uncovered_or_abstracted_labels=(
@@ -2796,7 +2796,7 @@ def replay_wm2_runtime() -> ModelReplayResult:
     from pathlib import Path
 
     from generators.world_kernel import RefineryWorldKernel, TankState, WorldState
-    from integration.v2 import branch_runtime as br
+    from generators.v2 import branch_runtime as br
     from integration.v2 import clocks, fidelity_tiers as ft, finance_outbox as fo, resource_queue as rq
     from integration.v2 import state_authority as sa, subledger as sl, workforce
 

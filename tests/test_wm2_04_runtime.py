@@ -22,16 +22,18 @@ from hypothesis import given, settings, strategies as st
 from generators import realism_skin, world_checkpoint as cut
 from generators.paired_transfer import PairedTransferState
 from generators.time_grid_integrator import IntervalControlState
+from generators.v2 import branch_runtime as br
 from generators.world_kernel import RefineryWorldKernel, TankState, WorldEvent, WorldState
 from integration.outbox_inbox_service import AtomicStagingInboxService
-from integration.v2 import authority, branch_runtime as br, clocks, fidelity_tiers as ft, finance_outbox as fo
+from integration.v2 import authority, clocks, fidelity_tiers as ft, finance_outbox as fo
 from integration.v2 import resource_queue as rq, runtime_records as rr, state_authority as sa, subledger as sl, workforce, world_calendar
 from tests import test_j13_paired_transfers as j13
 
 ROOT = Path(__file__).resolve().parents[1]
 T0 = "2026-05-06T16:00:00.000000Z"
 SLICE = workforce.load_slice()
-RUNTIME_MODULES = ("state_authority", "resource_queue", "finance_outbox", "fidelity_tiers", "branch_runtime", "subledger", "runtime_records")
+COMPANION_MODULES = ("state_authority", "resource_queue", "finance_outbox", "fidelity_tiers", "subledger", "runtime_records")
+RUNTIME_PATHS = ("generators/v2/branch_runtime.py", *(f"integration/v2/{name}.py" for name in COMPANION_MODULES))
 
 
 def at(hours: int, minutes: int = 0) -> str:
@@ -1136,8 +1138,8 @@ class BranchRuntimeTests(WithDatabase):
 
     def test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance(self):
         banned = {"random", "time", "secrets", "uuid", "simpy", "mesa", "idaes", "eventsourcing", "stockpyl", "helics", "python_accounting"}
-        for name in RUNTIME_MODULES:
-            tree = ast.parse((ROOT / "integration" / "v2" / f"{name}.py").read_text(encoding="utf-8"))
+        for name in RUNTIME_PATHS:
+            tree = ast.parse((ROOT / name).read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 imported = [alias.name.split(".")[0] for alias in node.names] if isinstance(node, ast.Import) else \
                     [(node.module or "").split(".")[0]] if isinstance(node, ast.ImportFrom) else []
@@ -1145,7 +1147,7 @@ class BranchRuntimeTests(WithDatabase):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
                         and node.func.attr in ("now", "utcnow", "today", "urandom", "time", "monotonic", "perf_counter"):
                     self.fail(f"{name} reads the host clock or the host's randomness: {node.func.attr}")
-        for name in ("fidelity_tiers", "state_authority", "resource_queue", "runtime_records"):
+        for name in COMPANION_MODULES:
             tree = ast.parse((ROOT / "integration" / "v2" / f"{name}.py").read_text(encoding="utf-8"))
             imported = {(node.module or "").split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)} | \
                 {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}

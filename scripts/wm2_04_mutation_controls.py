@@ -39,7 +39,7 @@ AUTHORITY = "integration/v2/state_authority.py"
 QUEUE = "integration/v2/resource_queue.py"
 OUTBOX = "integration/v2/finance_outbox.py"
 TIERS = "integration/v2/fidelity_tiers.py"
-BRANCH = "integration/v2/branch_runtime.py"
+BRANCH = "generators/v2/branch_runtime.py"
 RECORDS = "integration/v2/runtime_records.py"
 CROSSHAIR = "check_wm2_runtime"
 

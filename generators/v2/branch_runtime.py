@@ -18,6 +18,9 @@ The kernel files are frozen, so everything here stands beside the kernel:
 * ``checkpoint`` seals the kernel and every companion under one SHA-256 manifest,
   ``ppc-branch-checkpoint/1``. ``restore`` and ``fork`` build every part from those bytes or
   build nothing.
+
+The module stands with the generators because it holds the hidden kernel. Its companions in ``integration/v2``
+import no generator, so no integration code reaches the hidden world through them.
 """
 from __future__ import annotations
 

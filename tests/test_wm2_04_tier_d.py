@@ -12,7 +12,8 @@ import unittest
 from pathlib import Path
 
 from generators.fcc_dynamic_dae import U_NOM, simulate_fcc_trajectory
-from integration.v2 import branch_runtime as br, fidelity_tiers as ft, finance_outbox as fo, subledger as sl
+from generators.v2 import branch_runtime as br
+from integration.v2 import fidelity_tiers as ft, finance_outbox as fo, subledger as sl
 from tests.test_wm2_04_runtime import SLICE, at, kernel, queue
 
 

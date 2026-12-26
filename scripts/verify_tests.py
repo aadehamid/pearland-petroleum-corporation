@@ -152,7 +152,7 @@ SUITES = {
                          "deltalake", "duckdb", "pyarrow", "crosshair-tool", "z3-solver"),
                         ("integration/v2/runtime_records.py", "integration/v2/state_authority.py", "integration/v2/resource_queue.py",
                          "integration/v2/subledger.py", "integration/v2/finance_outbox.py",
-                         "integration/v2/fidelity_tiers.py", "integration/v2/branch_runtime.py",
+                         "integration/v2/fidelity_tiers.py", "generators/v2/__init__.py", "generators/v2/branch_runtime.py",
                          "integration/v2/authority.py", "integration/v2/workforce.py",
                          "integration/v2/world_calendar.py", "integration/v2/clocks.py",
                          "integration/outbox_inbox_service.py", "integration/edi_adoption.py", "generators/world_kernel.py",
