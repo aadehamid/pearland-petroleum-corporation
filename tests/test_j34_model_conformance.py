@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""J34 (#152): Replay all eight registered Quint models against Python runtime code.
+"""J34 (#152): Replay the registered Quint models against Python runtime code.
 
 Covers V13 (witness & refusal replay + single-guard Python mutations), V07 (real
 ppc-verification/1 gate integrity), V16 (PO-19 exhaustive BFS 80/308/1,292 + real

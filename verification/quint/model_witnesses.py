@@ -1,4 +1,4 @@
-"""Executable witness replay harness linking all eight Quint specs to Python (J34 / #152).
+"""Executable witness replay harness linking the registered Quint specs to Python (J34 / #152).
 
 Top-level imports stay strictly stdlib-only so CrossHair and lightweight checks can import
 the pure helpers without installing numpy, scipy, pyyaml, or deltalake. Runtime modules are
@@ -2786,7 +2786,7 @@ def replay_wm2_authority() -> ModelReplayResult:
 
 
 def replay_wm2_runtime() -> ModelReplayResult:
-    """Replay the scenario of ``wm2_runtime.qnt`` through the Branch runtime of ``integration.v2``.
+    """Replay the scenario of ``wm2_runtime.qnt`` through the Branch runtime and its companions.
 
     The expected answers are written out by hand from the model. The actual answers come
     from one ``BranchRuntime`` on a real SQLite file in a temporary folder.
@@ -3011,7 +3011,7 @@ def replay_all_models() -> dict[str, ModelReplayResult]:
 
 
 # ---------------------------------------------------------------------------
-# Single-guard Python mutation probe for all 8 models
+# Single-guard Python mutation probe for each registered model
 # ---------------------------------------------------------------------------
 
 
@@ -3181,7 +3181,7 @@ def run_guard_mutation_probe(model: str) -> dict[str, Any]:
 
 
 def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Verify scripts/quint_checks.py declares all 8 full depths and 15 mutants (real ppc-quint.json schema)."""
+    """Verify scripts/quint_checks.py declares the full depth of each model and every mutant (real ppc-quint.json schema)."""
     from scripts import quint_checks
 
     errors: list[str] = []
