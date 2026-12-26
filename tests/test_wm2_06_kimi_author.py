@@ -1309,6 +1309,7 @@ class LiveCallTests(Case):
             for change, reason in ((('api_key = ""', 'api_key = "SECRET"'), "hold api_key"),
                                    (('api_key = ""', 'env = {KIMI_API_KEY = "SECRET"}'), "hold env"),
                                    (('provider = "managed"', 'provider = "managed"\napi_key = "SECRET"'), "hold api_key"),
+                                   (('api_key = ""', 'custom_headers = {Authorization = "SECRET"}'), "hold custom_headers"),
                                    (('[providers.managed.oauth]\nstorage = "file"', ""), "no subscription login"),
                                    (('provider = "managed"', 'provider = "other"'), "no subscription login"),
                                    ((url, 'base_url = "https://api.example.com/v1"'), "another service"),
@@ -1328,6 +1329,29 @@ class LiveCallTests(Case):
             self.login(change=('api_key = ""', 'api_key = "SECRET"'))
             with self.assertRaisesRegex(ka.AuthoringError, "hold api_key"):
                 call("the prompt", 77)
+
+    def test_the_cli_reads_the_settings_folder_that_was_checked(self) -> None:
+        checked, seen = self.root / "home", []
+        def run(command, **options):
+            seen.append(options["env"].get("KIMI_CODE_HOME"))
+            return subprocess.CompletedProcess(command, 1, "", "socket closed")
+        with mock.patch.object(ka, "_find_cli", return_value="kimi"), mock.patch.object(subprocess, "run", run):
+            changed = self.login()
+            call = ka.live_transport(allow_live=True, environ=changed)
+            changed["KIMI_CODE_HOME"] = str(self.root / "another")
+            call("the prompt", 77)
+            (self.root / "user").mkdir()
+            checked.rename(self.root / "user/.kimi-code")
+            with mock.patch.object(Path, "home", return_value=self.root / "user"):
+                for environ in ({"HOME": str(self.root / "another")}, {"KIMI_CODE_HOME": ""}):
+                    ka.live_transport(allow_live=True, environ=environ)("the prompt", 77)
+            before = os.getcwd()
+            self.addCleanup(os.chdir, before)
+            os.chdir(self.root)
+            ka.live_transport(allow_live=True, environ={"KIMI_CODE_HOME": "user/.kimi-code"})("the prompt", 77)
+            os.chdir(before)
+        self.assertEqual([Path(found).resolve() if Path(found or "").is_absolute() else found for found in seen],
+                         [checked.resolve(), *[(self.root / "user/.kimi-code").resolve()] * 3])
 
     def test_the_command_has_no_tools_no_skills_and_a_fixed_effort(self) -> None:
         seen, home = {}, self.root / "home"

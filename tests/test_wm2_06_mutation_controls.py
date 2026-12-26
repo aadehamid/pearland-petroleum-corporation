@@ -17,7 +17,7 @@ NAMED_BY_THE_ISSUE = {
 REQUIRED = NAMED_BY_THE_ISSUE | {
     "future-number-accepted", "fallback-accepted", "other-effort-in-the-header", "other-effort-not-refused",
     "other-model-not-refused", "unrecorded-effort-accepted", "usage-record-model-not-read", "api-key-in-the-environment", "api-key-in-the-settings", "no-subscription-login", "another-service",
-    "login-checked-once", "payment-is-retried", "output-not-capped",
+    "login-checked-once", "another-settings-folder", "payment-is-retried", "output-not-capped",
     "output-cap-over-the-allowance", "cap-checked-after-the-call", "calls-in-flight-not-counted", "full-cap-raised",
     "chunk-allowance-ignored", "late-call-allowed", "thinking-tokens-not-estimated", "resumed-run-forgets-its-cost",
     "cut-off-call-is-free", "timeout-is-free", "raising-transport-is-free", "artifact-cap-ignored",

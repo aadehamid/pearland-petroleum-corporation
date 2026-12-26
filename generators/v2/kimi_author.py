@@ -281,14 +281,19 @@ def require_subscription(environ: Mapping[str, str], home: Path) -> None:
 
 def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS,
                    environ: Mapping[str, str] | None = None) -> Transport:
-    """Return the transport that calls the local Kimi CLI. It is refused under CI and without ``allow_live``."""
-    environ = os.environ if environ is None else environ
+    """Return the transport that calls the local Kimi CLI. It is refused under CI and without ``allow_live``.
+
+    The environment is copied once, and each call names the settings folder that was checked. So the CLI
+    cannot read another folder than the one this function checks and cleans.
+    """
+    environ = dict(os.environ if environ is None else environ)
     guards.require_author(model)
     if allow_live is not True:
         raise AuthoringError("A live call needs allow_live=True")
     if environ.get("CI") or environ.get("GITHUB_ACTIONS"):
         raise AuthoringError("CI never calls Kimi")
-    home = Path(environ.get("KIMI_CODE_HOME") or Path.home() / ".kimi-code")
+    home = Path(environ.get("KIMI_CODE_HOME") or Path.home() / ".kimi-code").absolute()
+    environ["KIMI_CODE_HOME"] = str(home)
     require_subscription(environ, home)
     program = _find_cli()
 
@@ -350,7 +355,7 @@ def provenance_header(version: str, template: str, facts_sha: str, resolved: str
 # --- the cache ------------------------------------------------------------------------------------
 
 def default_cache_dir(environ: Mapping[str, str] | None = None) -> Path:
-    """Return the local folder of the observable cache."""
+    """Return the local folder of the observable cache: the one the variable names, or one in the home of this process."""
     given = (os.environ if environ is None else environ).get(CACHE_DIR_VARIABLE)
     return Path(given) if given else Path.home() / ".cache" / "ppc" / "kimi_v2"
 
