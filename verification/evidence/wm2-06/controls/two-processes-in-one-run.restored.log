@@ -1,0 +1,13 @@
+control: two-processes-in-one-run
+claim: One process holds a run
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CapTests.test_one_process_holds_a_run
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_one_process_holds_a_run (tests.test_wm2_06_kimi_author.CapTests.test_one_process_holds_a_run) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.294s
+
+OK

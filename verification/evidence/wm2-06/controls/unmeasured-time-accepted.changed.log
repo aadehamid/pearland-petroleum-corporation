@@ -1,0 +1,27 @@
+control: unmeasured-time-accepted
+claim: A time that is no number gives no projection
+file: generators/v2/kimi_gate0.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_figures_that_were_not_measured_give_no_projection
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_figures_that_were_not_measured_give_no_projection (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_figures_that_were_not_measured_give_no_projection) ... FAIL
+
+======================================================================
+FAIL: test_figures_that_were_not_measured_give_no_projection (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_figures_that_were_not_measured_give_no_projection)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 178, in test_figures_that_were_not_measured_give_no_projection
+    self.assertEqual(self.results(), {"extrapolation": "NOT_ESTABLISHED"}, seconds)
+AssertionError: {'extrapolation': 'FAIL'} != {'extrapolation': 'NOT_ESTABLISHED'}
+- {'extrapolation': 'FAIL'}
+?                    ^  ^
+
++ {'extrapolation': 'NOT_ESTABLISHED'}
+?                    ^^^^^^^ ++ ^^^^
+ : -1.0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.039s
+
+FAILED (failures=1)

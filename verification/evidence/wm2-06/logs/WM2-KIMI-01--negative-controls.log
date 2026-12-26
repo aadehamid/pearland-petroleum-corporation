@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: 7600e251177bb113b7fdad248fc60574d5975395
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-b0frwxgs/controls
+revision: 722a3888cce10064289dd69d40fcc452e69337e6
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-tfdhan5z/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -26,7 +26,7 @@ exit code: 0
   ok    thinking-tokens-not-estimated · A call without reported tokens is charged 9,000 thinking tokens
   ok    resumed-run-forgets-its-cost · A resumed run goes on counting
   ok    cut-off-call-is-free · A call that was cut off is charged its whole allowance
-  ok    timeout-is-free · A call that timed out is charged
+  ok    timeout-is-free · A call that timed out is charged its whole allowance, whatever it had reported by then
   ok    raising-transport-is-free · A call whose transport raised is charged
   ok    artifact-cap-ignored · A list longer than the cap starts nothing
   ok    more-workers-without-the-flag · More than four workers need the flag
@@ -47,7 +47,7 @@ exit code: 0
   ok    session-left-behind · The session file, which holds the prompt, is deleted
   ok    changed-facts-reuse-the-entry · A change of the facts is a miss
   ok    hand-edited-entry-accepted · An entry is checked again when it is read
-  ok    cache-in-a-tracked-folder · No cache lands in a folder that Git tracks
+  ok    cache-in-a-tracked-folder · No cache lands in a working tree of Git
   ok    hidden-marker-in-the-open-cache · The observable cache takes no hidden marker
   ok    hidden-ledger-in-the-open-cache · The hidden ledger goes to the hidden cache only
   ok    ledger-names-an-unknown-artifact · The hidden ledger names artifacts of the run only
@@ -58,7 +58,40 @@ exit code: 0
   ok    projection-over-the-cap-accepted · The bulk run must fit all three caps
   ok    projection-rounded-down · The projection rounds up
   ok    retries-of-half-the-chunks-accepted · At most a quarter of the chunks may need another attempt
-55 of 55 negative controls failed before the change was undone and passed after it.
+  ok    retry-note-repeats-a-secret · No retry note repeats what a document of the chunk may not know
+  ok    message-names-the-token · No message names a token from after the cutoff
+  ok    batch-key-not-checked · The name of the batch is checked like the rest of the brief
+  ok    sign-ignored · A number that changed its sign is refused
+  ok    exponent-ignored · A number is read with its power of ten
+  ok    other-digits-accepted · A digit outside 0 to 9 is refused
+  ok    unknown-identifier-accepted · An identifier that is not in the brief is refused
+  ok    text-fact-not-looked-for · A text to cite must stand in the answer, not only its digits
+  ok    shape-not-checked · An answer of another shape is refused
+  ok    thinking-behind-an-escape · Thinking text is found in the decoded answer
+  ok    short-planning-line-accepted · A short line that plans the answer counts as thinking
+  ok    prompt-words-accepted · A narrative that names a field of the prompt is refused
+  ok    unrecorded-model-in-the-header · An entry whose model was not recorded does not count
+  ok    later-line-hides-another-model · Another model in one line of the stream is not hidden by a later line
+  ok    missing-model-overlooked · One usage record without a model makes the model unknown
+  ok    cut-off-charge-over-the-reservation · The charge of a cut-off call is what was reserved for it
+  ok    part-of-the-tokens-taken-as-all · A part of the tokens does not lower the charge of a cut-off call
+  ok    failed-call-that-ran-is-free · A failed call with a sign that the model worked is charged
+  ok    two-processes-in-one-run · One process holds a run
+  ok    incomplete-ledger-accepted · A run ledger with a missing or negative field stops the run
+  ok    failed-reservation-stays-open · A call that could not be written down is not in flight
+  ok    stop-between-check-and-reservation · No stop comes between the check and the reservation of a call
+  ok    lasting-failure-stops-one-chunk · Four waits that did not help stop the run
+  ok    failures-counted-per-chunk · Five failures in a row stop the run, also over several chunks
+  ok    marker-behind-an-escape · A file the cache did not write in this form is not uploaded
+  ok    entry-without-a-field-accepted · An entry holds exactly its four fields
+  ok    cache-follows-a-link · The folder of a cache is no link
+  ok    ledger-in-the-open-cache-by-hand · An entry of the hidden ledger does not count in the observable cache
+  ok    gaps-of-the-pilot-ignored · A pilot with a cached or missing document passes no gate but the first
+  ok    ledger-call-not-judged · The model of the hidden ledger counts for the pilot
+  ok    unmeasured-time-accepted · A time that is no number gives no projection
+  ok    stopped-ledger-reported-as-complete · A pilot whose hidden ledger stopped is not complete
+  ok    hidden-context-checked-too-late · A hidden context that is not usable costs nothing
+88 of 88 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

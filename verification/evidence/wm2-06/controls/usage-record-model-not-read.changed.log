@@ -11,11 +11,11 @@ test_the_model_is_read_from_the_usage_record_too (tests.test_wm2_06_kimi_author.
 FAIL: test_the_model_is_read_from_the_usage_record_too (tests.test_wm2_06_kimi_author.SessionTests.test_the_model_is_read_from_the_usage_record_too)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 425, in test_the_model_is_read_from_the_usage_record_too
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 622, in test_the_model_is_read_from_the_usage_record_too
     self.assertEqual(ka.take_session(self.root / "home", self.NAME)["resolved_model_id"], g.AUTHOR_ALIAS)
 AssertionError: None != 'kimi-code/k3.1-pro'
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

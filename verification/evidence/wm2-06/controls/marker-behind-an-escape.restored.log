@@ -1,0 +1,13 @@
+control: marker-behind-an-escape
+claim: A file the cache did not write in this form is not uploaded
+file: generators/v2/kimi_cache_sync.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CacheSyncTests.test_one_unsound_file_stops_the_upload
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_one_unsound_file_stops_the_upload (tests.test_wm2_06_kimi_author.CacheSyncTests.test_one_unsound_file_stops_the_upload) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.044s
+
+OK

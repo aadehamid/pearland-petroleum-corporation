@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/author-tests
-revision: 7600e251177bb113b7fdad248fc60574d5975395
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0
+revision: 722a3888cce10064289dd69d40fcc452e69337e6
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
 
@@ -9,10 +9,19 @@ test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheck
 test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_or_invented_number_is_refused) ... ok
 test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_fact_to_cite_must_be_cited) ... ok
 test_a_hidden_marker_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_hidden_marker_is_refused) ... ok
+test_a_number_is_read_with_its_sign_and_its_whole_form (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_number_is_read_with_its_sign_and_its_whole_form) ... ok
 test_a_sound_answer_passes (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_sound_answer_passes) ... ok
+test_an_answer_of_another_shape_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_of_another_shape_is_refused) ... ok
+test_an_identifier_that_is_not_in_the_brief_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused) ... ok
+test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_another_form_of_a_number_does_not_pass) ... ok
 test_no_prompt_mixes_two_cutoffs (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_prompt_mixes_two_cutoffs) ... ok
+test_no_retry_note_or_report_repeats_what_the_author_may_not_know (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_retry_note_or_report_repeats_what_the_author_may_not_know)
+Also not what another document of the same chunk may not know. ... ok
+test_text_facts_are_cited_as_given (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_facts_are_cited_as_given) ... ok
+test_the_answer_gets_plain_punctuation (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_answer_gets_plain_punctuation) ... ok
 test_the_guards_are_not_in_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_guards_are_not_in_the_prompt) ... ok
 test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_in_an_answer_is_refused) ... ok
+test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt) ... ok
 test_what_came_after_the_cutoff_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_what_came_after_the_cutoff_is_refused) ... ok
 test_a_copy_that_differs_is_reported (tests.test_wm2_06_kimi_author.CacheSyncTests.test_a_copy_that_differs_is_reported) ... ok
 test_an_unsound_remote_entry_is_not_taken (tests.test_wm2_06_kimi_author.CacheSyncTests.test_an_unsound_remote_entry_is_not_taken) ... ok
@@ -20,6 +29,7 @@ test_entries_go_to_their_prefix_and_come_back (tests.test_wm2_06_kimi_author.Cac
 test_no_cache_goes_to_the_other_bucket (tests.test_wm2_06_kimi_author.CacheSyncTests.test_no_cache_goes_to_the_other_bucket) ... ok
 test_one_unsound_file_stops_the_upload (tests.test_wm2_06_kimi_author.CacheSyncTests.test_one_unsound_file_stops_the_upload) ... ok
 test_a_changed_fact_or_a_new_rule_is_a_miss (tests.test_wm2_06_kimi_author.CacheTests.test_a_changed_fact_or_a_new_rule_is_a_miss) ... ok
+test_a_link_does_not_lead_the_cache_elsewhere (tests.test_wm2_06_kimi_author.CacheTests.test_a_link_does_not_lead_the_cache_elsewhere) ... ok
 test_a_second_run_pays_nothing_and_keeps_the_first_provenance (tests.test_wm2_06_kimi_author.CacheTests.test_a_second_run_pays_nothing_and_keeps_the_first_provenance) ... ok
 test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again) ... ok
 test_each_cache_has_its_own_bucket_prefix (tests.test_wm2_06_kimi_author.CacheTests.test_each_cache_has_its_own_bucket_prefix) ... ok
@@ -27,18 +37,26 @@ test_no_cache_lands_in_a_tracked_folder (tests.test_wm2_06_kimi_author.CacheTest
 test_the_header_decides_whether_an_entry_counts (tests.test_wm2_06_kimi_author.CacheTests.test_the_header_decides_whether_an_entry_counts) ... ok
 test_the_observable_cache_takes_no_hidden_text (tests.test_wm2_06_kimi_author.CacheTests.test_the_observable_cache_takes_no_hidden_text) ... ok
 test_a_call_starts_only_when_its_whole_allowance_fits (tests.test_wm2_06_kimi_author.CapTests.test_a_call_starts_only_when_its_whole_allowance_fits) ... ok
+test_a_call_that_could_not_be_written_down_does_not_start (tests.test_wm2_06_kimi_author.CapTests.test_a_call_that_could_not_be_written_down_does_not_start) ... ok
 test_a_call_that_was_cut_off_is_charged_its_whole_allowance (tests.test_wm2_06_kimi_author.CapTests.test_a_call_that_was_cut_off_is_charged_its_whole_allowance) ... ok
 test_a_chunk_warns_and_then_stops (tests.test_wm2_06_kimi_author.CapTests.test_a_chunk_warns_and_then_stops) ... ok
 test_a_list_past_the_artifact_cap_starts_nothing (tests.test_wm2_06_kimi_author.CapTests.test_a_list_past_the_artifact_cap_starts_nothing) ... ok
+test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call (tests.test_wm2_06_kimi_author.CapTests.test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call) ... ok
 test_a_run_ledger_that_cannot_be_read_stops_the_run (tests.test_wm2_06_kimi_author.CapTests.test_a_run_ledger_that_cannot_be_read_stops_the_run) ... ok
 test_a_run_stops_before_its_cap_and_keeps_what_it_checked (tests.test_wm2_06_kimi_author.CapTests.test_a_run_stops_before_its_cap_and_keeps_what_it_checked) ... ok
+test_counts_that_are_unsound_open_no_call (tests.test_wm2_06_kimi_author.CapTests.test_counts_that_are_unsound_open_no_call) ... ok
+test_no_call_starts_after_a_stop (tests.test_wm2_06_kimi_author.CapTests.test_no_call_starts_after_a_stop)
+A stop that comes between the check and the reservation of another worker still counts. ... ok
+test_one_process_holds_a_run (tests.test_wm2_06_kimi_author.CapTests.test_one_process_holds_a_run) ... ok
 test_the_caps_are_the_locked_ones (tests.test_wm2_06_kimi_author.CapTests.test_the_caps_are_the_locked_ones) ... ok
 test_the_output_of_a_call_is_capped_inside_its_allowance (tests.test_wm2_06_kimi_author.CapTests.test_the_output_of_a_call_is_capped_inside_its_allowance) ... ok
 test_the_price_and_the_estimate (tests.test_wm2_06_kimi_author.CapTests.test_the_price_and_the_estimate) ... ok
 test_the_time_cap_shortens_the_last_call (tests.test_wm2_06_kimi_author.CapTests.test_the_time_cap_shortens_the_last_call) ... ok
 test_workers_stay_at_four_without_the_flag (tests.test_wm2_06_kimi_author.CapTests.test_workers_stay_at_four_without_the_flag) ... ok
+test_a_context_that_is_not_usable_costs_nothing (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_context_that_is_not_usable_costs_nothing) ... ok
 test_a_wrong_ledger_is_never_written (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_wrong_ledger_is_never_written) ... ok
 test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent) ... ok
+test_thinking_text_in_the_ledger_is_counted (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_thinking_text_in_the_ledger_is_counted) ... ok
 test_a_failed_program_is_sorted (tests.test_wm2_06_kimi_author.LiveCallTests.test_a_failed_program_is_sorted) ... ok
 test_a_long_prompt_is_not_sent (tests.test_wm2_06_kimi_author.LiveCallTests.test_a_long_prompt_is_not_sent) ... ok
 test_nothing_is_called_by_default_or_under_ci (tests.test_wm2_06_kimi_author.LiveCallTests.test_nothing_is_called_by_default_or_under_ci) ... ok
@@ -49,28 +67,38 @@ test_a_chunk_past_its_allowance_makes_no_further_call (tests.test_wm2_06_kimi_au
 test_a_rate_limit_that_stays_stops_the_run_for_later (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_that_stays_stops_the_run_for_later) ... ok
 test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone) ... ok
 test_a_timeout_is_paid_for (tests.test_wm2_06_kimi_author.RetryTests.test_a_timeout_is_paid_for) ... ok
+test_a_transient_failure_that_stays_stops_the_run (tests.test_wm2_06_kimi_author.RetryTests.test_a_transient_failure_that_stays_stops_the_run) ... ok
 test_a_transport_that_raises_is_charged_a_whole_allowance (tests.test_wm2_06_kimi_author.RetryTests.test_a_transport_that_raises_is_charged_a_whole_allowance) ... ok
 test_a_wave_holds_forty_chunks_and_a_stop_ends_the_run (tests.test_wm2_06_kimi_author.RetryTests.test_a_wave_holds_forty_chunks_and_a_stop_ends_the_run) ... ok
 test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone) ... ok
 test_a_wrong_login_or_model_stops_the_run (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_login_or_model_stops_the_run) ... ok
 test_an_exhausted_window_stops_at_once_and_writes_no_part (tests.test_wm2_06_kimi_author.RetryTests.test_an_exhausted_window_stops_at_once_and_writes_no_part) ... ok
 test_failures_are_sorted (tests.test_wm2_06_kimi_author.RetryTests.test_failures_are_sorted) ... ok
+test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first (tests.test_wm2_06_kimi_author.RetryTests.test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first) ... ok
 test_the_backoff_steps (tests.test_wm2_06_kimi_author.RetryTests.test_the_backoff_steps) ... ok
 test_a_call_at_another_effort_is_refused_and_still_counted (tests.test_wm2_06_kimi_author.SessionTests.test_a_call_at_another_effort_is_refused_and_still_counted) ... ok
 test_a_failed_call_that_was_thinking_is_charged (tests.test_wm2_06_kimi_author.SessionTests.test_a_failed_call_that_was_thinking_is_charged) ... ok
+test_a_failed_call_with_a_sign_of_work_is_charged (tests.test_wm2_06_kimi_author.SessionTests.test_a_failed_call_with_a_sign_of_work_is_charged) ... ok
+test_a_late_call_keeps_its_whole_charge (tests.test_wm2_06_kimi_author.SessionTests.test_a_late_call_keeps_its_whole_charge) ... ok
+test_a_record_without_a_model_or_an_effort_makes_it_unknown (tests.test_wm2_06_kimi_author.SessionTests.test_a_record_without_a_model_or_an_effort_makes_it_unknown) ... ok
 test_an_answer_of_another_model_is_refused_and_still_counted (tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_of_another_model_is_refused_and_still_counted) ... ok
 test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge (tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge) ... ok
+test_an_unreadable_session_is_not_made_good_by_the_stream (tests.test_wm2_06_kimi_author.SessionTests.test_an_unreadable_session_is_not_made_good_by_the_stream) ... ok
+test_every_transport_is_held_to_the_model_and_the_effort (tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort) ... ok
 test_one_unreadable_record_makes_the_tokens_unknown (tests.test_wm2_06_kimi_author.SessionTests.test_one_unreadable_record_makes_the_tokens_unknown) ... ok
 test_only_a_call_of_this_module_may_be_deleted (tests.test_wm2_06_kimi_author.SessionTests.test_only_a_call_of_this_module_may_be_deleted) ... ok
 test_the_model_is_read_from_the_usage_record_too (tests.test_wm2_06_kimi_author.SessionTests.test_the_model_is_read_from_the_usage_record_too) ... ok
 test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted (tests.test_wm2_06_kimi_author.SessionTests.test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted) ... ok
+test_a_later_line_does_not_hide_another_model (tests.test_wm2_06_kimi_author.StreamTests.test_a_later_line_does_not_hide_another_model) ... ok
 test_no_answer_is_a_transient_failure (tests.test_wm2_06_kimi_author.StreamTests.test_no_answer_is_a_transient_failure) ... ok
 test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart (tests.test_wm2_06_kimi_author.StreamTests.test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart) ... ok
 test_tokens_that_cannot_be_read_are_estimated (tests.test_wm2_06_kimi_author.StreamTests.test_tokens_that_cannot_be_read_are_estimated) ... ok
 test_a_cached_document_measures_nothing (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_a_cached_document_measures_nothing) ... ok
+test_a_part_of_the_pilot_passes_no_gate_but_the_first (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_a_part_of_the_pilot_passes_no_gate_but_the_first) ... ok
 test_a_sound_pilot_opens_the_bulk_run (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_a_sound_pilot_opens_the_bulk_run) ... ok
 test_coverage_needs_every_format_locator_note_and_future_test (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_coverage_needs_every_format_locator_note_and_future_test) ... ok
 test_estimated_tokens_do_not_open_the_bulk_run (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_estimated_tokens_do_not_open_the_bulk_run) ... ok
+test_figures_that_were_not_measured_give_no_projection (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_figures_that_were_not_measured_give_no_projection) ... ok
 test_one_chunk_of_four_may_need_one_further_attempt (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_one_chunk_of_four_may_need_one_further_attempt) ... ok
 test_the_bulk_run_must_fit_all_three_caps (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_bulk_run_must_fit_all_three_caps) ... ok
 test_the_effort_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_effort_gate) ... ok
@@ -81,13 +109,17 @@ test_the_reasoning_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_reason
 test_the_validation_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_validation_gate) ... ok
 test_totals_are_rounded_up_and_checked (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_totals_are_rounded_up_and_checked) ... ok
 test_a_dear_model_does_not_pass (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_dear_model_does_not_pass) ... ok
+test_a_hidden_context_that_is_not_usable_costs_nothing (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_hidden_context_that_is_not_usable_costs_nothing) ... ok
+test_a_ledger_that_stops_gives_the_receipt_its_status (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_ledger_that_stops_gives_the_receipt_its_status) ... ok
 test_a_resumed_pilot_cannot_pass (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_resumed_pilot_cannot_pass) ... ok
 test_a_sound_pilot_passes_and_its_receipt_holds_no_text (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_sound_pilot_passes_and_its_receipt_holds_no_text) ... ok
 test_a_stopped_pilot_asks_for_no_ledger (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_stopped_pilot_asks_for_no_ledger) ... ok
 test_the_command_calls_nothing_without_live (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_command_calls_nothing_without_live) ... ok
+test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_06_mutation_controls.NegativeControls.test_a_control_that_proves_nothing_is_reported_on_this_copy_too) ... ok
+test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 80 tests in 0.882s
+Ran 110 tests in 320.622s
 
 OK
 

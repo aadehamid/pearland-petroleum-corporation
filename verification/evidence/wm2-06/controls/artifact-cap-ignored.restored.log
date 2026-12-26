@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_list_past_the_artifact_cap_starts_nothing (tests.test_wm2_06_kimi_author.CapTests.test_a_list_past_the_artifact_cap_starts_nothing) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.008s
 
 OK

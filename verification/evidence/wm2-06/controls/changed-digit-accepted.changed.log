@@ -1,6 +1,6 @@
 control: changed-digit-accepted
 claim: A number that is not in the brief is refused
-file: generators/v2/kimi_author.py
+file: generators/v2/kimi_answers.py
 stage: changed
 detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_or_invented_number_is_refused
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -11,7 +11,7 @@ test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.Answ
 FAIL: test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_or_invented_number_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 321, in test_a_changed_or_invented_number_is_refused
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 416, in test_a_changed_or_invented_number_is_refused
     self.assertEqual(found, [f"the number {number} is not in the brief"])
 AssertionError: Lists differ: [] != ['the number 8.5 is not in the brief']
 
@@ -23,6 +23,6 @@ First extra element 0:
 + ['the number 8.5 is not in the brief']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

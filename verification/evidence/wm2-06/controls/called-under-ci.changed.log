@@ -11,12 +11,12 @@ test_nothing_is_called_by_default_or_under_ci (tests.test_wm2_06_kimi_author.Liv
 FAIL: test_nothing_is_called_by_default_or_under_ci (tests.test_wm2_06_kimi_author.LiveCallTests.test_nothing_is_called_by_default_or_under_ci)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 678, in test_nothing_is_called_by_default_or_under_ci
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 974, in test_nothing_is_called_by_default_or_under_ci
     with self.assertRaisesRegex(ka.AuthoringError, reason):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.006s
 
 FAILED (failures=1)

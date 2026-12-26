@@ -1,6 +1,6 @@
 control: guards-shown-to-the-model
 claim: The prompt does not name what the author must not know
-file: generators/v2/kimi_author.py
+file: generators/v2/kimi_answers.py
 stage: restored
 detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_guards_are_not_in_the_prompt
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_guards_are_not_in_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_guards_are_not_in_the_prompt) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 OK

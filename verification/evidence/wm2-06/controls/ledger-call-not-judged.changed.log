@@ -1,0 +1,23 @@
+control: ledger-call-not-judged
+claim: The model of the hidden ledger counts for the pilot
+file: generators/v2/kimi_gate0.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_live_model_gate
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_live_model_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_live_model_gate) ... FAIL
+
+======================================================================
+FAIL: test_the_live_model_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_live_model_gate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 105, in test_the_live_model_gate
+    self.assertEqual(self.results(), {"live_model": result}, (chunk, model))
+AssertionError: {} != {'live_model': 'FAIL'}
+- {}
++ {'live_model': 'FAIL'} : (4, 'k3')
+
+----------------------------------------------------------------------
+Ran 1 test in 0.059s
+
+FAILED (failures=1)

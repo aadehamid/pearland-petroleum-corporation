@@ -1,0 +1,22 @@
+control: cache-follows-a-link
+claim: The folder of a cache is no link
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CacheTests.test_a_link_does_not_lead_the_cache_elsewhere
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_link_does_not_lead_the_cache_elsewhere (tests.test_wm2_06_kimi_author.CacheTests.test_a_link_does_not_lead_the_cache_elsewhere) ... FAIL
+
+======================================================================
+FAIL: test_a_link_does_not_lead_the_cache_elsewhere (tests.test_wm2_06_kimi_author.CacheTests.test_a_link_does_not_lead_the_cache_elsewhere)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 875, in test_a_link_does_not_lead_the_cache_elsewhere
+    with self.assertRaisesRegex(ka.AuthoringError, "is no link"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AuthoringError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

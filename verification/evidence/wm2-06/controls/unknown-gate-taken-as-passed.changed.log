@@ -11,13 +11,13 @@ test_the_effort_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_effort_ga
 FAIL: test_the_effort_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_effort_gate)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 99, in test_the_effort_gate
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 125, in test_the_effort_gate
     self.assertEqual(self.results(), {"effort": result}, efforts)
 AssertionError: {} != {'effort': 'NOT_ESTABLISHED'}
 - {}
-+ {'effort': 'NOT_ESTABLISHED'} : ['high', 'high', 'high', 'high', None]
++ {'effort': 'NOT_ESTABLISHED'} : [None, 'high']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.009s
 
 FAILED (failures=1)

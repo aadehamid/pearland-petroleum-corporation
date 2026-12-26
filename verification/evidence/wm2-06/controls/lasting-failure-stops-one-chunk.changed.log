@@ -1,0 +1,32 @@
+control: lasting-failure-stops-one-chunk
+claim: Four waits that did not help stop the run
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_that_stays_stops_the_run_for_later
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_rate_limit_that_stays_stops_the_run_for_later (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_that_stays_stops_the_run_for_later) ... FAIL
+
+======================================================================
+FAIL: test_a_rate_limit_that_stays_stops_the_run_for_later (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_that_stays_stops_the_run_for_later)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 316, in test_a_rate_limit_that_stays_stops_the_run_for_later
+    self.assertEqual((report.status, report.exit_code, len(script.prompts), self.waits), (ka.RESUME_LATER, 75, 5, [15.0, 30.0, 60.0, 120.0]))
+AssertionError: Tuples differ: ('INCOMPLETE', 4, 5, [15.0, 30.0, 60.0, 120.0]) != ('RESUME_LATER', 75, 5, [15.0, 30.0, 60.0, 120.0])
+
+First differing element 0:
+'INCOMPLETE'
+'RESUME_LATER'
+
+- ('INCOMPLETE', 4, 5, [15.0, 30.0, 60.0, 120.0])
+?   ^^^^ ^ ^     ^^^
+
++ ('RESUME_LATER', 75, 5, [15.0, 30.0, 60.0, 120.0])
+?   ^^^^ ^^ ^  +   ^  +++
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.012s
+
+FAILED (failures=1)

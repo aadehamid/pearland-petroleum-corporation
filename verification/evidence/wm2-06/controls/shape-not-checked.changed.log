@@ -1,0 +1,21 @@
+control: shape-not-checked
+claim: An answer of another shape is refused
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_of_another_shape_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_answer_of_another_shape_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_of_another_shape_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_an_answer_of_another_shape_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_of_another_shape_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 459, in test_an_answer_of_another_shape_is_refused
+    self.assertEqual(len(ka.narrative_problems(brief(), narrative(**change))), 1, change)
+AssertionError: 0 != 1 : {'body_paragraphs': 'ab'}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+FAILED (failures=1)

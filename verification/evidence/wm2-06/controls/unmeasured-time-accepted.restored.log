@@ -1,0 +1,13 @@
+control: unmeasured-time-accepted
+claim: A time that is no number gives no projection
+file: generators/v2/kimi_gate0.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_figures_that_were_not_measured_give_no_projection
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_figures_that_were_not_measured_give_no_projection (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_figures_that_were_not_measured_give_no_projection) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.050s
+
+OK

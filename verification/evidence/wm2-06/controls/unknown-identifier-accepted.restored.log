@@ -1,0 +1,13 @@
+control: unknown-identifier-accepted
+claim: An identifier that is not in the brief is refused
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_identifier_that_is_not_in_the_brief_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+OK

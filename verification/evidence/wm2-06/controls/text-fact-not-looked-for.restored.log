@@ -1,0 +1,13 @@
+control: text-fact-not-looked-for
+claim: A text to cite must stand in the answer, not only its digits
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_facts_are_cited_as_given
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_text_facts_are_cited_as_given (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_facts_are_cited_as_given) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK

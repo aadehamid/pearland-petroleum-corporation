@@ -1,0 +1,28 @@
+control: failures-counted-per-chunk
+claim: Five failures in a row stop the run, also over several chunks
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first (tests.test_wm2_06_kimi_author.RetryTests.test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first) ... FAIL
+
+======================================================================
+FAIL: test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first (tests.test_wm2_06_kimi_author.RetryTests.test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 330, in test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first
+    self.assertEqual((report.status, len(script.prompts), self.waits), (ka.RESUME_LATER, 5, [15.0, 15.0]))
+AssertionError: Tuples differ: ('INCOMPLETE', 8, [15.0, 15.0, 15.0, 15.0]) != ('RESUME_LATER', 5, [15.0, 15.0])
+
+First differing element 0:
+'INCOMPLETE'
+'RESUME_LATER'
+
+- ('INCOMPLETE', 8, [15.0, 15.0, 15.0, 15.0])
++ ('RESUME_LATER', 5, [15.0, 15.0])
+
+----------------------------------------------------------------------
+Ran 1 test in 0.066s
+
+FAILED (failures=1)

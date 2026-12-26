@@ -1,0 +1,28 @@
+control: unknown-identifier-accepted
+claim: An identifier that is not in the brief is refused
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_identifier_that_is_not_in_the_brief_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_an_identifier_that_is_not_in_the_brief_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 436, in test_an_identifier_that_is_not_in_the_brief_is_refused
+    self.assertEqual(found, ["the identifier k-201 is not in the brief"])
+AssertionError: Lists differ: [] != ['the identifier k-201 is not in the brief']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'the identifier k-201 is not in the brief'
+
+- []
++ ['the identifier k-201 is not in the brief']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)
