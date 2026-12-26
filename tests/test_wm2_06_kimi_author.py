@@ -88,6 +88,16 @@ def failure(kind: str, message: str = "") -> ka.CallResult:
     return ka.CallResult(failure=kind, message=message)
 
 
+SETTINGS = """[models."kimi-code/k3.1-pro"]
+provider = "managed"
+[providers.managed]
+api_key = ""
+base_url = "https://api.kimi.com/coding/v1"
+[providers.managed.oauth]
+storage = "file"
+"""
+
+
 class Case(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
@@ -95,6 +105,17 @@ class Case(unittest.TestCase):
         self.root = Path(folder.name)
         self.clock, self.waits, self.ledger = 0.0, [], None
         self.addCleanup(lambda: self.ledger and self.ledger.close())
+
+    def login(self, **changes: str) -> dict[str, str]:
+        """Write the settings of a CLI that uses the subscription login, and return the environment that finds them."""
+        home = self.root / "home"
+        home.mkdir(parents=True, exist_ok=True)
+        text = SETTINGS
+        for old, new in changes.values():
+            self.assertIn(old, text)
+            text = text.replace(old, new)
+        (home / "config.toml").write_text(text, encoding="utf-8")
+        return {"KIMI_CODE_HOME": str(home)}
 
     def sleep(self, seconds: float) -> None:
         self.waits.append(seconds)
@@ -408,6 +429,8 @@ class RetryTests(Case):
     def test_failures_are_sorted(self) -> None:
         for message, late, kind in (("HTTP 429 Too Many Requests", False, g.RATE_LIMITED), ("rate-limit", False, g.RATE_LIMITED),
                                     ("429: 5-hour window used up", False, g.WINDOW_EXHAUSTED), ("quota exceeded", False, g.WINDOW_EXHAUSTED),
+                                    ("HTTP 402: quota", False, g.FATAL), ("Payment Required", False, g.FATAL), ("insufficient balance", False, g.FATAL),
+                                    ("not enough credits", False, g.FATAL), ("an API key is required", False, g.FATAL),
                                     ("401 Unauthorized", False, g.FATAL), ("model kimi-code/x not found", False, g.FATAL),
                                     ("connection reset", False, g.TRANSIENT), ("", False, g.TRANSIENT), ("quota", True, g.TRANSIENT)):
             self.assertEqual(g.failure_class(message, late), kind, message)
@@ -897,7 +920,7 @@ class SessionTests(Case):
         def kept(prompt: str, seconds: int) -> ka.CallResult:
             self.results.append(call(prompt, seconds))
             return self.results[-1]
-        environ = {"KIMI_CODE_HOME": str(self.root / "home")}
+        environ = self.login()
         with mock.patch.object(ka, "_find_cli", return_value="kimi"), mock.patch.object(subprocess, "run", run):
             call = ka.live_transport(allow_live=True, environ=environ)
             report = self.author(kept).run([brief()])
@@ -1274,6 +1297,38 @@ class LiveCallTests(Case):
             with self.assertRaises(g.ModelRefused):
                 ka.live_transport(allow_live=True, model="kimi-code/k3", environ={})
 
+    def test_only_the_subscription_login_is_used(self) -> None:
+        url = 'base_url = "https://api.kimi.com/coding/v1"'
+        with mock.patch.object(ka, "_find_cli", return_value="kimi"), \
+                mock.patch.object(subprocess, "run", side_effect=AssertionError("a program was started")):
+            ka.live_transport(allow_live=True, environ=self.login())
+            for name in ("KIMI_API_KEY", "MOONSHOT_API_KEY", "KIMI_MODEL_API_KEY", "KIMI_BASE_URL", "KIMI_CODE_BASE_URL", "KIMI_CODE_OAUTH_HOST"):
+                with self.assertRaisesRegex(ka.AuthoringError, f"{name} is set") as caught:
+                    ka.live_transport(allow_live=True, environ={**self.login(), name: "SECRET"})
+                self.assertNotIn("SECRET", str(caught.exception))
+            for change, reason in ((('api_key = ""', 'api_key = "SECRET"'), "hold api_key"),
+                                   (('api_key = ""', 'env = {KIMI_API_KEY = "SECRET"}'), "hold env"),
+                                   (('provider = "managed"', 'provider = "managed"\napi_key = "SECRET"'), "hold api_key"),
+                                   (('[providers.managed.oauth]\nstorage = "file"', ""), "no subscription login"),
+                                   (('provider = "managed"', 'provider = "other"'), "no subscription login"),
+                                   ((url, 'base_url = "https://api.example.com/v1"'), "another service"),
+                                   (('provider = "managed"', 'provider = "managed"\nbase_url = "https://api.example.com"'), "another service")):
+                with self.assertRaisesRegex(ka.AuthoringError, reason) as caught:
+                    ka.live_transport(allow_live=True, environ=self.login(change=change))
+                self.assertNotIn("SECRET", str(caught.exception))
+            for text in (None, "not = [toml"):
+                (self.root / "home/config.toml").unlink() if text is None else (self.root / "home/config.toml").write_text(text)
+                with self.assertRaisesRegex(ka.AuthoringError, "not established"):
+                    ka.live_transport(allow_live=True, environ={"KIMI_CODE_HOME": str(self.root / "home")})
+
+    def test_the_login_is_checked_before_each_call(self) -> None:
+        with mock.patch.object(ka, "_find_cli", return_value="kimi"), \
+                mock.patch.object(subprocess, "run", side_effect=AssertionError("a program was started")):
+            call = ka.live_transport(allow_live=True, environ=self.login())
+            self.login(change=('api_key = ""', 'api_key = "SECRET"'))
+            with self.assertRaisesRegex(ka.AuthoringError, "hold api_key"):
+                call("the prompt", 77)
+
     def test_the_command_has_no_tools_no_skills_and_a_fixed_effort(self) -> None:
         seen, home = {}, self.root / "home"
         def run(command, **options):
@@ -1288,7 +1343,7 @@ class LiveCallTests(Case):
             (folder / "wire.jsonl").write_text(json.dumps({"type": "profile.bind", "thinkingEffort": "high"}) + "\n"
                                                + json.dumps(SessionTests.record()))
             return subprocess.CompletedProcess(command, 0, stream("ANSWER"), "")
-        environ = {"PATH": "/bin", "KIMI_CODE_HOME": str(home), "KIMI_MODEL_NAME": "other", "KIMI_MODEL_THINKING_EFFORT": "max", "KIMI_CODE_INFINITE_RETRY": "1"}
+        environ = {"PATH": "/bin", **self.login(), "KIMI_MODEL_NAME": "other", "KIMI_MODEL_THINKING_EFFORT": "max", "KIMI_CODE_INFINITE_RETRY": "1"}
         with mock.patch.object(ka, "_find_cli", return_value="kimi"), mock.patch.object(subprocess, "run", run):
             got = ka.live_transport(allow_live=True, environ=environ)("the prompt", 77)
         self.assertEqual((got.failure, got.usage), ("", g.Usage(100, 40, 7)))
@@ -1308,7 +1363,7 @@ class LiveCallTests(Case):
         def late(command, **options):
             raise subprocess.TimeoutExpired(command, 1)
         with mock.patch.object(ka, "_find_cli", return_value="kimi"):
-            call = ka.live_transport(allow_live=True, environ={"KIMI_CODE_HOME": str(self.root / "home")})
+            call = ka.live_transport(allow_live=True, environ=self.login())
             for run, kind in ((result(1, "HTTP 429"), g.RATE_LIMITED), (result(1, "quota used up"), g.WINDOW_EXHAUSTED), (late, g.TRANSIENT)):
                 with mock.patch.object(subprocess, "run", run):
                     got = call("x", 1)
@@ -1320,7 +1375,7 @@ class LiveCallTests(Case):
                                (model + "\n", "socket closed", g.TRANSIENT), (model + "\n401 Unauthorized\n", "", g.FATAL)):
             done = subprocess.CompletedProcess([], 1, out, err)
             with mock.patch.object(ka, "_find_cli", return_value="kimi"), mock.patch.object(subprocess, "run", return_value=done):
-                call = ka.live_transport(allow_live=True, environ={"KIMI_CODE_HOME": str(self.root / "home")})
+                call = ka.live_transport(allow_live=True, environ=self.login())
                 self.assertEqual(call("x", 1).failure, kind, (out, err))
 
     def test_a_long_prompt_is_not_sent(self) -> None:

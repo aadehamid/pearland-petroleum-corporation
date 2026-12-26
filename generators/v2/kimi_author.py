@@ -1,6 +1,6 @@
 """Author the narrative text of World Model v2 artifacts with Kimi, inside hard limits.
 
-Decisions: ADR-0095, ADR-0102. Property ID: ``WM2-KIMI-01``. The pure rules are in ``kimi_guards``.
+Decisions: ADR-0095, ADR-0102, ADR-0104. Property ID: ``WM2-KIMI-01``. The pure rules are in ``kimi_guards``.
 
 The briefs, the prompt and the checks of an answer are in ``kimi_answers``. The model writes prose only.
 Code writes every structured value, and a number in the prose must stand in the brief. The module calls the model through ``transport``. The default transport starts nothing:
@@ -19,6 +19,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import tomllib
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -267,6 +268,17 @@ def cli_environment(base: Mapping[str, str], output_tokens: int) -> dict[str, st
             "KIMI_DISABLE_TELEMETRY": "1"}
 
 
+def require_subscription(environ: Mapping[str, str], home: Path) -> None:
+    """Refuse a live call that would not use the subscription login of the CLI (ADR-0104)."""
+    try:
+        config = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise AuthoringError("The settings of the CLI cannot be read, so the subscription login is not established") from None
+    reason = guards.paid_access(environ, config)
+    if reason:
+        raise AuthoringError(f"Only the subscription login may be used (ADR-0104): {reason}")
+
+
 def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS,
                    environ: Mapping[str, str] | None = None) -> Transport:
     """Return the transport that calls the local Kimi CLI. It is refused under CI and without ``allow_live``."""
@@ -276,10 +288,12 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
         raise AuthoringError("A live call needs allow_live=True")
     if environ.get("CI") or environ.get("GITHUB_ACTIONS"):
         raise AuthoringError("CI never calls Kimi")
-    program = _find_cli()
     home = Path(environ.get("KIMI_CODE_HOME") or Path.home() / ".kimi-code")
+    require_subscription(environ, home)
+    program = _find_cli()
 
     def call(prompt: str, timeout_seconds: int) -> CallResult:
+        require_subscription(environ, home)
         work_name = f"ppc-kimi-{uuid.uuid4().hex}"
         try:
             result = start(prompt, timeout_seconds, work_name)

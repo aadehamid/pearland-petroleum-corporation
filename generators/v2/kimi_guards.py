@@ -1,7 +1,8 @@
 """Pure rules for the Kimi author of World Model v2: models, caps, retries, cache headers and provenance.
 
 Decisions: ADR-0095 (caps, retry limits, eight provenance fields, blocked aliases, cache rules) and
-ADR-0102 (Kimi 3.1 Pro is the author and no fallback model is named). Property ID: ``WM2-KIMI-01``.
+ADR-0102 (Kimi 3.1 Pro is the author and no fallback model is named). ADR-0104 raises the dollar cap of
+the full run and allows the subscription login only. Property ID: ``WM2-KIMI-01``.
 
 Nothing here reads a clock, a file or the network. Money is a whole number of nano-dollars, so a cap
 is compared exactly. The dollar figures are API-equivalent prices, because the Kimi Code CLI bills a
@@ -12,7 +13,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 AUTHOR_ALIAS = "kimi-code/k3.1-pro"
 AUTHOR_EFFORT = "high"
@@ -214,17 +215,53 @@ def backoff_seconds(failures: int, retry_after: float | None, jitter: float) -> 
     return max(step, asked) + step * jitter / 10
 
 
-_WINDOW = re.compile(r"(5|five)[- ]?h(ou)?r|usage (limit|window)|quota|insufficient (account )?balance|membership", re.I)
+# Variables that give the CLI an API key or send it to another service, and settings that hold a key.
+_OTHER_ACCESS = re.compile(r"^(KIMI|MOONSHOT)_(.*_)?(API_KEY|BASE_URL|OAUTH_HOST)$", re.I)
+_KEY_SETTING = re.compile(r"api_?key|^env$|header", re.I)
+SUBSCRIPTION_URL = "https://api.kimi.com/coding/v1"
+_PAYMENT = re.compile(r"\b402\b|payment required|insufficient (account )?balance|(insufficient|not enough|out of|no) credits?\b|"
+                      r"\bapi[ _-]?key", re.I)
+_WINDOW = re.compile(r"(5|five)[- ]?h(ou)?r|usage (limit|window)|quota|membership", re.I)
 _RATE = re.compile(r"\b429\b|rate.?limit|too many requests|overloaded", re.I)
 _FATAL = re.compile(r"\b40[13]\b|unauthori[sz]ed|not logged in|login required|unknown model|model .{0,60}not (found|configured)|"
                     r"unknown option|invalid config", re.I)
 _RETRY_AFTER = re.compile(r"retry[- ]after[\"']?\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)", re.I)
 
 
+def _entry(table: Any, name: Any) -> Mapping[str, Any]:
+    """Return the settings a table holds under a name, or an empty mapping."""
+    found = table.get(name) if isinstance(table, Mapping) and isinstance(name, str) else None
+    return found if isinstance(found, Mapping) else {}
+
+
+def paid_access(names: Iterable[str], config: Mapping[str, Any]) -> str | None:
+    """Return why a live call would not use the subscription login (ADR-0104), or None when it would.
+
+    ``names`` are the names of the environment variables, and ``config`` is the settings file of the CLI.
+    The reason holds names of settings and never a value.
+    """
+    if found := sorted(name for name in names if _OTHER_ACCESS.search(name)):
+        return f"{', '.join(found)} is set"
+    model = _entry(config.get("models"), AUTHOR_ALIAS)
+    provider = _entry(config.get("providers"), model.get("provider"))
+    if found := sorted(name for part in (model, provider) for name, value in part.items() if value and _KEY_SETTING.search(name)):
+        return f"the settings of the CLI hold {', '.join(found)} for {AUTHOR_ALIAS}"
+    if not _entry(provider, "oauth"):
+        return f"the settings of the CLI hold no subscription login for {AUTHOR_ALIAS}"
+    if provider.get("base_url") != SUBSCRIPTION_URL or model.get("base_url"):
+        return f"the settings of the CLI send {AUTHOR_ALIAS} to another service"
+    return None
+
+
 def failure_class(message: str, timed_out: bool) -> str:
-    """Sort a failed call. An exhausted usage window stops the run, and an unknown error is tried again."""
+    """Sort a failed call. A call that asks for a payment or an API key and an exhausted usage window stop the run.
+
+    An unknown error is tried again.
+    """
     if timed_out:
         return TRANSIENT
+    if _PAYMENT.search(message):
+        return FATAL
     if _WINDOW.search(message):
         return WINDOW_EXHAUSTED
     if _RATE.search(message):

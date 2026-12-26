@@ -1,4 +1,4 @@
-"""The six pass gates of the Kimi pilot of World Model v2 (Gate 0 of ADR-0095, with the author of ADR-0102).
+"""The six pass gates of the Kimi pilot of World Model v2 (Gate 0 of ADR-0095, with the author of ADR-0102 and the caps of ADR-0104).
 
 The pilot writes 12 documents and one small hidden ledger. No bulk run may start before all six gates pass.
 This module reads the results of the pilot. It makes no call and reads no hidden text.

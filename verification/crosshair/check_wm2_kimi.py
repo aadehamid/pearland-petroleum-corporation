@@ -1,6 +1,6 @@
 """CrossHair checks for the budget, backoff, model and cache rules of the Kimi author.
 
-Property ``WM2-KIMI-01`` (issue 269, ADR-0095 and ADR-0102). Each postcondition states the rule in
+Property ``WM2-KIMI-01`` (issue 269, ADR-0095, ADR-0102 and ADR-0104). Each postcondition states the rule in
 its own words and with its own numbers, so CrossHair compares the code with the rule on every input
 in the stated domain. The rules are one allowed model and effort, no call that could pass a cap, a chunk
 allowance, four waits between transient failures, eight provenance fields, no reuse of a cache entry

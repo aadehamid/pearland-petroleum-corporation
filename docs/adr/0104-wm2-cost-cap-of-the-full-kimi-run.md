@@ -27,5 +27,5 @@ The questions and the owner's words are saved in [answers/2026-12-25-wm2-kimi-fu
 
 - `ADR-0095` is amended in one number, the dollar cap of the full run. Its `8.5M` tokens, its `240 min`, the `35K` tokens and `$0.15` of a chunk, and the caps of a pilot and an incremental Branch run do not change. A full run may still stop at one of them.
 - `ADR-0102` said that the full run waits for the measured cost of the pilot and the owner's caps. The caps are now given. The full run still starts only after Gate 0 passes, and Gate 0 projects the measured usage of the pilot against the caps.
-- A run uses the subscription login of the Kimi CLI. A call that would need an API key, credits or a payment is not covered, and the run stops there.
+- A run uses the subscription login of the Kimi CLI. A call that would need an API key, credits or a payment is not covered, and the run stops there. The code reads the settings of the CLI and the names of the environment variables before each call, and it refuses a call that has an API key, another service or no subscription login. It cannot see whether the account may charge for extra usage.
 - When the usage window of the subscription is used up, the run stops and resumes later from its cache.

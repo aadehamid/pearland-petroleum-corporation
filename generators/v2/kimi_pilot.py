@@ -1,4 +1,4 @@
-"""Run the one Kimi pilot of World Model v2 and write its receipt (Gate 0 of ADR-0095, author of ADR-0102).
+"""Run the one Kimi pilot of World Model v2 and write its receipt (Gate 0 of ADR-0095, author of ADR-0102, login of ADR-0104).
 
 The pilot writes 12 documents and one small hidden ledger inside 300,000 tokens, 1 dollar and 15 minutes.
 It calls Kimi only with ``--live``. Without it the command checks the briefs, reports the coverage and stops.
