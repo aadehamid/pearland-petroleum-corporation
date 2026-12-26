@@ -51,6 +51,7 @@ _PROMPT_WORDS = re.compile(r"(?<![0-9A-Za-z])(?:as_of_cutoff\w*|facts_to_cite|st
 _PLANNING = re.compile(r"\b(?:i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt|the answer|json)\b", re.I)
 _ABOUT_THE_TASK = re.compile(r"\b(?:the user|the brief|the prompt|the answer|json)\b", re.I)
 _QUOTED = re.compile(r'"[^"]*"')
+_OPENS_WITH_A_QUOTATION = re.compile(r'(?:[^"]*:)?[^"\w]*(?=")')
 # Signs of Markdown, HTML and the like. An underscore inside a tag such as FI_5101 is none.
 _MARKUP = re.compile(r"[*~`\\|<>\[\]{}^]|(?<![0-9A-Za-z])_|_(?![0-9A-Za-z])")
 _TAG = re.compile(r"</?[A-Za-z][^<>\n]*>")
@@ -395,14 +396,18 @@ def _own_thinking(line: str) -> list[str]:
     """Return one line of thinking and its sentences, without the drafts of the document.
 
     The model tries out a sentence inside quotation marks and then uses it, and that is no leak. A sentence is a draft
-    when all its words stand inside quotation marks that are closed and it does not speak of the task.
+    when all its words stand inside quotation marks that are closed and it does not speak of the task. When a line opens
+    with a quotation mark, also after a label such as "Bullet 1:", the marks may be nested or left open, so a sentence
+    of that line is a draft too, unless it holds a word of planning.
     """
+    opened = _OPENS_WITH_A_QUOTATION.match(line)
     quoted = {place for found in _QUOTED.finditer(line) for place in range(*found.span())}
     ends = [0, *(found.end() for found in re.finditer(r"(?<=[.!?])\s+", line)), len(line)]
     spans = [(0, len(line)), *zip(ends, ends[1:])]
     return [line[start:end].strip() for start, end in spans
             if _ABOUT_THE_TASK.search(line[start:end])
-            or any(line[place].isalnum() and place not in quoted for place in range(start, end))]
+            or any(line[place].isalnum() and place not in quoted for place in range(start, end))
+            and not (opened and not _PLANNING.search(line[start:end]))]
 
 
 def reasoning_leaks(text: str, reasoning: str) -> list[str]:

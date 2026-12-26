@@ -62,7 +62,7 @@ def run_pilot(docs: Sequence[Mapping[str, Any]], hidden: Mapping[str, Any], run_
                        chunks=[{"key": chunk.key, "calls": chunk.calls, "content_attempts": chunk.content_attempts,
                                 "transient_failures": chunk.transient_failures, "warned": chunk.warned, "stopped": chunk.stopped,
                                 "tokens": chunk.spent.tokens, "nanos": chunk.spent.nanos, "seconds": round(chunk.seconds, 1),
-                                "thinking_found": list(chunk.leak_kinds)}
+                                "thinking_found": list(chunk.leak_kinds), "corrective_notes": list(chunk.corrective_notes)}
                                for chunk in [*run.chunks, report]],
                        documents_without_text=sorted(run.missing))
         partial = run_dir / "receipt.partial"

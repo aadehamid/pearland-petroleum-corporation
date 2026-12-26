@@ -785,6 +785,11 @@ class AnswerCheckTests(Case):
             self.assertFalse(ka.reasoning_leaks(answer, line), line)
         for line in (draft, f'"Hold." {draft}', f'"{draft}', f'Say "hold". {draft}'):
             self.assertTrue(ka.reasoning_leaks(answer, line), line)
+        report = 'The laboratory marked the first result as "not final" and kept the lot on hold for the whole shift.'
+        answer = json.dumps({"ART-01": narrative(bullet_points=[report, "Hold."])})
+        for line in (f'"{report}"', f'"{report}', f'- "{report}" (two facts)', f'Bullet 1: "{report}"'):
+            self.assertEqual(ka.reasoning_leaks(answer, line), [], line)
+        self.assertTrue(ka.reasoning_leaks(answer, report), "a line that does not open with a quotation mark is no draft")
         aloud = "The brief gives no second result."
         self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[aloud, "Hold."])}), f'"{aloud}"'), "it speaks of the task")
 

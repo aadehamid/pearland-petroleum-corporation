@@ -17,7 +17,8 @@ NAMED_BY_THE_ISSUE = {
 REQUIRED = NAMED_BY_THE_ISSUE | {
     "future-number-accepted", "fallback-accepted", "other-effort-in-the-header", "other-effort-not-refused",
     "other-model-not-refused", "unrecorded-effort-accepted", "usage-record-model-not-read", "api-key-in-the-environment", "api-key-in-the-settings", "no-subscription-login", "another-service",
-    "kind-of-thinking-not-kept", "session-name-cut-by-the-cli", "replying-model-not-read", "quoted-draft-counted-as-thinking", "open-quotation-hides-thinking",
+    "kind-of-thinking-not-kept", "opening-quotation-not-seen", "planning-after-an-opening-quotation-passes",
+    "reason-of-a-retry-not-kept", "session-name-cut-by-the-cli", "replying-model-not-read", "quoted-draft-counted-as-thinking", "open-quotation-hides-thinking",
     "quoted-line-about-the-task-passes", "login-checked-once", "another-settings-folder", "payment-is-retried", "output-not-capped",
     "output-cap-over-the-allowance", "cap-checked-after-the-call", "calls-in-flight-not-counted", "full-cap-raised",
     "chunk-allowance-ignored", "late-call-allowed", "thinking-tokens-not-estimated", "resumed-run-forgets-its-cost",

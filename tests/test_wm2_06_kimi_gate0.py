@@ -249,6 +249,16 @@ class PilotTests(unittest.TestCase):
         self.assertEqual({name: gate["result"] for name, gate in receipt["gates"].items() if gate["result"] != "PASS"}, {})
         self.assertEqual((receipt["bulk_run_allowed"], len(calls)), (True, 6))
 
+    def test_the_receipt_tells_why_an_answer_was_asked_for_again(self) -> None:
+        calls = []
+        def invented_once(prompt: str, timeout: int) -> ka.CallResult:
+            calls.append(prompt)
+            answer = self.answer(prompt, timeout)
+            return dataclasses.replace(answer, text=answer.text.replace('"summary": "', '"summary": "Reading 987. ', 1)) if len(calls) == 1 else answer
+        receipt = self.run_it(invented_once)
+        notes = [note for chunk in receipt["chunks"] for note in chunk["corrective_notes"]]
+        self.assertEqual((len(notes), "the number 987 is not in the brief" in "".join(notes)), (1, True), "the receipt does not tell the reason")
+
     def test_text_before_the_object_leaves_the_reasoning_gate_open(self) -> None:
         def aloud(prompt: str, timeout: int) -> ka.CallResult:
             answer = self.answer(prompt, timeout)
