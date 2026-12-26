@@ -11,7 +11,9 @@ Usage:
   --run-dir DIR          Folder of the caches, the run ledger and the receipt. It lies outside the repository.
 
 A resumed pilot goes on counting its cost, but its receipt cannot pass, because a cached document measures
-nothing. The receipt holds counts and gate results. It holds no text of a document or of the hidden ledger.
+nothing. The receipt holds counts, gate results, the kind of any thinking found and the corrective notes, which
+may name a number or an identifier that a refused answer invented. It holds no text of a document or of the hidden
+ledger.
 """
 from __future__ import annotations
 

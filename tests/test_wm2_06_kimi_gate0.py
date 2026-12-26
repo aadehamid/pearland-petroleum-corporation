@@ -249,6 +249,22 @@ class PilotTests(unittest.TestCase):
         self.assertEqual({name: gate["result"] for name, gate in receipt["gates"].items() if gate["result"] != "PASS"}, {})
         self.assertEqual((receipt["bulk_run_allowed"], len(calls)), (True, 6))
 
+    def test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger(self) -> None:
+        aloud = "I should not name the retest."
+        for kind, mark, old in (("a document", "DOCUMENTS:", '"summary": "'), ("the ledger", "", '"question": "')):
+            calls = []
+            def leaky_once(prompt: str, timeout: int) -> ka.CallResult:
+                answer = self.answer(prompt, timeout)
+                if ("DOCUMENTS:" in prompt) != bool(mark) or calls:
+                    return answer
+                calls.append(prompt)
+                return dataclasses.replace(answer, text=answer.text.replace(old, f"{old}{aloud} ", 1), reasoning=aloud)
+            self.root = self.root / kind.replace(" ", "-")
+            receipt = self.run_it(leaky_once)
+            self.assertEqual([found for chunk in receipt["chunks"] for found in chunk["thinking_found"]],
+                             ["a copied line of 29 characters, with a word of planning, without a quotation mark"], kind)
+            self.assertEqual((receipt["gates"]["reasoning"]["result"], receipt["bulk_run_allowed"]), ("FAIL", False), kind)
+
     def test_the_receipt_tells_why_an_answer_was_asked_for_again(self) -> None:
         calls = []
         def invented_once(prompt: str, timeout: int) -> ka.CallResult:

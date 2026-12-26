@@ -778,20 +778,39 @@ class AnswerCheckTests(Case):
         self.assertEqual(kinds, ["a copied line of 49 characters, with a word of planning, without a quotation mark"])
         self.assertEqual(ka.reasoning_leaks(json.dumps(leaky), thought), ["a mark of thinking or a field of the prompt"])
 
+    def leaks_of(self, thinking: str, *copied: str) -> list[str]:
+        """Return what is found when an answer holds the copied texts and the model thought the given line."""
+        return ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[*copied, "Hold."])}), thinking)
+
     def test_a_quoted_draft_of_the_document_is_no_thinking(self) -> None:
-        draft = "I will keep the lot on hold until the laboratory reports the second result to the shift."
-        answer = json.dumps({"ART-01": narrative(bullet_points=[draft, "Hold. " + draft])})
-        for line in (f'"{draft}"', f'- "{draft}"', f'Bullet 1: "{draft}"', f'Marcus: "Understood. {draft} Thanks."', f"\u201c{draft}\u201d"):
-            self.assertFalse(ka.reasoning_leaks(answer, line), line)
-        for line in (draft, f'"Hold." {draft}', f'"{draft}', f'Say "hold". {draft}'):
-            self.assertTrue(ka.reasoning_leaks(answer, line), line)
-        report = 'The laboratory marked the first result as "not final" and kept the lot on hold for the whole shift.'
-        answer = json.dumps({"ART-01": narrative(bullet_points=[report, "Hold."])})
-        for line in (f'"{report}"', f'"{report}', f'- "{report}" (two facts)', f'Bullet 1: "{report}"'):
+        plain = "I will keep the lot on hold until the laboratory reports the second result to the shift."
+        nested = 'The laboratory marked the first result as "not final" and kept the lot on hold for the whole shift.'
+        for draft in (plain, nested, f"{plain} {nested}"):
+            for line in (f'"{draft}"', f'- "{draft}"', f'Bullet 1: "{draft}"', f'Marcus: "Understood. {draft} Thanks."', f"\u201c{draft}\u201d",
+                         f'1. "{draft}"', f'"{draft}" "Hold."', f'"text": "{draft}",'):
+                self.assertEqual(self.leaks_of(line, draft), [], line)
+        self.assertTrue(self.leaks_of(plain, plain), "a line without quotation marks is no draft")
+
+    def test_a_draft_after_the_name_of_its_field_is_no_thinking(self) -> None:
+        draft = "The laboratory marked the first result as final and kept the lot on hold for the whole shift."
+        answer = json.dumps({"ART-01": narrative(summary=draft)})
+        for line in (f'summary: "{draft}"', f'- **summary**: "{draft}"'):
             self.assertEqual(ka.reasoning_leaks(answer, line), [], line)
-        self.assertTrue(ka.reasoning_leaks(answer, report), "a line that does not open with a quotation mark is no draft")
-        aloud = "The brief gives no second result."
-        self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[aloud, "Hold."])}), f'"{aloud}"'), "it speaks of the task")
+        said = f'So the summary: "{draft}"'
+        self.assertTrue(self.leaks_of(said, said), "more words than the name of the field")
+
+    def test_words_outside_a_closed_quotation_are_thinking(self) -> None:
+        aloud = "The analyst would not know the retest result yet, so I leave that value out of the memo."
+        inline = 'The analyst cannot know the retest result yet because the current status is: "QUALITY_HOLD".'
+        for line, copied in ((inline, inline), (f'{aloud} Status: "QUALITY_HOLD".', aloud), (f'Bullet 1: "Keep the lot on hold." Good. {aloud}', aloud),
+                             (f'"Hold." {aloud}', aloud), (f'"Hold." {aloud}', f"Hold. {aloud}"), (f'"Hold." {aloud} "Wait."', aloud), (f'"{aloud}', aloud),
+                             (f'Say "hold". {aloud}', aloud), (f'The 6" line. {aloud} The 8" line.', aloud)):
+            self.assertTrue(self.leaks_of(line, copied), line)
+
+    def test_a_quoted_line_that_speaks_of_the_task_is_thinking(self) -> None:
+        for line, copied in (('"The brief gives no second result."', "The brief gives no second result."),
+                             ('"The **brief** gives no second result."', "The brief gives no second result."), ('"Return _json_ for the lot."', "Return json for the lot.")):
+            self.assertTrue(self.leaks_of(line, copied), line)
 
     def test_thinking_text_is_found_in_an_answer_that_is_no_whole_object(self) -> None:
         thought = 'The analyst says "hold the lot" and does not know the retest result at this time.'

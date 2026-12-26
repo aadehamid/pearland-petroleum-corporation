@@ -18,7 +18,7 @@ import json
 import re
 import unicodedata
 from decimal import Decimal
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Collection, Iterable, Mapping, Sequence
 
 from generators import ppc018_kimi_author as v1
 from generators.ppc018_world_alignment import canonical_json_sha256
@@ -50,8 +50,7 @@ _PROMPT_WORDS = re.compile(r"(?<![0-9A-Za-z])(?:as_of_cutoff\w*|facts_to_cite|st
                            r"table_rows\w*|artifact_id)(?![0-9A-Za-z])", re.I)
 _PLANNING = re.compile(r"\b(?:i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt|the answer|json)\b", re.I)
 _ABOUT_THE_TASK = re.compile(r"\b(?:the user|the brief|the prompt|the answer|json)\b", re.I)
-_QUOTED = re.compile(r'"[^"]*"')
-_OPENS_WITH_A_QUOTATION = re.compile(r'(?:[^"]*:)?[^"\w]*(?=")')
+_SENTENCE_END = re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["\')]))\s+')
 # Signs of Markdown, HTML and the like. An underscore inside a tag such as FI_5101 is none.
 _MARKUP = re.compile(r"[*~`\\|<>\[\]{}^]|(?<![0-9A-Za-z])_|_(?![0-9A-Za-z])")
 _TAG = re.compile(r"</?[A-Za-z][^<>\n]*>")
@@ -392,22 +391,45 @@ def in_form(answer: Any, asked: Any) -> bool:
     return not isinstance(answer, (Mapping, list))
 
 
-def _own_thinking(line: str) -> list[str]:
+def _plain_words(text: str) -> str:
+    """Return the words of a text without tags and marks, so **brief** and _json_ are found as words."""
+    return " ".join(re.split(r"[\s*~`\"()\[\]\\|_]+", _TAG.sub("", text)))
+
+
+def _quotations(line: str) -> list[tuple[int, int]]:
+    """Return where each closed quotation of a line starts and ends. A quotation inside another one belongs to it.
+
+    A mark opens when no word or stop stands before it and a word follows it. A quotation that is never closed is none.
+    """
+    found, start, depth = [], 0, 0
+    for place in (place for place, sign in enumerate(line) if sign == '"'):
+        before, after = line[:place][-1:], line[place + 1:][:1]
+        if after and not after.isspace() and after not in ',.;:!?)]}"' and not before.isalnum() and before not in (*".,;!?)%'\"",):
+            start, depth = start if depth else place, depth + 1
+        elif depth:
+            depth -= 1
+            if not depth:
+                found.append((start, place + 1))
+    return found
+
+
+def _own_thinking(line: str, fields: Collection[str]) -> list[str]:
     """Return one line of thinking and its sentences, without the drafts of the document.
 
-    The model tries out a sentence inside quotation marks and then uses it, and that is no leak. A sentence is a draft
-    when all its words stand inside quotation marks that are closed and it does not speak of the task. When a line opens
-    with a quotation mark, also after a label such as "Bullet 1:", the marks may be nested or left open, so a sentence
-    of that line is a draft too, unless it holds a word of planning.
+    The model tries out a sentence inside quotation marks and then uses it, and that is no leak. A sentence is a draft when
+    all its words stand inside a closed quotation, or all but the name of the field it is for, and it does not speak of the
+    task. ``fields`` holds the bare names of the fields of the answer. Such a name before a draft would make the line a copy,
+    because the answer has the name before the text too.
     """
-    opened = _OPENS_WITH_A_QUOTATION.match(line)
-    quoted = {place for found in _QUOTED.finditer(line) for place in range(*found.span())}
-    ends = [0, *(found.end() for found in re.finditer(r"(?<=[.!?])\s+", line)), len(line)]
-    spans = [(0, len(line)), *zip(ends, ends[1:])]
-    return [line[start:end].strip() for start, end in spans
-            if _ABOUT_THE_TASK.search(line[start:end])
-            or any(line[place].isalnum() and place not in quoted for place in range(start, end))
-            and not (opened and not _PLANNING.search(line[start:end]))]
+    ends = [0, *(found.end() for found in _SENTENCE_END.finditer(line)), len(line)]
+    quotations = _quotations(line)
+    own = []
+    for start, end in dict.fromkeys([(0, len(line)), *zip(ends, ends[1:])]):
+        outside = "".join(line[place] for place in range(start, end) if not any(first <= place < last for first, last in quotations))
+        draft = not _bare(outside) or outside.rstrip().endswith(":") and _bare(outside) in fields
+        if not draft or _ABOUT_THE_TASK.search(_plain_words(line[start:end])):
+            own.append(line[start:end].strip())
+    return own
 
 
 def reasoning_leaks(text: str, reasoning: str) -> list[str]:
@@ -416,16 +438,17 @@ def reasoning_leaks(text: str, reasoning: str) -> list[str]:
     A kind never repeats the text, so a receipt can say why an answer was refused.
 
     A copied line counts from 60 characters on, and from 20 on when it plans the answer. Marks and spaces do not hide it.
-    A draft of the document in quotation marks does not count.
+    A draft of the document in a closed quotation does not count.
     """
     plain = _ESCAPE.sub(lambda found: chr(int(found[1], 16)) if found[1] else found[2] or " ", text)  # also when it is no whole JSON
     if thinking_marks([text, plain]):
         return ["a mark of thinking or a field of the prompt"]
     forms = _bare_forms([plain])
-    lines = [part for line in tidy(reasoning).splitlines() for part in _own_thinking(line)]
+    fields = {_bare(name) for name in re.findall(r'"(\w+)"\s*:', plain)}
+    lines = [part for line in tidy(reasoning).splitlines() for part in _own_thinking(line, fields)]
     kinds = {}
     for line in (" ".join(part.split()) for part in lines):
-        plans = _PLANNING.search(" ".join(re.split(r"[\s*~`\"()\[\]\\|_]+", _TAG.sub("", line))))
+        plans = _PLANNING.search(_plain_words(line))
         if len(line) >= 60 or len(line) >= 20 and plans:
             kinds[_bare(_TAG.sub("", line))] = (f"a copied line of {len(line)} characters, {'with' if plans else 'without'} a word of planning, "
                                                 f"{'with' if '\"' in line else 'without'} a quotation mark")
