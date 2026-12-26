@@ -448,8 +448,8 @@ NEW_CONTROLS = (
             "semantic/gates/v2/sweep_record.json", '"relate_version": "1.4.0"', '"relate_version": "1.3.9"',
             f"{SWEEP}.test_the_record_of_the_whole_sweep_is_of_the_present_rules", "('1.3.9', 'OBSERVED')"),
     Control("shape-changed-without-a-new-sweep", "A changed shape makes the record of the whole sweep stale",
-            SHAPES, "# Every record: the four shapes that let the engines be compared\n",
-            "# Every record: the four shapes that let the engines be compared.\n",
+            SHAPES, "# Every record: shapes that let the engines be compared\n",
+            "# Every record: shapes that let the engines be compared.\n",
             f"{SWEEP}.test_the_record_of_the_whole_sweep_is_of_the_present_rules",
             "the whole sweep was recorded for another state of these inputs"),
 )

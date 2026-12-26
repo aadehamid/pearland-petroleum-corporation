@@ -28,9 +28,11 @@
 # list that no comparison matches, and Oxigraph tries each value. Relate compares an instant as text, and Oxigraph
 # refuses to compare a text with an instant. Relate does not hold a statement about a thing that has no class. The
 # two Python rules of WM2-02 trim a name and fold its letter case before they compare it. The two graph engines and
-# the resolver of WM2-03 compare it as written. So the first four shapes allow every subject only as a record with a class and one identifier, every
-# value the gates read only once and with one datatype, every name those two rules fold only in one spelling, and
-# every property only on a record of the class whose rules read it.
+# the resolver of WM2-03 compare it as written. So the shapes of this file together allow every subject only as a
+# record with a class and one identifier, every value the gates read only once and with one datatype, every name
+# those two rules fold only in one spelling, and every property only on a record of the class whose rules read it.
+# The shapes under "Every record" hold most of this. The shapes of the gates hold the rest, such as the spelling of a
+# Dataset identifier and the values a grant, a lot, an assertion or a probe may not leave out.
 # A grant for every action or every channel, written "*", is refused with them: no query here reads a wildcard.
 #
 # These shapes are written for pyshacl, the engine semantic_release.py pins. A pattern is read as pyshacl reads it,
@@ -47,7 +49,7 @@ ppcs: a owl:Ontology ;
                [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] .
 
 # ----------------------------------------------------------------------------------------------------------------
-# Every record: the four shapes that let the engines be compared
+# Every record: shapes that let the engines be compared
 # ----------------------------------------------------------------------------------------------------------------
 
 ppcs:RecordHasOneIdentifier a sh:NodeShape ;
