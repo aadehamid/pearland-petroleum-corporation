@@ -495,7 +495,7 @@ CONTROLS = (
             f"{ANSWER}.test_no_field_reads_on_into_the_next", "['Check TK-301', 'TERM-01 is open']"),
     Control("thinking-in-a-broken-object-not-seen", "Thinking is found behind an escape when the answer is no whole object",
             ANSWERS, "_ESCAPE.sub(lambda found: chr(int(found[1], 16)) if found[1] else found[2] or \" \", text)", "\"\\n\".join(strings(answer_object(text))) if text.startswith(\"{\") and text.endswith(\"}\") else text",
-            f"{ANSWER}.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object", "False is not true"),
+            f"{ANSWER}.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object", "[] is not true"),
     # Found by the seventh review.
     Control("markup-accepted", "A document with markup is refused",
             ANSWERS, "not set(_MARKUP.findall(text)) <= set(_MARKUP.findall(known)) or any(", "any(",
