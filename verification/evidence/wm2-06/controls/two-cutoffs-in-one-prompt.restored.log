@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_no_prompt_mixes_two_cutoffs (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_prompt_mixes_two_cutoffs) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.023s
+Ran 1 test in 0.012s
 
 OK

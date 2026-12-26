@@ -11,7 +11,7 @@ test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTest
 FAIL: test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_fact_to_cite_must_be_cited)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 585, in test_a_fact_to_cite_must_be_cited
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 603, in test_a_fact_to_cite_must_be_cited
     self.assertEqual(found, ["the fact sulfur_ppm is not cited as given"])
 AssertionError: Lists differ: [] != ['the fact sulfur_ppm is not cited as given']
 
@@ -23,6 +23,6 @@ First extra element 0:
 + ['the fact sulfur_ppm is not cited as given']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.003s
 
 FAILED (failures=1)

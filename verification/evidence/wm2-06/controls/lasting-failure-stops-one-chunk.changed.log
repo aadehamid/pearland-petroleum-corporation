@@ -11,7 +11,7 @@ test_a_rate_limit_that_stays_stops_the_run_for_later (tests.test_wm2_06_kimi_aut
 FAIL: test_a_rate_limit_that_stays_stops_the_run_for_later (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_that_stays_stops_the_run_for_later)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 321, in test_a_rate_limit_that_stays_stops_the_run_for_later
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 322, in test_a_rate_limit_that_stays_stops_the_run_for_later
     self.assertEqual((report.status, report.exit_code, len(script.prompts), self.waits), (ka.RESUME_LATER, 75, 5, [15.0, 30.0, 60.0, 120.0]))
 AssertionError: Tuples differ: ('INCOMPLETE', 4, 5, [15.0, 30.0, 60.0, 120.0]) != ('RESUME_LATER', 75, 5, [15.0, 30.0, 60.0, 120.0])
 
@@ -27,6 +27,6 @@ First differing element 0:
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

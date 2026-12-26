@@ -11,7 +11,7 @@ test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_
 FAIL: test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 529, in test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 547, in test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier
     self.assertEqual(an.identifiers_in(text), names, text)
 AssertionError: Items in the first set but not the second:
 'fi_5101'
@@ -19,6 +19,6 @@ Items in the second set but not the first:
 'fi_5101_val' : FI_5101_val
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

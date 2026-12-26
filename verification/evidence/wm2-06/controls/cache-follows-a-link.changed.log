@@ -11,7 +11,7 @@ test_a_link_does_not_lead_the_cache_elsewhere (tests.test_wm2_06_kimi_author.Cac
 FAIL: test_a_link_does_not_lead_the_cache_elsewhere (tests.test_wm2_06_kimi_author.CacheTests.test_a_link_does_not_lead_the_cache_elsewhere)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1063, in test_a_link_does_not_lead_the_cache_elsewhere
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1074, in test_a_link_does_not_lead_the_cache_elsewhere
     with self.assertRaisesRegex(ka.AuthoringError, "is no link"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised

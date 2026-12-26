@@ -11,7 +11,7 @@ test_a_wrong_model_after_five_failures_is_a_refusal (tests.test_wm2_06_kimi_auth
 FAIL: test_a_wrong_model_after_five_failures_is_a_refusal (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_model_after_five_failures_is_a_refusal)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 364, in test_a_wrong_model_after_five_failures_is_a_refusal
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 365, in test_a_wrong_model_after_five_failures_is_a_refusal
     self.assertEqual((report.status, report.exit_code, len(script.prompts)), (ka.REFUSED, 5, 5), number)
 AssertionError: Tuples differ: ('RESUME_LATER', 75, 5) != ('REFUSED', 5, 5)
 
@@ -23,6 +23,6 @@ First differing element 0:
 + ('REFUSED', 5, 5) : 0
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.018s
+Ran 1 test in 0.016s
 
 FAILED (failures=1)

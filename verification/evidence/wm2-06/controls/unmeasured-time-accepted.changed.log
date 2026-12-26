@@ -11,7 +11,7 @@ test_figures_that_were_not_measured_give_no_projection (tests.test_wm2_06_kimi_g
 FAIL: test_figures_that_were_not_measured_give_no_projection (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_figures_that_were_not_measured_give_no_projection)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 179, in test_figures_that_were_not_measured_give_no_projection
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 186, in test_figures_that_were_not_measured_give_no_projection
     self.assertEqual(self.results(), {"extrapolation": "NOT_ESTABLISHED"}, seconds)
 AssertionError: {'extrapolation': 'FAIL'} != {'extrapolation': 'NOT_ESTABLISHED'}
 - {'extrapolation': 'FAIL'}
@@ -22,6 +22,6 @@ AssertionError: {'extrapolation': 'FAIL'} != {'extrapolation': 'NOT_ESTABLISHED'
  : -1.0
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.045s
+Ran 1 test in 0.054s
 
 FAILED (failures=1)

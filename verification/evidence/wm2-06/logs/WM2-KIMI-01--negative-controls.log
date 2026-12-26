@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: e319913555f3a03f30301b5f3b7081e0baea81f3
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-ffwovwjp/controls
+revision: a16c40564f0dd2defb7b67a8b00b330e5d7edc8c
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-vsoqvo9c/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -92,8 +92,6 @@ exit code: 0
   ok    stopped-ledger-reported-as-complete · A pilot whose hidden ledger stopped is not complete
   ok    hidden-context-checked-too-late · A hidden context that is not usable costs nothing
   ok    text-around-the-object-accepted · An answer is one JSON object and nothing around it
-  ok    thinking-around-the-object-not-counted · Thinking text around the JSON object is counted
-  ok    thinking-around-the-object-passes-the-gate · Thinking text before the JSON object fails the reasoning gate
   ok    key-given-twice-accepted · An answer that gives a key twice is refused
   ok    cost-of-a-cut-off-call-not-kept · A cut-off call costs its reserved dollars also when it read many cached tokens
   ok    failed-call-recorded-as-an-answer · A call that failed before the model answered says nothing about the author
@@ -109,17 +107,20 @@ exit code: 0
   ok    end-of-a-tag-dropped · A word joined to a tag with an underscore belongs to the tag
   ok    unit-with-a-letter-not-a-tag · A whole number with a capital letter is checked as a tag too
   ok    field-nobody-asked-for-accepted · An answer with a further key is refused
-  ok    thinking-in-another-field-not-counted · Thinking under a key that nobody asked for is counted
-  ok    thinking-beside-the-ledger-not-counted · Thinking beside the lists of the hidden ledger is counted
-  ok    brace-in-a-sentence-starts-the-object · Thinking before the object counts also when it has a brace
   ok    minus-before-a-word-dropped · The word minus or negative stays when no number follows it
   ok    sign-after-an-underscore-dropped · A minus sign counts also behind an underscore
   ok    part-of-a-second-dropped · The digits after the second of a time are read
-  ok    thinking-in-a-turn-not-counted · Thinking inside an entry of a list is counted
-  ok    ledger-row-without-brackets-counted · One ledger row without its list is a wrong shape and no thinking
-  ok    form-in-a-sentence-hides-the-thinking · A form with dots in it does not hide the text before the object
   ok    other-dash-hides-a-token · A future token written with another dash is found in the brief
   ok    invisible-character-accepted · A brief with an invisible character is not sent
+  ok    sign-word-after-an-underscore-dropped · The word minus counts also behind an underscore
+  ok    mark-between-sign-and-number-hides-the-sign · A sign counts also when a mark such as * stands before the number
+  ok    field-reads-on-into-the-next · A word at the end of one field does not change the next one
+  ok    answer-out-of-form-not-counted · An answer with more than the form it was asked for is counted
+  ok    text-around-the-object-not-counted · An answer with text around its object is counted
+  ok    ledger-out-of-form-not-counted · A hidden ledger with more than its three lists is counted
+  ok    key-inside-an-entry-not-seen · The form holds for every entry of a list
+  ok    object-in-place-of-a-text-not-seen · An object where a text was asked for is outside the form
+  ok    answers-out-of-form-pass-the-gate · An answer out of form leaves the reasoning gate open
   ok    refusal-hidden-by-the-fifth-failure · A wrong model on the fifth failure is a refusal and not a wait
   ok    reason-on-the-other-output-ignored · The reason of a failure may be on either output
   ok    answer-read-as-a-reason · The words of the model are no reason of a failure
@@ -131,7 +132,7 @@ exit code: 0
   ok    linked-entry-sent · An entry that is a link is not uploaded
   ok    version-not-checked-before-paying · A run without a CLI version makes no call
   ok    receipt-written-after-the-run-is-let-go · The receipt is written while the run is held
-128 of 128 negative controls failed before the change was undone and passed after it.
+129 of 129 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

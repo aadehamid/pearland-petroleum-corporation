@@ -21,7 +21,7 @@ test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.tes
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (alias='kimi-code/k3')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 118, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 119, in test_only_the_author_may_write
     with self.subTest(alias=alias), self.assertRaises(g.ModelRefused):
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -30,7 +30,7 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (author='kimi-code/k3')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 120, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 121, in test_only_the_author_may_write
     with self.subTest(author=alias), self.assertRaises(g.ModelRefused):
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -39,7 +39,7 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (alias='kimi-code/k3-256k')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 118, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 119, in test_only_the_author_may_write
     with self.subTest(alias=alias), self.assertRaises(g.ModelRefused):
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -48,7 +48,7 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (author='kimi-code/k3-256k')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 120, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 121, in test_only_the_author_may_write
     with self.subTest(author=alias), self.assertRaises(g.ModelRefused):
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -57,7 +57,7 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (alias='kimi-code/k3.1-pro-highspeed')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 118, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 119, in test_only_the_author_may_write
     with self.subTest(alias=alias), self.assertRaises(g.ModelRefused):
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -66,7 +66,7 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (author='kimi-code/k3.1-pro-highspeed')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 120, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 121, in test_only_the_author_may_write
     with self.subTest(author=alias), self.assertRaises(g.ModelRefused):
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -75,7 +75,7 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (alias='kimi-code/kimi-for-coding-highspeed')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 118, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 119, in test_only_the_author_may_write
     with self.subTest(alias=alias), self.assertRaises(g.ModelRefused):
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -84,7 +84,7 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (author='kimi-code/kimi-for-coding-highspeed')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 120, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 121, in test_only_the_author_may_write
     with self.subTest(author=alias), self.assertRaises(g.ModelRefused):
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -93,7 +93,7 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (alias='kimi-code/kimi-for-coding')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 118, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 119, in test_only_the_author_may_write
     with self.subTest(alias=alias), self.assertRaises(g.ModelRefused):
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
@@ -102,12 +102,12 @@ AssertionError: ModelRefused not raised
 FAIL: test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) (author='kimi-code/kimi-for-coding')
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 120, in test_only_the_author_may_write
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 121, in test_only_the_author_may_write
     with self.subTest(author=alias), self.assertRaises(g.ModelRefused):
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ModelRefused not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.007s
 
 FAILED (failures=10)

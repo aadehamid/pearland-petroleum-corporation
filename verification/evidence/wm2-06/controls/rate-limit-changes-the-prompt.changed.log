@@ -11,11 +11,11 @@ test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_auth
 FAIL: test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 314, in test_a_rate_limit_waits_and_leaves_the_prompt_alone
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 315, in test_a_rate_limit_waits_and_leaves_the_prompt_alone
     self.assertEqual(len(set(script.prompts)), 1, "a transient failure changed the prompt")
 AssertionError: 3 != 1 : a transient failure changed the prompt
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

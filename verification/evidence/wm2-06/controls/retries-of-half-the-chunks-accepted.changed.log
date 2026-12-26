@@ -11,13 +11,13 @@ test_one_chunk_of_four_may_need_one_further_attempt (tests.test_wm2_06_kimi_gate
 FAIL: test_one_chunk_of_four_may_need_one_further_attempt (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_one_chunk_of_four_may_need_one_further_attempt)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 150, in test_one_chunk_of_four_may_need_one_further_attempt
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 157, in test_one_chunk_of_four_may_need_one_further_attempt
     self.assertEqual(self.results(), {} if passes else {"validation": "FAIL"}, attempts)
 AssertionError: {} != {'validation': 'FAIL'}
 - {}
 + {'validation': 'FAIL'} : (2, 2, 1, 1)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.016s
+Ran 1 test in 0.020s
 
 FAILED (failures=1)

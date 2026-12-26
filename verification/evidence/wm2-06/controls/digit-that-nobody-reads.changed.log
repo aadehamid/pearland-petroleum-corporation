@@ -11,11 +11,11 @@ test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier (tests.test_wm2
 FAIL: test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 477, in test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 479, in test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier
     self.assertTrue(an.numbers_in(token[0]) or an.identifiers_in(token[0]), repr((text, token[0])))
 AssertionError: set() is not true : ('.2028-04-01T05:30:07.25ZTK301', '.2028-04-01T05')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.003s
 
 FAILED (failures=1)

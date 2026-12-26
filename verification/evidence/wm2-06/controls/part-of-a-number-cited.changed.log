@@ -11,11 +11,11 @@ test_a_text_fact_keeps_its_sign (tests.test_wm2_06_kimi_author.AnswerCheckTests.
 FAIL: test_a_text_fact_keeps_its_sign (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_text_fact_keeps_its_sign)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 548, in test_a_text_fact_keeps_its_sign
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 566, in test_a_text_fact_keeps_its_sign
     self.assertEqual("the fact cloud_point is not cited as given" not in found, sound, (value, text))
 AssertionError: True != False : ('5.0 C', 'It is -5.0 C.')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

@@ -11,7 +11,7 @@ test_a_failure_before_the_answer_says_nothing_about_the_author (tests.test_wm2_0
 FAIL: test_a_failure_before_the_answer_says_nothing_about_the_author (tests.test_wm2_06_kimi_author.RetryTests.test_a_failure_before_the_answer_says_nothing_about_the_author)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 375, in test_a_failure_before_the_answer_says_nothing_about_the_author
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 376, in test_a_failure_before_the_answer_says_nothing_about_the_author
     self.assertEqual((report.status, report.chunks[0].answers), (ka.COMPLETE, [("high", "k3.1-pro")]), kind)
 AssertionError: Tuples differ: ('COMPLETE', [('high', None), ('high', 'k3.1-pro')]) != ('COMPLETE', [('high', 'k3.1-pro')])
 

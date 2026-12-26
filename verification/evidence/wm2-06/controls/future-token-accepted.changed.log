@@ -11,7 +11,7 @@ test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheck
 FAIL: test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_brief_that_leaks_is_never_sent)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 644, in test_a_brief_that_leaks_is_never_sent
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 662, in test_a_brief_that_leaks_is_never_sent
     self.assertEqual((report.status, report.exit_code, script.prompts), (ka.REFUSED, 5, []), doc["artifact_id"])
 AssertionError: Tuples differ: ('COMPLETE', 0, ['Write realistic workplace[2270 chars]n]']) != ('REFUSED', 5, [])
 

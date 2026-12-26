@@ -11,7 +11,7 @@ test_one_unreadable_record_makes_the_tokens_unknown (tests.test_wm2_06_kimi_auth
 FAIL: test_one_unreadable_record_makes_the_tokens_unknown (tests.test_wm2_06_kimi_author.SessionTests.test_one_unreadable_record_makes_the_tokens_unknown)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 801, in test_one_unreadable_record_makes_the_tokens_unknown
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 814, in test_one_unreadable_record_makes_the_tokens_unknown
     self.assertIsNone(ka.take_session(self.root / "home", self.NAME)["usage"])
 AssertionError: Usage(input_tokens=100, cached_tokens=40, output_tokens=7, measured=True) is not None
 

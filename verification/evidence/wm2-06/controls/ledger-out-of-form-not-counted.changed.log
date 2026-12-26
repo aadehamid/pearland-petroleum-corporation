@@ -1,5 +1,5 @@
-control: thinking-beside-the-ledger-not-counted
-claim: Thinking beside the lists of the hidden ledger is counted
+control: ledger-out-of-form-not-counted
+claim: A hidden ledger with more than its three lists is counted
 file: generators/v2/kimi_author.py
 stage: changed
 detector: tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_thinking_text_in_the_ledger_is_counted
@@ -11,8 +11,8 @@ test_thinking_text_in_the_ledger_is_counted (tests.test_wm2_06_kimi_author.Hidde
 FAIL: test_thinking_text_in_the_ledger_is_counted (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_thinking_text_in_the_ledger_is_counted)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 943, in test_thinking_text_in_the_ledger_is_counted
-    self.assertEqual((report.reasoning_leaks, report.problems, len(script.prompts)), (1, {}, 2))
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 957, in test_thinking_text_in_the_ledger_is_counted
+    self.assertEqual((report.answers_out_of_form, report.problems, len(script.prompts)), (1, {}, 2), text[:80])
 AssertionError: Tuples differ: (0, {}, 2) != (1, {}, 2)
 
 First differing element 0:
@@ -24,9 +24,10 @@ First differing element 0:
 
 + (1, {}, 2)
 ?  ^
-
+ : I should give the outcome.
+{"decisions_hidden": [{"decision_id": "DEC-0001", "ca
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.010s
+Ran 1 test in 0.008s
 
 FAILED (failures=1)
