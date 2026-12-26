@@ -20,34 +20,34 @@ Traceback (most recent call last):
   File "<copy>/integration/v2/semantic_release.py", line 685, in shacl_violations
     _, report, _ = pyshacl.validate(graph, shacl_graph=shapes, inference="none", advanced=True, allow_warnings=False)
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/entrypoints.py", line 243, in validate
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/entrypoints.py", line 243, in validate
     conforms, report_graph, report_text = validator.run()
                                           ^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/validator.py", line 340, in run
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/validator.py", line 340, in run
     _is_conform, _reports = s.validate(executor, g, focus=on_focus_nodes)
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/shape.py", line 774, in validate
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/shape.py", line 774, in validate
     _is_conform, _reports = c.evaluate(executor, target_graph, focus_value_nodes, _e_p_copy)
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/constraints/core/shape_based_constraints.py", line 101, in evaluate
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/constraints/core/shape_based_constraints.py", line 101, in evaluate
     _nc, _r = self._evaluate_property_shape(
               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/constraints/core/shape_based_constraints.py", line 130, in _evaluate_property_shape
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/constraints/core/shape_based_constraints.py", line 130, in _evaluate_property_shape
     _is_conform, _r = found_prop_shape.validate(
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/shape.py", line 774, in validate
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/shape.py", line 774, in validate
     _is_conform, _reports = c.evaluate(executor, target_graph, focus_value_nodes, _e_p_copy)
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/constraints/core/value_range_constraints.py", line 77, in evaluate
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/constraints/core/value_range_constraints.py", line 77, in evaluate
     _nc, _r = self._evaluate_min_rule(m_val, target_graph, focus_value_nodes)
               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/constraints/core/value_range_constraints.py", line 105, in _evaluate_min_rule
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/constraints/core/value_range_constraints.py", line 105, in _evaluate_min_rule
     cmp = compare_literal(v, m_val)
           ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/rdfutil/compare.py", line 189, in compare_literal
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/rdfutil/compare.py", line 189, in compare_literal
     elif l1 > l2:
          ^^^^^^^
-  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/rdflib/term.py", line 1192, in __gt__
+  File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/rdflib/term.py", line 1192, in __gt__
     return self.value > other.value
            ^^^^^^^^^^^^^^^^^^^^^^^^
 decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]
@@ -63,6 +63,6 @@ Traceback (most recent call last):
 AssertionError: pyshacl raises InvalidOperation on: a conversion factor is no number
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.240s
+Ran 1 test in 3.325s
 
 FAILED (failures=1)

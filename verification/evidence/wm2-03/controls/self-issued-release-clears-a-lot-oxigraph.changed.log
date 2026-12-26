@@ -28,6 +28,6 @@ First extra element 0:
 + ['lot_states'] : Oxigraph, the queries whose rows changed on: the requester issues the Release Authorization
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.059s
+Ran 1 test in 0.053s
 
 FAILED (failures=1)

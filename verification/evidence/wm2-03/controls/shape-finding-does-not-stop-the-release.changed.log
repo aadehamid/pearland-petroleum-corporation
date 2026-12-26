@@ -23,6 +23,6 @@ First extra element 0:
 + ['pyshacl: shape at node: message']
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.563s
+Ran 1 test in 3.474s
 
 FAILED (failures=1)

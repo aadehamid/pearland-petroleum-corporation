@@ -24,6 +24,6 @@ First extra element 0:
 +   'the subject has no class and so is no node')]
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.048s
+Ran 1 test in 0.046s
 
 FAILED (failures=1)

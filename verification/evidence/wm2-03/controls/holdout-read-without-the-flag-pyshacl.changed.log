@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate6StoredAnswerIsTheAnswerOfTheGrants'] : pyshacl on: r25_holdout data is readable without the flag
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.437s
+Ran 1 test in 3.412s
 
 FAILED (failures=1)

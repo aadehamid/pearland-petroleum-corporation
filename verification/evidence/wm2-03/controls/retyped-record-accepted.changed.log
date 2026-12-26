@@ -1,5 +1,5 @@
 control: retyped-record-accepted
-claim: No record leaves the rules of its class by taking another class
+claim: The shapes refuse a record that takes another class, except the three that the list of records stops
 file: semantic/shapes/v2/ppc_bridge.shacl.ttl
 stage: changed
 detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class
@@ -28,6 +28,6 @@ First extra element 3:
 Diff is 1389 characters long. Set self.maxDiff to None to see it. : a record that took another class
 
 ----------------------------------------------------------------------
-Ran 1 test in 8.669s
+Ran 1 test in 7.721s
 
 FAILED (failures=1)

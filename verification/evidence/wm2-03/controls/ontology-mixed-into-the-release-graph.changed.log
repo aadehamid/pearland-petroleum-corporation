@@ -22,6 +22,6 @@ First extra element 0:
 Diff is 643 characters long. Set self.maxDiff to None to see it. : a statement was inferred that the profile does not give
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.075s
+Ran 1 test in 0.072s
 
 FAILED (failures=1)

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_record_of_the_broken_gates_holds_each_projected_gate_once (tests.test_wm2_03_semantic_release.BrokenGateTests.test_the_record_of_the_broken_gates_holds_each_projected_gate_once) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.081s
+Ran 1 test in 0.085s
 
 OK

@@ -1,5 +1,5 @@
 control: retyped-record-accepted
-claim: No record leaves the rules of its class by taking another class
+claim: The shapes refuse a record that takes another class, except the three that the list of records stops
 file: semantic/shapes/v2/ppc_bridge.shacl.ttl
 stage: restored
 detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class
@@ -9,6 +9,6 @@ test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class (tests
 The three classes that some record can take in the shapes. The record of the whole sweep holds every class. ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 15.450s
+Ran 1 test in 15.217s
 
 OK

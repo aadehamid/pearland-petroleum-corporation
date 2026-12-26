@@ -26,6 +26,6 @@ First extra element 0:
 -   'one it descends from.')] : pyshacl reports the release graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.419s
+Ran 1 test in 3.339s
 
 FAILED (failures=1)

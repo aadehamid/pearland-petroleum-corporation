@@ -1,6 +1,6 @@
 check: WM2-ONT-01/negative-controls
-revision: 3b38dacb2c67a00b6fa5ed45cde0394f93bf30f6
-command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-1eg9u1rd/controls --live
+revision: 0c429b6d996557d82285d4ffde2671a0d89abbf6
+command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-jphnq5gg/controls --live
 relate --version: Relate v1.4.0
 exit code: 0
 --- stdout ---
@@ -84,7 +84,7 @@ exit code: 0
   ok    property-without-a-class · The class table has a line for the owning process of a data product
   ok    property-of-one-class-too-many · The class table allows no class that no record shows
   ok    link-to-a-record-of-any-class · A produced product is a Data Product Binding, so the rules of gate 7 read it
-  ok    retyped-record-accepted · No record leaves the rules of its class by taking another class
+  ok    retyped-record-accepted · The shapes refuse a record that takes another class, except the three that the list of records stops
   ok    record-list-not-asked · The release build compares the records of the graph with the listed ones
   ok    record-classes-not-compared · A listed record has exactly the listed classes
   ok    record-that-is-gone-not-noticed · Every listed record is in the release graph

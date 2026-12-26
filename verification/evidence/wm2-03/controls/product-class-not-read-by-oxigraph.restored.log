@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_engines_agree__a_data_product_typed_as_an_option_is_produced_and_consumed (tests.test_wm2_03_semantic_release.BrokenGateTests.test_engines_agree__a_data_product_typed_as_an_option_is_produced_and_consumed) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.096s
+Ran 1 test in 0.088s
 
 OK
