@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_observable_cache_takes_no_hidden_text (tests.test_wm2_06_kimi_author.CacheTests.test_the_observable_cache_takes_no_hidden_text) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.003s
 
 OK

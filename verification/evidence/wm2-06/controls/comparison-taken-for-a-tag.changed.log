@@ -1,5 +1,5 @@
-control: other-dash-hides-a-marker
-claim: A hidden marker written with another dash is found
+control: comparison-taken-for-a-tag
+claim: A text between < and > is no tag
 file: generators/v2/kimi_answers.py
 stage: changed
 detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token
@@ -11,11 +11,18 @@ test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTest
 FAIL: test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 538, in test_no_mark_hides_a_future_token
-    self.assertIn(an.HIDDEN_MARKER, an.leaks(text, brief()), text)
-AssertionError: 'it holds a hidden marker' not found in [] : In pearland‑petroleum–hidden.
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 552, in test_no_mark_hides_a_future_token
+    self.assertEqual(an.leaks(fields, doc), [], fields)
+AssertionError: Lists differ: ['it holds future token 1'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'it holds future token 1'
+
+- ['it holds future token 1']
++ [] : ['Actual < 8.4 and 9 > Realized Margin']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.029s
 
 FAILED (failures=1)

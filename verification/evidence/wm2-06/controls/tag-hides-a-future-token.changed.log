@@ -11,11 +11,11 @@ test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTest
 FAIL: test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 532, in test_no_mark_hides_a_future_token
-    self.assertIn("it holds future token 2", an.leaks(text, doc), text)
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 544, in test_no_mark_hides_a_future_token
+    self.assertIn("it holds future token 2", an.leaks([text], doc), text)
 AssertionError: 'it holds future token 2' not found in [] : Use max<b>_dis</b>tillate.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.013s
 
 FAILED (failures=1)

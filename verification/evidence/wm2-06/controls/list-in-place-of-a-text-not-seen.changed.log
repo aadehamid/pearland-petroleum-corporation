@@ -11,7 +11,7 @@ test_an_answer_holds_nothing_outside_the_form_it_was_asked_for (tests.test_wm2_0
 FAIL: test_an_answer_holds_nothing_outside_the_form_it_was_asked_for (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_holds_nothing_outside_the_form_it_was_asked_for)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 755, in test_an_answer_holds_nothing_outside_the_form_it_was_asked_for
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 782, in test_an_answer_holds_nothing_outside_the_form_it_was_asked_for
     self.assertEqual(an.in_form({"ART-01": narrative(**change)}, form), inside, change)
 AssertionError: True != False : {'bullet_points': [['Two.']]}
 

@@ -24,6 +24,6 @@ Traceback (most recent call last):
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.037s
+Ran 1 test in 0.070s
 
 FAILED (failures=1)

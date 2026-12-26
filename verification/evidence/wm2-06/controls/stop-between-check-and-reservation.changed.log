@@ -13,13 +13,13 @@ FAIL: test_no_call_starts_after_a_stop (tests.test_wm2_06_kimi_author.CapTests.t
 A stop that comes between the check and the reservation of another worker still counts.
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 278, in test_no_call_starts_after_a_stop
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 279, in test_no_call_starts_after_a_stop
     self.assertTrue(author.caller._reserve())
                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 605, in _reserve
+  File "<copy>/generators/v2/kimi_author.py", line 603, in _reserve
     if not self.stopped and not self.ledger.open_call():
                                 ^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 275, in slow
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 276, in slow
     self.assertFalse(stop.wait(0.2), "the run stopped while a call was being reserved")
 AssertionError: True is not false : the run stopped while a call was being reserved
 

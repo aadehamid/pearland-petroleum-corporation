@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.012s
 
 OK

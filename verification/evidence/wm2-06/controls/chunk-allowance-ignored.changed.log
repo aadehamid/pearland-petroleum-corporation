@@ -11,7 +11,7 @@ test_a_chunk_warns_and_then_stops (tests.test_wm2_06_kimi_author.CapTests.test_a
 FAIL: test_a_chunk_warns_and_then_stops (tests.test_wm2_06_kimi_author.CapTests.test_a_chunk_warns_and_then_stops)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 182, in test_a_chunk_warns_and_then_stops
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 183, in test_a_chunk_warns_and_then_stops
     self.assertEqual(g.chunk_state(usage), state, usage)
 AssertionError: 'WARN' != 'STOP'
 - WARN
@@ -19,6 +19,6 @@ AssertionError: 'WARN' != 'STOP'
  : Usage(input_tokens=0, cached_tokens=35000, output_tokens=0, measured=True)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

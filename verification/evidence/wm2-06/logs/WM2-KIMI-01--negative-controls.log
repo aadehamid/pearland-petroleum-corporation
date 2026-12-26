@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: d5b686f3d5a04478a2e6fd5ce83a28b2eb155280
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-x0mxy06h/controls
+revision: 5be629828616dc037469d0c0e247b58bd9251d1e
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-3n9jac4w/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -110,7 +110,6 @@ exit code: 0
   ok    minus-before-a-word-dropped · The word minus or negative stays when no number follows it
   ok    sign-after-an-underscore-dropped · A minus sign counts also behind an underscore
   ok    part-of-a-second-dropped · The digits after the second of a time are read
-  ok    other-dash-hides-a-marker · A hidden marker written with another dash is found
   ok    invisible-character-accepted · A brief with an invisible character is not sent
   ok    sign-word-after-an-underscore-dropped · The word minus counts also behind an underscore
   ok    mark-between-sign-and-number-hides-the-sign · A sign counts also when a mark such as * stands before the number
@@ -125,7 +124,6 @@ exit code: 0
   ok    text-in-place-of-a-list-not-seen · A text where a list was asked for is outside the form
   ok    ledger-lists-out-of-form · The lists of artifacts in a hidden ledger belong to its form
   ok    prompt-name-between-marks-not-seen · A field name of the prompt between underscores is thinking
-  ok    prompt-name-with-escaped-underscores-not-seen · A field name of the prompt with \_ in it is thinking
   ok    planning-between-marks-not-seen · A short line that plans the answer counts with marks in it too
   ok    line-without-words-counted · A line of marks alone is no copied thinking
   ok    mark-hides-a-future-token · A future token is found with marks inside it
@@ -133,18 +131,25 @@ exit code: 0
   ok    mark-hides-a-hidden-marker · A hidden marker is found with marks inside it
   ok    fact-put-together-from-two-fields · A text to cite stands in one field
   ok    thinking-in-a-broken-object-not-seen · Thinking is found behind an escape when the answer is no whole object
+  ok    markup-accepted · A document with markup is refused
+  ok    underscore-around-a-word-accepted · An underscore around a word is markup
+  ok    comparison-taken-for-a-tag · A text between < and > is no tag
+  ok    future-token-put-together-from-two-fields · A future token stands in one field
+  ok    comma-hides-a-future-token · A future token is found with or without the commas of its numbers
+  ok    tag-hides-a-copied-line · A copied line of thinking is found with a tag inside it
+  ok    mark-inside-a-prompt-name-not-seen · A field name of the prompt is found with marks inside it
   ok    refusal-hidden-by-the-fifth-failure · A wrong model on the fifth failure is a refusal and not a wait
   ok    reason-on-the-other-output-ignored · The reason of a failure may be on either output
   ok    answer-read-as-a-reason · The words of the model are no reason of a failure
   ok    paid-refusals-not-counted · Five paid refusals in a row stop the run
   ok    refusal-hidden-by-an-earlier-stop · A refusal is reported also when the run was stopping already
   ok    report-repeats-a-secret-of-a-sibling · The report names nothing that another document of the chunk may not know
-  ok    unreadable-entry-stops-the-run · An entry with a value that is no number is a miss
+  ok    unreadable-entry-stops-the-run · An entry that cannot be read is a miss
   ok    linked-entry-read · An entry that is a link is a miss
   ok    linked-entry-sent · An entry that is a link is not uploaded
   ok    version-not-checked-before-paying · A run without a CLI version makes no call
   ok    receipt-written-after-the-run-is-let-go · The receipt is written while the run is held
-141 of 141 negative controls failed before the change was undone and passed after it.
+146 of 146 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

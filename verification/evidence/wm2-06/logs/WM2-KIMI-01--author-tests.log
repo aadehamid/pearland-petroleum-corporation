@@ -1,5 +1,5 @@
 check: WM2-KIMI-01/author-tests
-revision: d5b686f3d5a04478a2e6fd5ce83a28b2eb155280
+revision: 5be629828616dc037469d0c0e247b58bd9251d1e
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
@@ -8,6 +8,7 @@ exit code: 0
 test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_brief_that_leaks_is_never_sent) ... ok
 test_a_changed_digit_changes_what_is_read (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_digit_changes_what_is_read) ... ok
 test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_or_invented_number_is_refused) ... ok
+test_a_document_is_plain_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_document_is_plain_text) ... ok
 test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_fact_to_cite_must_be_cited) ... ok
 test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused) ... ok
 test_a_hidden_marker_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_hidden_marker_is_refused) ... ok
@@ -143,7 +144,7 @@ test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_
 test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 134 tests in 298.845s
+Ran 135 tests in 279.051s
 
 OK
 

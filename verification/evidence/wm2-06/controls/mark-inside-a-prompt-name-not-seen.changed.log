@@ -1,0 +1,21 @@
+control: mark-inside-a-prompt-name-not-seen
+claim: A field name of the prompt is found with marks inside it
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt) ... FAIL
+
+======================================================================
+FAIL: test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 741, in test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
+    self.assertIn(ka.THINKING, ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
+AssertionError: 'the answer holds thinking text' not found in ['a digit or a punctuation mark in it is not plain, or it has markup'] : See facts\_to\_cite.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.007s
+
+FAILED (failures=1)

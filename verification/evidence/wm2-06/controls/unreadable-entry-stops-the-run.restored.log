@@ -1,5 +1,5 @@
 control: unreadable-entry-stops-the-run
-claim: An entry with a value that is no number is a miss
+claim: An entry that cannot be read is a miss
 file: generators/v2/kimi_author.py
 stage: restored
 detector: tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.018s
 
 OK

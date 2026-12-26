@@ -23,6 +23,6 @@ First differing element 1:
 + ('COMPLETE', 'NOT_ESTABLISHED', False)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.038s
+Ran 1 test in 0.071s
 
 FAILED (failures=1)

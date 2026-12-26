@@ -11,11 +11,11 @@ test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelR
 FAIL: test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 138, in test_the_provenance_needs_its_eight_fields
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 139, in test_the_provenance_needs_its_eight_fields
     self.assertEqual(len(g.provenance_problems({**header, **change})), 1, change)
 AssertionError: 0 != 1 : {'fallback_used': True}
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.015s
 
 FAILED (failures=1)

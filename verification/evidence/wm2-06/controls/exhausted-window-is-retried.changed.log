@@ -11,7 +11,7 @@ test_failures_are_sorted (tests.test_wm2_06_kimi_author.RetryTests.test_failures
 FAIL: test_failures_are_sorted (tests.test_wm2_06_kimi_author.RetryTests.test_failures_are_sorted)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 412, in test_failures_are_sorted
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 413, in test_failures_are_sorted
     self.assertEqual(g.failure_class(message, late), kind, message)
 AssertionError: 'RATE_LIMITED' != 'WINDOW_EXHAUSTED'
 - RATE_LIMITED

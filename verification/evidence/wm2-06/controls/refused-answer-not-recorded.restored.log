@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_every_transport_is_held_to_the_model_and_the_effort (tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.016s
 
 OK

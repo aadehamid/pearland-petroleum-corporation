@@ -11,7 +11,7 @@ test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.Answ
 FAIL: test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_or_invented_number_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 458, in test_a_changed_or_invented_number_is_refused
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 459, in test_a_changed_or_invented_number_is_refused
     self.assertEqual(found, [f"the number {number} is not in the brief"])
 AssertionError: Lists differ: [] != ['the number 8.5 is not in the brief']
 

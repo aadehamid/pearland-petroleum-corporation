@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_wrong_ledger_is_never_written (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_wrong_ledger_is_never_written) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.033s
+Ran 1 test in 0.118s
 
 OK

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_one_unsound_file_stops_the_upload (tests.test_wm2_06_kimi_author.CacheSyncTests.test_one_unsound_file_stops_the_upload) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.027s
 
 OK

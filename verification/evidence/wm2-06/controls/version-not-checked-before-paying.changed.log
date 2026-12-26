@@ -11,7 +11,7 @@ test_a_run_whose_entries_could_not_be_kept_pays_nothing (tests.test_wm2_06_kimi_
 FAIL: test_a_run_whose_entries_could_not_be_kept_pays_nothing (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_run_whose_entries_could_not_be_kept_pays_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1001, in test_a_run_whose_entries_could_not_be_kept_pays_nothing
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1028, in test_a_run_whose_entries_could_not_be_kept_pays_nothing
     with self.assertRaisesRegex(ka.AuthoringError, "version"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised

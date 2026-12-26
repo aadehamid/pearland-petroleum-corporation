@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.005s
 
 OK

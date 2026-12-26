@@ -11,11 +11,11 @@ test_a_call_starts_only_when_its_whole_allowance_fits (tests.test_wm2_06_kimi_au
 FAIL: test_a_call_starts_only_when_its_whole_allowance_fits (tests.test_wm2_06_kimi_author.CapTests.test_a_call_starts_only_when_its_whole_allowance_fits)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 170, in test_a_call_starts_only_when_its_whole_allowance_fits
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 171, in test_a_call_starts_only_when_its_whole_allowance_fits
     self.assertFalse(g.may_start_call(g.Usage(0, room + 1, 0), 0, 0, caps))
 AssertionError: True is not false
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

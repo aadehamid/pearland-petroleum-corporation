@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted (tests.test_wm2_06_kimi_author.SessionTests.test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.004s
 
 OK
