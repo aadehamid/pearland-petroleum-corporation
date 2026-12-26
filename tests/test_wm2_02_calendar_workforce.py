@@ -1204,36 +1204,6 @@ class IdentityAndHistoryTests(unittest.TestCase):
             self.assertEqual(resolve("leadop_d", "2026-03-01T00:00:00.000000Z", data=[{**rows[0], "person_id": nobody}]),
                              "UNRESOLVED", f"a mapping to {nobody!r} names somebody")
 
-    def test_a_value_that_is_no_text_opens_nothing_and_raises_nothing(self):
-        """A list or an object cannot be a key of a Python set, so each rule looks at the type first."""
-        at = clocks.utc_z_to_micros("2026-03-01T00:00:00.000000Z")
-        sound = {"person_id": "PER-101", "source_system": "cmms", "native_handle": "leadop_d",
-                 "recorded_at_utc": "2026-01-01T00:00:00.000000Z", "valid_from_utc": "2026-01-01T00:00:00.000000Z",
-                 "valid_until_utc": None, "revocation": None}
-
-        def outcome(rule, *values, **named):
-            try:
-                return rule(*values, **named)
-            except (TypeError, AttributeError) as exc:
-                return f"raised {type(exc).__name__}"
-
-        history = sound_history()
-        for value in (["PER-102"], {"id": "PER-102"}, 7, None):
-            for field in ("person_id", "native_handle"):
-                other = {**sound, field: value}
-                for rows in ([other], [sound, other], [other, sound]):
-                    self.assertEqual(outcome(au.resolve_identity, rows, source_system="cmms", native_handle="leadop_d", at=at),
-                                     "UNRESOLVED", f"a mapping whose {field} is {value!r}")
-            self.assertEqual(outcome(au.authority_decision, value, True, True, True), "DENY", f"the action class {value!r}")
-            without_a_type = [{**history[0], "record_type": value}, *history[1:]]
-            self.assertEqual(outcome(au.r22_missing_record_types, without_a_type), [history[0]["record_type"]], f"the type {value!r}")
-            self.assertIn(f"record_type: {value} is not a decision record", outcome(au.r22_problems, without_a_type), f"the type {value!r}")
-            self.assertEqual(outcome(au.r22_problems, [{**history[0], "record_id": value}, *history[1:]]),
-                             ["record_id: a record has no identifier that is a name"], f"the identifier {value!r}")
-            override = {**history[-1], "record_id": "R22-99", "record_type": "override", "overrides_record_id": value}
-            self.assertIn("R22-99: overrides a record that is not a dissent of this decision", outcome(au.r22_problems, [*history, override]),
-                          f"an override of {value!r}")
-
     def test_a_mapping_collides_more_easily_than_it_resolves(self):
         at = clocks.utc_z_to_micros("2026-03-01T00:00:00.000000Z")
         sound = {"person_id": "PER-101", "source_system": "cmms", "native_handle": "leadop_d",

@@ -513,6 +513,35 @@ def load_expected(path: Path = EXPECTED_ROWS_PATH) -> dict[str, dict[str, Any]]:
     return found
 
 
+def load_expected_records(path: Path = EXPECTED_ROWS_PATH) -> dict[str, frozenset[str]]:
+    """Return the classes the release graph must give each of its records, by the IRI of the record."""
+    found: dict[str, frozenset[str]] = {}
+    for classes, records in json.loads(path.read_text(encoding="utf-8"))["records"].items():
+        for record in records:
+            node = record if "://" in record else RECORDS + record  # an upstream concept keeps its own IRI
+            if node in found:
+                raise ValueError(f"Record {record!r} is listed twice")
+            found[node] = frozenset(classes.split())
+    return found
+
+
+def record_problems(graph: Any, expected: Optional[Mapping[str, frozenset[str]]] = None) -> list[str]:
+    """Return each record that the graph lacks, has besides the listed ones, or gives other classes.
+
+    The shapes and the queries read the records of one class. They cannot see that a record
+    left its class when no other record points to it, so the list of records is compared too.
+    """
+    from rdflib import RDF
+
+    expected = load_expected_records() if expected is None else expected
+    got = {str(node): frozenset(map(str, graph.objects(node, RDF.type))) for node in set(graph.subjects())}
+    found = [f"record is missing: {node}" for node in expected.keys() - got.keys()]
+    found += [f"record is not listed: {node}" for node in got.keys() - expected.keys()]
+    found += [f"record has other classes: {node} is {' '.join(sorted(got[node])) or 'of no class'}"
+              for node in expected.keys() & got.keys() if got[node] != expected[node]]
+    return sorted(found)
+
+
 def _finite_decimal(value: Any, source: str) -> Decimal:
     """Return a text or a whole number as a decimal, and refuse anything that is no finite number.
 
@@ -1121,11 +1150,13 @@ def relate_evidence_problems(
 def gate_results(graph: Any, lpg: Mapping[str, Any], relate_evidence: Mapping[str, Any]) -> dict[str, Any]:
     """Ask every gate of the three engines and return what each found.
 
-    ``shacl`` lists the violations. ``sparql`` and ``cypher_recorded`` list, for each query,
+    ``shacl`` lists the violations. ``records`` lists the records that are not the expected
+    ones or have other classes. ``sparql`` and ``cypher_recorded`` list, for each query,
     the differences from the expected rows. A release needs every list to be empty.
     """
     return {
         "shacl": [list(row) for row in shacl_violations(graph)],
+        "records": record_problems(graph),
         "sparql": sparql_gate_problems(graph),
         "cypher_recorded": relate_evidence_problems(relate_evidence, lpg),
     }
@@ -1134,6 +1165,7 @@ def gate_results(graph: Any, lpg: Mapping[str, Any], relate_evidence: Mapping[st
 def gate_failures(results: Mapping[str, Any]) -> list[str]:
     """Return one line for each thing a gate found. An empty list means every gate passed."""
     found = [f"pyshacl: {shape} at {node}: {message}" for shape, node, message in results["shacl"]]
+    found.extend(f"records: {problem}" for problem in results["records"])
     for engine, label in (("sparql", "Oxigraph SPARQL"), ("cypher_recorded", "Relate Cypher (recorded)")):
         for name, problems in sorted(results[engine].items()):
             found.extend(f"{label} {name}: {problem}" for problem in problems)

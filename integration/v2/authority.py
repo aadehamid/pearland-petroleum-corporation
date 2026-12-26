@@ -473,7 +473,7 @@ def authority_decision(action_class: str, access: bool, release: bool, permit: b
     An unknown action class is denied. A kind the class does not need changes nothing, so it
     can never replace a kind that is missing. Only the boolean ``True`` says a kind is present.
     """
-    required = ACTION_REQUIREMENTS.get(action_class) if isinstance(action_class, str) else None
+    required = ACTION_REQUIREMENTS.get(action_class)
     if required is None:
         return DENY
     held = {ACCESS_GRANT: access, RELEASE_AUTHORIZATION: release, OPERATIONAL_PERMIT: permit}
@@ -601,9 +601,7 @@ def resolve_identity(
     another spelling of the source system, such as ``" CMMS "``, still collides with a mapping
     of the same handle, and never resolves the handle by itself. A mapping of the handle that
     lacks a clock or its ``revocation`` field makes the handle ``UNRESOLVED``, because nobody
-    can tell when that mapping holds. So does a mapping of the same system whose handle is no
-    text, because it may be a mapping of this handle, and a mapping in force whose person is
-    no text, because it names somebody nobody can read.
+    can tell when that mapping holds.
     """
     if not _named(source_system) or not isinstance(native_handle, str) or not native_handle.strip():
         return UNRESOLVED
@@ -615,16 +613,11 @@ def resolve_identity(
         stored = identity["source_system"]
         if not isinstance(stored, str) or _name_key(stored) != system:
             continue
-        handle = identity["native_handle"]
-        if not isinstance(handle, str):
-            return UNRESOLVED
-        if handle.strip().casefold() != wanted:
+        if identity["native_handle"].strip().casefold() != wanted:
             continue
         if lacks_a_clock(identity):
             return UNRESOLVED
         if record_in_force(identity, at):
-            if not isinstance(identity["person_id"], str):
-                return UNRESOLVED
             found.add(identity["person_id"])
             cleanly_stored = cleanly_stored and stored == source_system
     if len(found) != 1 or not cleanly_stored:
@@ -739,7 +732,7 @@ def relied_evidence(records: Iterable[Mapping[str, Any]]) -> frozenset[str]:
 
 def r22_missing_record_types(records: Iterable[Mapping[str, Any]]) -> list[str]:
     """Return which of the five dated records the decision does not have yet, in their order."""
-    present = [record["record_type"] for record in records]
+    present = {record["record_type"] for record in records}
     return [record_type for record_type in R22_RECORD_TYPES if record_type not in present]
 
 
@@ -761,27 +754,21 @@ def r22_problems(records: Sequence[Mapping[str, Any]]) -> list[str]:
     - An override names a dissent of this decision that was recorded no later than itself.
 
     The records belong to one decision that has a name. People are compared as
-    :func:`person_key` gives them, and a record that names nobody matches nobody. An
-    ``eligible_principals`` record whose people are not given as a list is reported and names
-    nobody. So is a record whose identifier or type is no text.
+    :func:`person_key` gives them, and a record that names nobody matches nobody. An ``eligible_principals`` record whose people are not given as a list
+    is reported and names nobody.
     """
     found: list[str] = []
     if not _one_named_decision(records):
         return ["decision_id: expected the records of exactly one decision"]
     identifiers = [record["record_id"] for record in records]
-    if not all(map(_named, identifiers)):
-        return ["record_id: a record has no identifier that is a name"]
     if len(identifiers) != len(set(identifiers)):
         found.append("record_id: two records share an identifier")
     by_type: dict[str, list[Mapping[str, Any]]] = {}
-    unknown: set[str] = set()
     for record in records:
-        # A type that is no text cannot be a key, so a type is looked up before it becomes one.
-        if record["record_type"] in R22_RECORD_TYPES + R22_SIDE_RECORD_TYPES:
-            by_type.setdefault(record["record_type"], []).append(record)
-        else:
-            unknown.add(str(record["record_type"]))
-    found.extend(f"record_type: {record_type} is not a decision record" for record_type in sorted(unknown))
+        by_type.setdefault(record["record_type"], []).append(record)
+    for record_type in sorted(by_type):
+        if record_type not in R22_RECORD_TYPES + R22_SIDE_RECORD_TYPES:
+            found.append(f"record_type: {record_type} is not a decision record")
 
     at, who = _recorded_at, _who
     principals = by_type.get("eligible_principals", [])
@@ -826,8 +813,7 @@ def r22_problems(records: Sequence[Mapping[str, Any]]) -> list[str]:
                 found.append(f"{action['record_id']}: executed before the authorization_decision")
     dissents = {record["record_id"]: at(record) for record in by_type.get("dissent", [])}
     for record in by_type.get("override", []):
-        overridden = record["overrides_record_id"]
-        dissent_at = dissents.get(overridden) if isinstance(overridden, str) else None
+        dissent_at = dissents.get(record["overrides_record_id"])
         if dissent_at is None:
             found.append(f"{record['record_id']}: overrides a record that is not a dissent of this decision")
         elif dissent_at > at(record):

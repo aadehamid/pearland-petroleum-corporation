@@ -159,7 +159,7 @@
     },
     "expected_rows": {
       "path": "semantic/gates/v2/expected_rows.json",
-      "sha256": "718740f7221d992721649d93e63ec2cef64fe43a11dcb87a15c4a94c6d2216c4"
+      "sha256": "edd9ba909159527e6a17bc446a0610454b77c1d16367d6de05b3abe0c2cbccb7"
     },
     "ontology": {
       "path": "semantic/ontology/v2/ppc_bridge.ttl",

@@ -3,7 +3,8 @@
 Property ID: ``WM2-ONT-01``. Decision: ADR-0097.
 
 The oracle is ``semantic/gates/v2/expected_rows.json``. Those rows were written by hand from the
-scenario, and no program wrote or changed them. Each gate is asked three ways: ``pyshacl``
+scenario, and no program wrote or changed them. The same file lists every record of the release
+graph with its classes, so a record that is missing, added or of another class is a finding too. Each gate is asked three ways: ``pyshacl``
 validates the release graph against the shapes, Oxigraph answers the SPARQL queries and Relate
 answers the Cypher queries. The tests then break each gate on purpose, one change at a time,
 and require the shape of that gate and the rows of that gate to show it.
@@ -989,7 +990,7 @@ def sweep_key() -> dict[str, Any]:
 def sweep_record(results: Sequence[dict[str, Any]], retyped: Sequence[tuple[str, str, list[str]]], relate_version: str) -> dict[str, Any]:
     """Return the record of a whole sweep: how many changed graphs each kind of change gave and how many pyshacl accepted.
 
-    ``retyped`` holds the verdict of pyshacl on a record of every class that was given every other class.
+    ``retyped`` holds the verdict of pyshacl on a record of every pattern that was given every other class.
     """
     changes = all_changes()
     by_kind: dict[str, dict[str, int]] = {}
@@ -1589,33 +1590,45 @@ class StoredAnswerTests(unittest.TestCase):
         self.assertEqual(accepted, [], "pyshacl accepts a release graph whose stored answer was changed")
 
 
-def class_sets() -> list[tuple[tuple[Any, ...], Any]]:
-    """Return each set of classes a record of the sound graph has, with the record that states the most under it."""
+def class_sets() -> list[tuple[Any, ...]]:
+    """Return each set of classes a record of the sound graph has."""
     graph = release()
-    best: dict[tuple[Any, ...], Any] = {}
+    return sorted({tuple(sorted(graph.objects(record, RDF.type))) for record in graph.subjects(B.recordId, None)})
+
+
+def record_patterns() -> list[tuple[tuple[Any, ...], Any]]:
+    """Return one record for each pattern: its classes, the properties it states and the properties that point to it.
+
+    What a shape says about a record that takes another class depends on the values too, but
+    whether a rule of the class table reads the record at all depends on its pattern alone.
+    """
+    graph = release()
+    found: dict[tuple[Any, ...], tuple[tuple[Any, ...], Any]] = {}
     for record in sorted(set(graph.subjects(B.recordId, None))):
         classes = tuple(sorted(graph.objects(record, RDF.type)))
-        if classes not in best or len(list(graph.predicate_objects(record))) > len(list(graph.predicate_objects(best[classes]))):
-            best[classes] = record
-    return sorted(best.items())
+        pattern = (classes, frozenset(graph.predicates(record, None)), frozenset(graph.predicates(None, record)))
+        found.setdefault(pattern, (classes, record))
+    return sorted(found.values())
+
+
+def short(classes: Sequence[Any]) -> str:
+    return "+".join(str(name).split("#")[-1] for name in classes)
 
 
 def shapes_of_retyped_record(pair: tuple[int, int]) -> tuple[str, str, list[str]]:
-    """The record of one set of classes gets the classes of another set and is not changed otherwise."""
-    (own, record), (other, _) = (class_sets()[index] for index in pair)
+    """The record of one pattern gets another set of classes and is not changed otherwise."""
+    record, other = record_patterns()[pair[0]][1], class_sets()[pair[1]]
     graph = copy_of(release())
     graph.remove((record, RDF.type, None))
     for name in other:
         graph.add((record, RDF.type, name))
-    names = ["+".join(str(name).split("#")[-1] for name in classes) for classes in (own, other)]
     with parsed_queries_kept():
-        return names[0], names[1], sorted(violated_shapes(graph))
+        return str(record).removeprefix(sr.RECORDS), short(other), sorted(violated_shapes(graph))
 
 
 def retyped_pairs() -> list[tuple[int, int]]:
-    """Every set of classes of the sound graph against every other set."""
-    count = len(class_sets())
-    return [(own, other) for own in range(count) for other in range(count) if own != other]
+    """Every pattern of a record of the sound graph against every set of classes the record does not have."""
+    return [(own, other) for own, (classes, _) in enumerate(record_patterns()) for other, given in enumerate(class_sets()) if given != classes]
 
 
 def retyped_verdicts(pairs: Sequence[tuple[int, int]]) -> list[tuple[str, str, list[str]]]:
@@ -1623,27 +1636,55 @@ def retyped_verdicts(pairs: Sequence[tuple[int, int]]) -> list[tuple[str, str, l
         return list(pool.map(shapes_of_retyped_record, pairs, chunksize=4))
 
 
-# The exposure of the scenario states nothing but its identifier, a label and a provenance class, which a record of any
-# class may state. The rows of gate 7 then miss it, so the release still stops.
-RETYPED_AND_ACCEPTED = [["PotentialExposure", "Concept"], ["PotentialExposure", "Option"]]
+# These records state nothing that belongs to their class alone and no record points to them, so the shapes accept them
+# under the other class. The list of records in expected_rows.json refuses them, as it refuses every other class.
+RETYPED_AND_ACCEPTED = [["exposure/EXP-0001", "Concept"], ["exposure/EXP-0001", "Option"], ["ledger-entry/LE-0003", "PeriodClose"]]
 
 
 class RetypedRecordTests(unittest.TestCase):
     """The rules of a gate read the records of one class, so a record must not leave them by taking another class."""
 
     def test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class(self):
-        """The two classes that ask least of a record. The record of the whole sweep holds all pairs of classes."""
-        names = ["+".join(str(name).split("#")[-1] for name in classes) for classes, _ in class_sets()]
-        self.assertEqual(len(names), 26)
-        verdicts = retyped_verdicts([(own, other) for own, other in retyped_pairs() if names[other] in ("Concept", "Option")])
-        self.assertEqual(len(verdicts), 2 * 25)
+        """The three classes that some record can take in the shapes. The record of the whole sweep holds every class."""
+        names = [short(classes) for classes in class_sets()]
+        self.assertEqual((len(record_patterns()), len(names), len(retyped_pairs())), (37, 26, 37 * 25))
+        verdicts = retyped_verdicts([(own, other) for own, other in retyped_pairs() if names[other] in ("Concept", "Option", "PeriodClose")])
+        self.assertEqual(len(verdicts), 107)
         self.assertEqual(sorted([own, other] for own, other, shapes in verdicts if not shapes), RETYPED_AND_ACCEPTED,
                          "a record that took another class")
-        for other in ("Concept", "Option"):
+
+    def test_the_release_has_exactly_the_listed_records_with_the_listed_classes(self):
+        self.assertEqual(sr.record_problems(release()), [])
+        listed = sr.load_expected_records()
+        self.assertEqual(len(listed), 150)
+        for node in map(rdflib.URIRef, listed):
             graph = copy_of(release())
-            retyped("exposure/EXP-0001", other)(graph)
-            self.assertTrue(any("expected row is missing: (EXP-0001" in problem for problem in
-                                sr.sparql_gate_problems(graph, EXPECTED)["exposure_and_impact"]), other)
+            graph.remove((node, RDF.type, None))
+            self.assertEqual(sr.record_problems(graph), [f"record has other classes: {node} is of no class"])
+            graph.add((node, RDF.type, B.Branch if B.Branch not in set(release().objects(node, RDF.type)) else B.Lot))
+            self.assertEqual(len(sr.record_problems(graph)), 1, node)
+            graph.remove((node, None, None))
+            self.assertEqual(sr.record_problems(graph), [f"record is missing: {node}"])
+        graph = copy_of(release())
+        graph.add((rdflib.URIRef(sr.RECORDS + "lot/LOT-99"), RDF.type, B.Lot))
+        self.assertEqual(sr.record_problems(graph), [f"record is not listed: {sr.RECORDS}lot/LOT-99"])
+
+    def test_a_record_the_shapes_accept_under_another_class_stops_the_release(self):
+        for path, other in RETYPED_AND_ACCEPTED:
+            graph = copy_of(release())
+            retyped(path, other)(graph)
+            self.assertEqual(violated_shapes(graph), set(), path)
+            found = sr.gate_results(graph, sr.project_lpg(graph), json_file(sr.RELATE_EVIDENCE_PATH))
+            lines = [line for line in sr.gate_failures(found) if line.startswith("records: ")]
+            self.assertEqual(len(lines), 1, f"no line about the records on: {path} as {other}")
+            self.assertIn(path, lines[0])
+
+    def test_a_record_is_listed_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "rows.json"
+            path.write_text(json.dumps({"records": {str(B.Lot): ["lot/A"], str(B.Unit): ["lot/A"]}}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "listed twice"):
+                sr.load_expected_records(path)
 
 
 class BrokenGateTests(unittest.TestCase):
@@ -1930,9 +1971,10 @@ class ReleaseManifestTests(unittest.TestCase):
         self.assertEqual(self.built["failures"], [])
 
     def test_a_finding_of_any_engine_stops_the_release(self):
-        clean = {"shacl": [], "sparql": {name: [] for name in EXPECTED}, "cypher_recorded": {"record": [], **{name: [] for name in EXPECTED}}}
+        clean = {"shacl": [], "records": [], "sparql": {name: [] for name in EXPECTED}, "cypher_recorded": {"record": [], **{name: [] for name in EXPECTED}}}
         self.assertEqual(sr.gate_failures(clean), [])
         self.assertEqual(sr.gate_failures({**clean, "shacl": [["shape", "node", "message"]]}), ["pyshacl: shape at node: message"])
+        self.assertEqual(sr.gate_failures({**clean, "records": ["record is missing: x"]}), ["records: record is missing: x"])
         self.assertEqual(sr.gate_failures({**clean, "sparql": {**clean["sparql"], "lot_states": ["unexpected row"]}}),
                          ["Oxigraph SPARQL lot_states: unexpected row"])
         self.assertEqual(sr.gate_failures({**clean, "cypher_recorded": {**clean["cypher_recorded"], "record": ["stale"]}}),

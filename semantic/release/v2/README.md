@@ -26,7 +26,7 @@ Eight release gates and one unit-conversion rule must pass before the build writ
 2. Oxigraph answers the SPARQL queries.
 3. Relate answers the Cypher queries on the property graph that the release graph is projected to.
 
-The answers are compared with `semantic/gates/v2/expected_rows.json`. The coding agent worked those rows out from the scenario and wrote them by hand. No program writes or changes them, and no person has checked them row by row.
+The answers are compared with `semantic/gates/v2/expected_rows.json`. The coding agent worked those rows out from the scenario and wrote them by hand. No program writes or changes them, and no person has checked them row by row. The file also lists the 150 records of the release graph. That list was printed from the graph once and compared with the scenario.
 
 The build also stops when the ontology, the shapes, the scenario or the release graph holds an `owl:imports` statement, and when the adapter record is no sound pin of the upstream release.
 
@@ -40,7 +40,7 @@ The stored answers have a rule of their own. They are computed from the statemen
 
 Four shapes carry the rule for all engines. Every subject is a record with a class and one identifier. An identifier names one record. A closed shape lists every property a record may state, with one datatype and one spelling for each value. And a class table says which classes may state each property and which class each link points at. The rules of a gate find a record by its class, so without that table a record of another class could state the same properties and meet none of the rules. A test fails when a property has no line in the table.
 
-The record of the sweep also gives a record of each class every other class, which is 650 changed graphs. `pyshacl` refuses 648. The other two turn the Potential Exposure of the scenario into a concept or an Option. That record states nothing that belongs to its class alone, so the shapes accept it, and the build stops because its row is missing from the answers of gate 7.
+The record of the sweep also gives every other class to a record of each pattern, where a pattern is a set of classes with the properties the record states and the properties that point to it. That is 925 changed graphs, and `pyshacl` refuses 922. The other three turn the Potential Exposure of the scenario into a concept or an Option, and the Ledger Entry that no Period Close includes into a Period Close. These records state nothing that belongs to their class alone, so the shapes accept them. The build stops on them because `expected_rows.json` also lists every record of the release graph with its classes, and a record that is missing, added or of another class is a finding.
 
 A sweep tests the rule. It changes one statement of the stated graph at a time, in 9593 ways, and asks `pyshacl` about each changed graph. `pyshacl` refuses 6965 of them. On each of the other 2628 the Python rules, Oxigraph and Relate must agree, and they do. `semantic/gates/v2/sweep_record.json` is the record of that run. It names the SHA-256 of the ontology, of the shapes, of each query, of the Python rule modules and of the list of changes. The tests run a sample of 595 changes on every run and fail when the record is of another state of those files.
 
@@ -72,7 +72,7 @@ Where Relate v1.4.0 is installed, `scripts/check.sh` also runs `tests/test_wm2_0
 
 If you change the ontology, the shapes, the scenario, the Crosswalk Assertions, a query or the projection, do these steps on a machine with Relate v1.4.0. Use the same `uv run` options as above.
 
-1. If the change is meant to change an answer, edit `semantic/gates/v2/expected_rows.json` by hand first.
+1. If the change is meant to change an answer, edit `semantic/gates/v2/expected_rows.json` by hand first. A new record also needs a line in its list of records.
 2. Run `python3 scripts/build_semantic_release.py --record-relate`. It writes all three files in this folder, and it writes nothing if a gate finds something.
 3. Run `python3 -m tests.test_wm2_03_relate_live --record`. It writes `semantic/gates/v2/relate_broken_gates.json`.
 4. Run `python3 -m tests.test_wm2_03_relate_live --sweep`. It takes about nine minutes on 24 processors. It writes `semantic/gates/v2/sweep_record.json` only when no two engines disagree, and it prints each disagreement otherwise. A disagreement means a shape is missing: tighten the shapes until `pyshacl` refuses that graph, or change the engines until they agree.
