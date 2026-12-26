@@ -19,6 +19,9 @@ The rules, each of which fails closed:
   reason.
 * A checkpoint records the last row. A database that is restored without that row raises
   ``RecoveryGap``.
+* A restored database may hold rows written after the checkpoint. They stay, because the
+  finance system may have them already. The Branch does not count or send them until it has
+  posted the same entries again, in the same order. Until then it posts no other entry.
 
 No value here comes from the host clock.
 """
@@ -127,6 +130,8 @@ class FinanceOutbox:
                 PRIMARY KEY (branch_id, sequence),
                 UNIQUE (branch_id, idempotency_key)
             )""")
+        self.confirmed = self._last_row()["sequence"]  # the rows whose entries the journal of this Branch holds
+        self._kept = 0  # a rollback deletes no row up to here
 
     @classmethod
     def beside(cls, inbox_service: Any, branch_id: str) -> "FinanceOutbox":
@@ -139,23 +144,32 @@ class FinanceOutbox:
     # -- reading ------------------------------------------------------------------------
 
     def rows(self, status: Optional[str] = None) -> list[dict[str, Any]]:
-        """Return the rows of this Branch in order: all of them, or the ones in one delivery status."""
-        only, values = ("", (self.branch_id,)) if status is None else (" AND status = ?", (self.branch_id, status))
-        cursor = self.conn.execute(
-            f"SELECT {', '.join(_ROW_KEYS)} FROM {TABLE} WHERE branch_id = ?{only} ORDER BY sequence", values)
+        """Return the rows of the entries this Branch holds, in order: all of them, or the ones in one delivery status."""
+        return [row for row in self._all_rows() if row["sequence"] <= self.confirmed and status in (None, row["status"])]
+
+    def rows_to_post_again(self) -> list[dict[str, Any]]:
+        """Return the rows a restored database holds after the checkpoint and the Branch has not posted again yet."""
+        return [row for row in self._all_rows() if row["sequence"] > self.confirmed]
+
+    def _all_rows(self) -> list[dict[str, Any]]:
+        cursor = self.conn.execute(f"SELECT {', '.join(_ROW_KEYS)} FROM {TABLE} WHERE branch_id = ? ORDER BY sequence", (self.branch_id,))
         return [dict(zip(_ROW_KEYS, row)) for row in cursor.fetchall()]
 
     def head(self) -> dict[str, Any]:
-        """Return the place and the SHA-256 of the last row. A checkpoint records it."""
+        """Return the place and the SHA-256 of the last row whose entry this Branch holds. A checkpoint records it."""
+        rows = self.rows()
+        return {"sequence": rows[-1]["sequence"], "row_sha256": rows[-1]["row_sha256"]} if rows else {"sequence": 0, "row_sha256": GENESIS}
+
+    def _last_row(self) -> dict[str, Any]:
+        """Return the place and the SHA-256 of the last row in the database."""
         row = self.conn.execute(
             f"SELECT sequence, row_sha256 FROM {TABLE} WHERE branch_id = ? ORDER BY sequence DESC LIMIT 1", (self.branch_id,)).fetchone()
         return {"sequence": 0, "row_sha256": GENESIS} if row is None else {"sequence": row[0], "row_sha256": row[1]}
 
     def counts(self) -> dict[str, int]:
         found = dict.fromkeys(STATUSES, 0)
-        for status, count in self.conn.execute(
-                f"SELECT status, COUNT(*) FROM {TABLE} WHERE branch_id = ? GROUP BY status", (self.branch_id,)):
-            found[status] = count
+        for row in self.rows():
+            found[row["status"]] += 1
         return found
 
     def dead_letters(self) -> list[dict[str, Any]]:
@@ -164,13 +178,13 @@ class FinanceOutbox:
     def require_tail(self, head: Any) -> None:
         """Raise ``RecoveryGap`` when the database lacks the last row a checkpoint recorded.
 
-        A database that holds more rows than the checkpoint is sound: the rows after the
-        checkpoint are found again by their keys when the commands run again.
+        A database that holds more rows than the checkpoint is sound. ``recovered`` keeps the
+        rows after the checkpoint until the Branch has posted their entries again.
         """
         if type(head) is not dict or set(head) != {"sequence", "row_sha256"} or type(head["sequence"]) is not int \
                 or head["sequence"] < 0 or type(head["row_sha256"]) is not str:
             raise OutboxError("A recorded head is a sequence and a SHA-256")
-        problems = chain_problems(self.branch_id, self.rows())
+        problems = chain_problems(self.branch_id, self._all_rows())
         if problems:
             raise OutboxError("; ".join(problems))
         if head["sequence"] == 0:
@@ -180,7 +194,7 @@ class FinanceOutbox:
         row = self.conn.execute(
             f"SELECT row_sha256 FROM {TABLE} WHERE branch_id = ? AND sequence = ?", (self.branch_id, head["sequence"])).fetchone()
         if row is None:
-            have = self.head()["sequence"]
+            have = self._last_row()["sequence"]
             raise RecoveryGap(f"RECOVERY_GAP: the checkpoint recorded outbox row {head['sequence']} of Branch "
                               f"{self.branch_id}, and the restored database ends at row {have}")
         if row[0] != head["row_sha256"]:
@@ -194,7 +208,11 @@ class FinanceOutbox:
         return self.enqueue_all([(idempotency_key, payload)])[0]
 
     def enqueue_all(self, items: Iterable[tuple[str, Mapping[str, Any]]]) -> list[dict[str, Any]]:
-        """Add payloads in order, in one transaction, and return their rows. All of them are added, or none."""
+        """Add payloads in order, in one transaction, and return their rows. All of them are added, or none.
+
+        While the database holds rows from after a checkpoint, the next new payload must be the
+        one of the next such row. That row is then confirmed and not written twice.
+        """
         ready = []
         for idempotency_key, payload in items:
             if not _named(idempotency_key) or type(payload) is not dict:
@@ -211,16 +229,20 @@ class FinanceOutbox:
         rows = []
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            head = self.head()
+            head, confirmed = self._last_row(), self.confirmed
             for idempotency_key, text, digest in ready:
                 known = self.conn.execute(
                     f"SELECT {', '.join(_ROW_KEYS)} FROM {TABLE} WHERE branch_id = ? AND idempotency_key = ?",
                     (self.branch_id, idempotency_key)).fetchone()
-                if known is not None:
-                    row = dict(zip(_ROW_KEYS, known))
-                    if row["payload_sha256"] != digest:
-                        raise OutboxError("The idempotency key was used for another payload")
-                else:
+                row = None if known is None else dict(zip(_ROW_KEYS, known))
+                if row is not None and row["payload_sha256"] != digest:
+                    raise OutboxError("The idempotency key was used for another payload")
+                if confirmed < head["sequence"] and (row is None or row["sequence"] > confirmed):
+                    if row is None or row["sequence"] != confirmed + 1:
+                        raise OutboxError(f"The database holds outbox rows after the checkpoint. The Branch posts the entry of row "
+                                          f"{confirmed + 1} again before any other new entry")
+                    confirmed += 1
+                elif row is None:
                     sequence = head["sequence"] + 1
                     row = {
                         "sequence": sequence, "idempotency_key": idempotency_key, "payload_json": text, "payload_sha256": digest,
@@ -229,12 +251,13 @@ class FinanceOutbox:
                         "status": PENDING, "attempts": 0, "last_error": None, "finance_posting_id": None,
                     }
                     self._insert(row)
-                    head = {"sequence": sequence, "row_sha256": row["row_sha256"]}
+                    head, confirmed = {"sequence": sequence, "row_sha256": row["row_sha256"]}, sequence
                 rows.append(row)
             self.conn.execute("COMMIT")
         except BaseException:
             self.conn.execute("ROLLBACK")
             raise
+        self.confirmed = confirmed
         return rows
 
     def _insert(self, row: Mapping[str, Any]) -> None:
@@ -308,23 +331,29 @@ class FinanceOutbox:
             raise OutboxError(f"Malformed finance-outbox snapshot: {exc}") from exc
         return record
 
-    def _replace(self, rows: list[dict[str, Any]]) -> None:
+    def _replace(self, rows: list[dict[str, Any]], kept: int = 0) -> None:
+        """Write these rows in place of all others. Rows after them stay when their place is not after ``kept``."""
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            self.conn.execute(f"DELETE FROM {TABLE} WHERE branch_id = ?", (self.branch_id,))
+            self.conn.execute(f"DELETE FROM {TABLE} WHERE branch_id = ? AND (sequence <= ? OR sequence > ?)",
+                              (self.branch_id, len(rows), max(kept, len(rows))))
             for row in rows:
                 self._insert(row)
             self.conn.execute("COMMIT")
         except BaseException:
             self.conn.execute("ROLLBACK")
             raise
+        self.confirmed, self._kept = len(rows), kept
 
     def restore_in_place(self, data: bytes) -> None:
-        """Put the rows of this Branch back to a snapshot of this Branch, in one transaction."""
+        """Put the rows of this Branch back to a snapshot of this Branch, in one transaction.
+
+        The rows a restored database held after its checkpoint stay, to be posted again.
+        """
         record = self.read_snapshot(data)
         if record["branch_id"] != self.branch_id:
             raise OutboxError("The snapshot belongs to another Branch")
-        self._replace(record["rows"])
+        self._replace(record["rows"], self._kept)
 
     def adopt_fork(self, parent_snapshot: bytes) -> None:
         """Fill this Branch, which must be empty and new, with the rows of its parent's snapshot.
@@ -333,7 +362,7 @@ class FinanceOutbox:
         this Branch, because a row is tied to its Branch.
         """
         record = self.read_snapshot(parent_snapshot)
-        if record["branch_id"] == self.branch_id or self.head()["sequence"] != 0:
+        if record["branch_id"] == self.branch_id or self._last_row()["sequence"] != 0:
             raise OutboxError("A fork takes the rows of another Branch into an empty outbox")
         previous, rows = GENESIS, []
         for row in record["rows"]:
@@ -348,10 +377,14 @@ class FinanceOutbox:
 
 
 def recovered(db_path: str | Path, branch_id: str, head: Optional[Mapping[str, Any]]) -> FinanceOutbox:
-    """Open the outbox of a Branch after a restore and require the rows its checkpoint recorded."""
+    """Open the outbox of a Branch after a restore and require the rows its checkpoint recorded.
+
+    Rows after the recorded one stay in the database, and the Branch posts their entries again first.
+    """
     outbox = FinanceOutbox(db_path, branch_id)
     try:
         outbox.require_tail(dict(head) if isinstance(head, Mapping) else head)
+        outbox._kept, outbox.confirmed = outbox.confirmed, head["sequence"]
     except BaseException:
         outbox.close()
         raise

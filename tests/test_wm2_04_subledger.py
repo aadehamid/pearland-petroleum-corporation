@@ -437,6 +437,12 @@ class CreditTests(unittest.TestCase):
         self.assertEqual(self.ledger.settle_credit("ORD-1", "INVOICED")["status"], "INVOICED")
         self.assertEqual(self.ledger.committed_cents("CUST-07"), 0)
         self.assertEqual(self.reserve("ORD-2", 100_000)["status"], "COMMITTED")
+        self.assertEqual(self.reserve("ORD-3", 1, customer="CUST-99")["status"], "HELD")
+        self.ledger.set_credit_limit("CUST-98", 5)
+        self.assertEqual(self.reserve("ORD-4", 1, customer="CUST-98")["status"], "COMMITTED")
+        for cents in (True, 1.0):
+            with self.assertRaises(sl.SubledgerError, msg=f"{cents!r} was taken as an amount of one cent"):
+                self.reserve("ORD-4", cents, customer="CUST-98")
         for order_id, outcome in (("ORD-1", "CANCELLED"), ("ORD-9", "INVOICED"), ("ORD-2", "PAID"), (None, "INVOICED")):
             with self.assertRaises(sl.SubledgerError):
                 self.ledger.settle_credit(order_id, outcome)
@@ -585,6 +591,52 @@ class SnapshotTests(unittest.TestCase):
         for why, change in edits.items():
             with self.assertRaises(sl.SubledgerError, msg=f"{why} was restored"):
                 sl.Subledger.from_snapshot_bytes(recomputed(data, change))
+        ledger = self.build()
+        ledger.post(entry("P", [("1100-CASH", 70, 0), ("3000-EQUITY", 0, 70)], kind="PROVISIONAL"))
+        ledger.finalize("P", entry("R", [("1100-CASH", 0, 70), ("3000-EQUITY", 70, 0)], kind="REVERSAL", reverses="P"),
+                        entry("F", [("1100-CASH", 75, 0), ("3000-EQUITY", 0, 75)]))
+        ledger.reserve_credit(order_id="ORD-2", customer_id="CUST-07", order_cents=100_000, at_utc="2026-05-07T00:00:00.000000Z")
+        ledger.reserve_credit(order_id="ORD-3", customer_id="CUST-99", order_cents=1, at_utc="2026-05-07T00:00:00.000000Z")
+        ledger.reserve_credit(order_id="ORD-4", customer_id="CUST-07", order_cents=100_001, at_utc="2026-05-30T00:00:00.000000Z")
+        self.assertEqual([ledger.credit_orders[f"ORD-{n}"]["reason"] for n in (1, 2, 3, 4)],
+                         ["WITHIN_LIMIT", "CREDIT_MANAGER_OVERRIDE", "NO_CREDIT_LIMIT_ON_RECORD", "OVER_CREDIT_LIMIT"])
+        ledger.settle_credit("ORD-3", "CANCELLED")
+        full = ledger.snapshot_bytes()
+        self.assertEqual(sl.Subledger.from_snapshot_bytes(full).snapshot_bytes(), full)
+        place = {e["entry_id"]: i for i, e in enumerate(ledger.entries)}
+        forged = {"entry_id": "JE-G2", "idempotency_key": "movement:G2", "branch_id": "main", "period": "2026-05", "effective_at_utc": AT,
+                  "kind": "FINAL", "currency": "USD", "reverses": None, "source_ref": "SRC-1", "provenance_class": "SYNTHETIC",
+                  "lines": [{"account": "5000-COST-OF-GOODS-SOLD", "debit_cents": 9, "credit_cents": 0},
+                            {"account": "2150-ACCRUED-PURCHASES", "debit_cents": 0, "credit_cents": 9}]}
+        second = {**ledger.entries[place["R"]], "entry_id": "R2", "idempotency_key": "key:R2"}
+        third = {**ledger.entries[place["F"]], "entry_id": "F2", "idempotency_key": "key:F2"}
+
+        def order(name, **changes):
+            return lambda doc: doc["credit_orders"][name].update(changes)
+
+        later = {
+            "an entry for a movement of unknown cost": lambda doc: doc["entries"].append(forged),
+            "an entry under the name of a movement of unknown cost": lambda doc: doc["entries"].append({**forged, "idempotency_key": "key:x"}),
+            "a reversal of an entry that is not there": set_path("entries", place["R"], "reverses", "P-9"),
+            "a reversal of an entry that is final": set_path("entries", place["R"], "reverses", "JE-AR"),
+            "a second reversal of one entry": lambda doc: doc["entries"].extend([second, third]),
+            "a reversal of another amount": lambda doc: [line.update({k: 71 for k in ("debit_cents", "credit_cents") if line[k]})
+                                                        for line in doc["entries"][place["R"]]["lines"]],
+            "a reversal before the entry it reverses": set_path("entries", place["R"], "effective_at_utc", "2026-05-01T06:00:00.000000Z"),
+            "a reversal without its final entry": lambda doc: doc["entries"].pop(place["F"]),
+            "a decision at no instant": order("ORD-1", decided_at_utc="yesterday"),
+            "an exposure that does not give the decision": order("ORD-1", exposure_cents=1_500_001),
+            "an exposure that is no amount": order("ORD-1", exposure_cents=1_425_000.0),
+            "a limit that does not give the decision": order("ORD-1", limit_cents=5),
+            "a decision for another reason": order("ORD-1", reason="CREDIT_MANAGER_OVERRIDE"),
+            "an override on a decision that needed none": order("ORD-1", override_id="OVR-1"),
+            "an override that is not on record": order("ORD-2", override_id="OVR-9"),
+            "an override that had ended": order("ORD-2", decided_at_utc="2026-05-21T00:00:00.000000Z"),
+            "an order denied inside its limit": order("ORD-4", exposure_cents=100_001),
+        }
+        for why, change in later.items():
+            with self.assertRaises(sl.SubledgerError, msg=f"{why} was restored"):
+                sl.Subledger.from_snapshot_bytes(recomputed(full, change))
         for raw in (data[:-1], data + b" ", data.replace(b'"main"', b'"mian"'), b"{}", b"[]", b"", b"not json",
                     json.dumps(json.loads(data), indent=1).encode()):
             with self.assertRaises(sl.SubledgerError):

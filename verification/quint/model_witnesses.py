@@ -3160,7 +3160,7 @@ def run_guard_mutation_probe(model: str) -> dict[str, Any]:
         orig_close = sl.close_decision
 
         def mut_close(period, *, holds, closed_periods, imbalance, first_period):
-            # An unknown cost now counts as a cost of zero and no longer blocks the close.
+            # The close no longer sees the holds of unknown costs, so none of them blocks it.
             return orig_close(period, holds=[], closed_periods=closed_periods, imbalance=imbalance, first_period=first_period)
 
         with mock.patch.object(sl, "close_decision", mut_close):

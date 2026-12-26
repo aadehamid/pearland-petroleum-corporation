@@ -1725,6 +1725,7 @@ class SliceGateTests(unittest.TestCase):
             "access_for_person": ((), {"person_id": "PER-101", **request}),
             "access_for_login": ((), {"source_system": "cmms", "native_handle": "nobody", **request}),
             "issuer_roles": (("ISSUE_RELEASE_AUTHORIZATION",), {}),
+            "deciding_roles": (("ISSUE_RELEASE_AUTHORIZATION", None, NOW), {"proposer_person_id": "PER-000", "person_id": "PER-101"}),
             "approval_route": (("APPROVE_ACTION", "OPERATING_PLAN_CHANGE", NOW, "PER-000"), {}),
             "approval_decision": ((), {
                 "authority_name": attempt["authority"], "action_class": attempt["action_class"], "proposer_person_id": "PER-101",

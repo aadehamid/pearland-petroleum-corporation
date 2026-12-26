@@ -52,7 +52,7 @@ REQUIRED = {
     "row-of-another-entry-accepted", "sealed-outbox-not-compared-with-the-journal", "sealed-outbox-of-another-branch",
     "interval-state-of-another-instant-taken", "parts-of-two-instants-sealed", "fork-shares-the-workforce-slice",
     "correction-changes-the-order", "superseded-input-comes-back", "fork-writes-its-outbox-before-its-parts",
-    "fork-takes-the-name-of-its-parent", "checkpoint-restored-at-another-instant",
+    "fork-mixes-the-parts-of-two-branches", "checkpoint-restored-at-another-instant",
     "restatement-keeps-the-original-input", "closed-period-takes-a-movement", "snapshot-closed-over-an-unknown-cost",
     "snapshot-without-a-hold", "request-missing-from-the-requests-a-step-reads",
     "request-no-step-reads-is-not-reported", "request-that-left-is-read-at-every-step", "posted-row-sent-again",
@@ -61,6 +61,12 @@ REQUIRED = {
     "crosshair-non-writer-may-write", "crosshair-any-domain-sends-any-command",
     "crosshair-tier-jump-over-tolerance-accepted", "crosshair-ledger-moves-by-a-cent-at-a-handoff",
     "crosshair-clock-stops-at-a-boundary-in-the-past", "crosshair-rush-work-interrupts",
+    "stand-in-loses-their-own-role", "retired-correction-keeps-a-place", "companion-of-another-branch-forked",
+    "queue-takes-the-snapshot-of-another-branch", "command-moves-the-queue-off-the-clock",
+    "backdated-command-uses-an-ended-release", "queue-ahead-of-the-kernel-sealed", "row-delivered-without-its-entry",
+    "other-entry-posted-before-the-replay", "rollback-deletes-rows-to-post-again", "entry-stays-without-its-row",
+    "undo-point-shares-the-waiting-movements", "forged-entry-of-an-unknown-cost", "forged-reversal-restored",
+    "forged-credit-decision-restored", "boolean-taken-as-one-cent",
 }
 NAMED_BY_THE_TICKET = (
     "one-cent-imbalance-closes", "unknown-cost-counts-as-zero", "tier-jump-over-tolerance-accepted",

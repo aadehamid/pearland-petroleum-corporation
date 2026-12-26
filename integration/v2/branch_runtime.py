@@ -131,7 +131,7 @@ class RecordCompanion:
         if record["kind"] != self.kind or type(record["records"]) is not dict \
                 or any(not _named(key) or type(value) is not dict for key, value in record["records"].items()):
             raise CheckpointError(f"The snapshot does not hold the records of {self.kind}")
-        if branch_id is None and record["branch_id"] != self.branch_id:
+        if record["branch_id"] != (self.branch_id if branch_id is None else branch_id):
             raise CheckpointError("The snapshot belongs to another Branch")
         self.records = record["records"]
 
@@ -188,7 +188,7 @@ class QualityHolds:
                 type(lot) is not dict or set(lot) != {"lot_id", "held_at_utc", "reason", "released_for"} or lot["lot_id"] != key
                 or type(lot["released_for"]) is not dict for key, lot in lots.items()):
             raise CheckpointError("The snapshot does not hold quality holds")
-        if branch_id is None and record["branch_id"] != self.branch_id:
+        if record["branch_id"] != (self.branch_id if branch_id is None else branch_id):
             raise CheckpointError("The snapshot belongs to another Branch")
         self.lots = lots
 
@@ -258,7 +258,7 @@ class TierLog:
                 or any(type(count) is not int or count < 0 for count in record["steps"].values()) \
                 or any(type(item) is not dict or item.get("status") != tiers.PASS for item in record["records"]):
             raise CheckpointError("The snapshot does not hold a tier log in which every check held")
-        if branch_id is None and record["branch_id"] != self.branch_id:
+        if record["branch_id"] != (self.branch_id if branch_id is None else branch_id):
             raise CheckpointError("The snapshot belongs to another Branch")
         self.tier, self.steps, self.records = record["tier"], record["steps"], record["records"]
         self.restatements = record["restatements"]
@@ -446,7 +446,8 @@ class BranchRuntime:
         self._extra = (dict(extra_handlers or {}), dict(extra_authorizers or {}))
         self.bus = sa.CommandBus(branch, self._bus_companions(), {**HANDLERS, "CLEAR_QUALITY_HOLD": self._clear_quality_hold,
                                                                   **self._extra[0]},
-                                 {sa.RELEASE_AUTHORIZATION: self._release_in_force, **self._extra[1]})
+                                 {sa.RELEASE_AUTHORIZATION: self._release_in_force, **self._extra[1]},
+                                 now_micros=lambda: kernel_micros(self.kernel))
 
     # -- parts and writers --------------------------------------------------------------
 
@@ -501,16 +502,18 @@ class BranchRuntime:
 
         ``work`` gets the subledger. Each call it makes there posts as a whole or changes
         nothing. When ``work`` fails, the entries it posted before the failure stay, with their
-        rows. When the rows cannot be written, the Branch stops.
+        rows. When the rows cannot be written, the subledger goes back to what it was before
+        ``work``, and the Branch stops, because the caller may have acted on what ``work`` did.
         """
         self._require_running()
-        before = len(self.subledger.entries)
+        before, point = len(self.subledger.entries), self.subledger.undo_point()
         try:
             return work(self.subledger)
         finally:
             try:
                 self.outbox.enqueue_all([(entry["idempotency_key"], entry) for entry in self.subledger.entries[before:]])
             except BaseException as exc:
+                self.subledger.undo(point)
                 self._halt(f"journal entries have no outbox row: {type(exc).__name__}: {exc}")
                 raise
 
@@ -531,10 +534,10 @@ class BranchRuntime:
     def _release_in_force(self, command: Mapping[str, Any], parts: Mapping[str, Any]) -> bool:
         """True when the referenced record is a sound Release Authorization in force for the lot and disposition asked.
 
-        The record must pass its schema. By the workforce slice, its issuer must have been on the
-        approval route for a release when it was recorded, for the seat whose role it names: the
-        holder when present, or the delegate of a holder who was out of office. The route lists
-        a person once, so somebody who decides for both lab seats names the role of the first.
+        The record must pass its schema. By the workforce slice, its issuer must have decided at a
+        seat with the role it names when it was recorded: as the holder when present, or as the
+        delegate of a holder who was out of office. Somebody who decides at both lab seats may
+        name either role.
         """
         from integration.v2 import workforce
 
@@ -544,11 +547,9 @@ class BranchRuntime:
             return False
         if workforce.record_problems("release_authorization", release) or release["release_authorization_id"] != reference["id"]:
             return False
-        seats, issuer = workforce.seat_roles(self.workforce_slice), authority.person_key(release["issuer_person_id"])
-        route = workforce.approval_route(self.workforce_slice, "ISSUE_RELEASE_AUTHORIZATION", None, release["recorded_at_utc"],
-                                         release["requested_by_person_id"])
-        if issuer is None or not any(authority.person_key(step["person_id"]) == issuer and seats[step["position_id"]] == release["issuer_role"]
-                                     for step in route):
+        if release["issuer_role"] not in workforce.deciding_roles(
+                self.workforce_slice, "ISSUE_RELEASE_AUTHORIZATION", None, release["recorded_at_utc"],
+                proposer_person_id=release["requested_by_person_id"], person_id=release["issuer_person_id"]):
             return False
         return authority.lot_release_in_force(
             [release], lot_id=payload["lot_id"], disposition=payload["disposition"],
@@ -611,25 +612,33 @@ class BranchRuntime:
         """Return every way a queued input breaks a restatement of this Branch.
 
         The kernel applies inputs of one instant and one priority in the order of their
-        identifiers, and a correction takes the place of its original. The kernel keeps that
-        place only for its own restatements, so here an input whose identifier lies between
-        the two is refused. A superseded identifier is never used again.
+        identifiers, and a correction takes the place of its original. A correction of a
+        correction takes the place of the first original. The kernel keeps that place only for
+        its own restatements, so here a correction is refused when its identifier puts it on
+        the other side of another input of that instant. A superseded identifier is never used
+        again.
         """
         from generators.world_checkpoint import EVENT_ORDER_PRIORITY
 
-        found, state = [], self.kernel.state
+        found, state, place_of = [], self.kernel.state, {}
+        for note in self.tier_log.restatements:
+            place_of[note["correction_id"]] = place_of.get(note["original_id"], note["original_id"])
+        superseded = {note["original_id"] for note in self.tier_log.restatements}
         for note in self.tier_log.restatements:
             original, correction = note["original_id"], note["correction_id"]
             if original in state.applied_events or original in state.rejected_events:
                 found.append(f"{original} was superseded and was applied")
-            low, high = sorted((original, correction))
-            place = (note["effective_from_utc"], EVENT_ORDER_PRIORITY[note["event_type"]])
+            if any(event.event_id == original for event in self.kernel._scheduled):
+                found.append(f"{original} was superseded and is queued again")
+            if correction in superseded:
+                continue  # only the last correction of a chain has a place in the queue
+            instant = (note["effective_from_utc"], EVENT_ORDER_PRIORITY[note["event_type"]])
             for event in self.kernel._scheduled:
-                if event.event_id == original:
-                    found.append(f"{original} was superseded and is queued again")
-                elif low < event.event_id < high and (clocks.format_utc_z(event.effective_at_utc), event.priority) == place:
-                    found.append(f"{event.event_id} at the same instant lies between {original} and its correction {correction}, "
-                                 "so the correction would change the order")
+                other = event.event_id
+                if other != correction and (clocks.format_utc_z(event.effective_at_utc), event.priority) == instant \
+                        and (other < correction) != (place_of.get(other, other) < place_of[correction]):
+                    found.append(f"{correction} takes the place of {place_of[correction]} and lies on the other side of {other} at the "
+                                 "same instant, so the correction would change the order")
         return found
 
     def _step_kernel(self, boundary: int) -> None:
@@ -720,10 +729,12 @@ class BranchRuntime:
         """Seal the kernel and every companion at this instant under one manifest.
 
         A Branch that stopped is not sealed. Neither is one whose journal and outbox differ, or
-        whose interval-control state stands at another instant than the kernel.
+        whose resource queue or interval-control state stands at another instant than the kernel.
         """
         self._require_running()
         problems = self._outbox_problems(self.subledger.entries, self.outbox.rows())
+        if self.queue.now != kernel_micros(self.kernel):
+            problems.append("the resource queue and the kernel do not stand at the same instant")
         if self.interval is not None and interval_micros(self.interval) != kernel_micros(self.kernel):
             problems.append("the interval-control state and the kernel do not stand at the same instant")
         if problems:
@@ -761,9 +772,15 @@ class BranchRuntime:
             from generators.time_grid_integrator import IntervalControlState
 
             interval = IntervalControlState.from_checkpoint_bytes(parts["interval_control"])
-        branch = kernel.state.branch_id
         queue = resource_queue.ResourceQueue.from_snapshot_bytes(parts["resource_queue"], branch_id)
         ledger = sl.Subledger.from_snapshot_bytes(parts["subledger"], branch_id)
+        # A fork renames these three as it reads them, so the name each one was sealed with is read here.
+        # The interval-control state records no Branch. Only the manifest ties it to this one.
+        sealed_with = {"kernel": RefineryWorldKernel.from_checkpoint_bytes(parts["kernel"]).state.branch_id,
+                       **{name: json.loads(parts[name])["branch_id"] for name in ("resource_queue", "subledger")}}
+        strangers = sorted(name for name, sealed in sealed_with.items() if sealed != manifest["branch_id"])
+        if strangers:
+            raise CheckpointError(f"The manifest names another Branch than its {', '.join(strangers)}")
         try:
             sealed_box = finance_outbox.FinanceOutbox.read_snapshot(parts["finance_outbox"])
         except finance_outbox.OutboxError as exc:
@@ -779,10 +796,8 @@ class BranchRuntime:
                       scenario_windows=manifest["scenario_windows"], paired=paired, interval=interval, **extra)
         for name, part in (("quality_holds", runtime.quality), ("lab", runtime.lab), ("commercial", runtime.commercial),
                            ("tar", runtime.tar), ("tier_log", runtime.tier_log)):
-            part.restore_in_place(parts[name], branch_id)
+            part.restore_in_place(parts[name], manifest["branch_id"])
         runtime.bus.restore_in_place(parts["command_bus"], manifest["branch_id"])
-        if branch_id is None and manifest["branch_id"] != branch:
-            raise CheckpointError("The manifest names another Branch than its kernel")
         if runtime.now_utc() != manifest["at_utc"] or runtime.tier_log.tier != manifest["tier"]:
             raise CheckpointError("The parts do not stand at the instant and the tier of the manifest")
         runtime._enter_tier(runtime.tier_log.tier)
@@ -791,7 +806,11 @@ class BranchRuntime:
     @classmethod
     def restore(cls, checkpoint: BranchCheckpoint, *, outbox_db_path: str | Path, workforce_slice: Mapping[str, Any],
                 **extra: Any) -> "BranchRuntime":
-        """Build the Branch of a checkpoint again. A database without the recorded outbox rows raises ``RecoveryGap``."""
+        """Build the Branch of a checkpoint again. A database without the recorded outbox rows raises ``RecoveryGap``.
+
+        A database with later rows is accepted. The Branch then posts the entries of those rows
+        again, in their order, before any other entry, and delivers none of them until it has.
+        """
         manifest = checkpoint.manifest
         outbox = finance_outbox.recovered(outbox_db_path, manifest["branch_id"], manifest["outbox_head"])
         try:

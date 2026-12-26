@@ -568,9 +568,11 @@ class ResourceQueue:
     def state_digest(self) -> str:
         return _digest(self._payload())
 
-    def restore_in_place(self, data: bytes, branch_id: Optional[str] = None) -> None:
-        """Replace this queue by a snapshot, after checking that the snapshot holds together."""
-        other = ResourceQueue.from_snapshot_bytes(data, branch_id)
+    def restore_in_place(self, data: bytes) -> None:
+        """Replace this queue by a snapshot of its own Branch, after checking that the snapshot holds together."""
+        other = ResourceQueue.from_snapshot_bytes(data)
+        if other.branch_id != self.branch_id:
+            raise ValueError("The snapshot belongs to another Branch")
         self.__dict__.update(other.__dict__)
 
     @classmethod
@@ -586,6 +588,8 @@ class ResourceQueue:
             if set(record) != {"schema", "branch_id", "now_utc", "resources", "requests", "events", "arrivals", "day_starts"} \
                     or record["schema"] != SCHEMA:
                 raise ValueError(f"expected a {SCHEMA} snapshot")
+            if branch_id is not None and branch_id == record["branch_id"]:
+                raise ValueError("a fork needs a distinct Branch name")
             queue = cls(record["branch_id"] if branch_id is None else branch_id, record["resources"], record["now_utc"])
             if [spec["resource_id"] for spec in record["resources"]] != sorted(queue.resources):
                 raise ValueError("the resources are not in order")

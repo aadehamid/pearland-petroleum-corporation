@@ -223,10 +223,15 @@ class CommandBus:
     ``authorizers`` maps a kind of gate to the function that says whether the referenced
     record is in force for the command. Both get their own copy of the command and the
     companions. An authorizer that changes a companion is undone and its command is refused.
+    ``now_micros`` gives the instant the Branch stands at. A command that takes effect later is
+    refused, because a handler could move one part ahead of the others. One that takes effect
+    earlier is refused too, because it could use an authorization that has ended since. A
+    command that was applied before is still answered with its record.
     """
 
     def __init__(self, branch_id: str, companions: Mapping[str, tuple[str, Companion]],
-                 handlers: Mapping[str, Handler], authorizers: Mapping[str, Authorizer]):
+                 handlers: Mapping[str, Handler], authorizers: Mapping[str, Authorizer],
+                 now_micros: Optional[Callable[[], int]] = None):
         if not _named(branch_id):
             raise ValueError("A command bus belongs to a named Branch")
         for name, pair in companions.items():
@@ -239,6 +244,7 @@ class CommandBus:
         self._companions = {name: pair[1] for name, pair in companions.items()}
         self._handlers = dict(handlers)
         self._authorizers = dict(authorizers)
+        self._now_micros = now_micros
         self.receipts: dict[str, dict[str, Any]] = {}
         self.records: list[dict[str, Any]] = []
 
@@ -294,6 +300,8 @@ class CommandBus:
             if known["command_sha256"] == content:
                 return copy.deepcopy(known)
             return self._record(QUARANTINED, envelope, ["idempotency_key: the key was used for another command"])
+        if self._now_micros is not None and clocks.utc_z_to_micros(envelope["effective_at_utc"]) != self._now_micros():
+            return self._record(REJECTED, envelope, ["effective_at_utc: not the instant the Branch stands at"])
         command_type = envelope["command_type"]
         _sources, target, gate, writes = COMMAND_TYPES[command_type]
         if any(not may_write(target, kind) for kind in writes):

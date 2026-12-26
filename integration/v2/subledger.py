@@ -758,8 +758,8 @@ class Subledger:
         for nothing and may be decided again, for example after an override. The same order
         asked twice gets the recorded answer.
         """
-        if not _named(order_id):
-            raise SubledgerError("An order has an identifier")
+        if not _named(order_id) or not is_cents(order_cents):
+            raise SubledgerError("An order has an identifier and an amount in whole cents")
         try:
             at = clocks.utc_z_to_micros(at_utc)
         except (ValueError, TypeError) as exc:
@@ -803,6 +803,21 @@ class Subledger:
             "held_orders": sorted(order["order_id"] for order in self.credit_orders.values()
                                   if order["customer_id"] == customer_id and order["status"] == "HELD"),
         }
+
+    # -- undo ---------------------------------------------------------------------------
+
+    def undo_point(self) -> dict[str, Any]:
+        """Return a copy of the state for ``undo``. A posted entry and a valued movement never change, so they are not copied."""
+        point = {name: copy.copy(value) for name, value in vars(self).items()}
+        for name in ("pools", "holds", "credit_orders"):
+            point[name] = {key: dict(value) for key, value in point[name].items()}
+        point["movements"] = {product: [*moves[:self._cursor[product]], *(dict(m) for m in moves[self._cursor[product]:])]
+                              for product, moves in self.movements.items()}
+        return point
+
+    def undo(self, point: Mapping[str, Any]) -> None:
+        """Put the subledger back to an ``undo_point`` of its own. A point is used once."""
+        self.__dict__.update(point)
 
     # -- snapshot -----------------------------------------------------------------------
 
@@ -908,7 +923,7 @@ class Subledger:
         if set(self.pools) != set(self.movements) or not all(is_key(product) for product in self.pools):
             raise SubledgerError("The pools of the snapshot do not match its movements")
         balances, journal = self.balances(), {entry["entry_id"]: entry for entry in self.entries}
-        held, seen = {}, set()
+        held, seen, explained = {}, set(), set()
         for product, moves in self.movements.items():
             pool = {"quantity": Fraction(0), "exact_cents": Fraction(0), "gl_cents": 0}
             open_from = None
@@ -930,6 +945,7 @@ class Subledger:
                     entry = self._movement_entry(movement, lines)
                     if (journal.get(entry["entry_id"]) != entry) if entry["lines"] else (entry["entry_id"] in journal):
                         raise SubledgerError("A movement of the snapshot does not have the entry its valuation gives")
+                    explained.add(entry["entry_id"])
                     pool = {"quantity": amounts["quantity"], "exact_cents": amounts["exact_cents"], "gl_cents": amounts["gl_cents"]}
                 else:
                     open_from = index if open_from is None else open_from
@@ -948,13 +964,14 @@ class Subledger:
                 raise SubledgerError("An inventory account of the snapshot does not equal its pool")
         if held != self.holds:
             raise SubledgerError("The holds of the snapshot do not match its movements")
-        inventory_entries = {MOVEMENT_ENTRY + movement_id for movement_id in seen}
         for entry in self.entries:
-            if entry["entry_id"] in inventory_entries:
+            if entry["entry_id"] in explained:
                 continue  # compared with the valuation of its movement above
             if entry["idempotency_key"].startswith(MOVEMENT_KEY) or any(
-                    line["account"].partition(":")[0] == INVENTORY for line in entry["lines"]):
+                    line["account"].partition(":")[0] == INVENTORY for line in entry["lines"]) or (
+                    entry["entry_id"].startswith(MOVEMENT_ENTRY) and entry["entry_id"][len(MOVEMENT_ENTRY):] in seen):
                 raise SubledgerError("The snapshot holds an inventory entry that no movement explains")
+        self._verify_reversals()
         if imbalance_cents(self.entries) != 0:
             raise SubledgerError("The journal of the snapshot does not balance")
         if type(self.credit_limits) is not dict or any(
@@ -965,10 +982,38 @@ class Subledger:
         if type(self.credit_orders) is not dict:
             raise SubledgerError("The snapshot holds a malformed credit order")
         for order_id, order in self.credit_orders.items():
-            if set(order) != _ORDER_KEYS or order["order_id"] != order_id or not is_key(order["customer_id"]) \
+            if type(order) is not dict or set(order) != _ORDER_KEYS or order["order_id"] != order_id or not is_key(order["customer_id"]) \
                     or not is_cents(order["order_cents"]) or order["order_cents"] <= 0 \
                     or order["decision"] not in (ALLOW, ALLOW_BY_OVERRIDE, DENY) \
                     or order["status"] not in ("COMMITTED", "HELD", "INVOICED", "CANCELLED") \
                     or (order["status"] == "HELD" and order["decision"] != DENY) \
-                    or (order["status"] in ("COMMITTED", "INVOICED") and order["decision"] == DENY):
+                    or (order["status"] in ("COMMITTED", "INVOICED") and order["decision"] == DENY) \
+                    or not _named(order_id) or not self._decision_holds(order):
                 raise SubledgerError("The snapshot holds a malformed credit order")
+
+    def _verify_reversals(self) -> None:
+        """Refuse a reversal that ``finalize`` could not have posted: it mirrors an earlier provisional entry, once, beside its final entry."""
+        provisional: dict[str, dict[str, Any]] = {}
+        for index, entry in enumerate(self.entries):
+            if entry["kind"] == PROVISIONAL:
+                provisional[entry["entry_id"]] = entry
+            elif entry["kind"] == REVERSAL:
+                original = provisional.pop(entry["reverses"], None)
+                following = self.entries[index + 1] if index + 1 < len(self.entries) else None
+                if original is None or entry["lines"] != mirrored_lines(original["lines"]) \
+                        or clocks.utc_z_to_micros(entry["effective_at_utc"]) < clocks.utc_z_to_micros(original["effective_at_utc"]) \
+                        or following is None or following["kind"] != FINAL or following["idempotency_key"].startswith(MOVEMENT_KEY):
+                    raise SubledgerError("The snapshot holds a reversal that no finalized entry explains")
+
+    def _decision_holds(self, order: Mapping[str, Any]) -> bool:
+        """Tell whether the recorded decision follows from the exposure, the limit and the override the order names.
+
+        A denied order is judged without overrides, because one may have been recorded after the decision.
+        """
+        if not is_cents(order["exposure_cents"]):
+            return False
+        named = [] if order["decision"] == DENY else [o for o in self.credit_overrides if o["override_id"] == order["override_id"]]
+        answer = credit_decision(
+            customer_id=order["customer_id"], order_cents=order["order_cents"], receivable_cents=order["exposure_cents"] - order["order_cents"],
+            limit_cents=order["limit_cents"], overrides=named, at=clocks.utc_z_to_micros(order["decided_at_utc"]))
+        return all(order[name] == answer[name] and type(order[name]) is type(answer[name]) for name in answer)
