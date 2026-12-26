@@ -9,10 +9,10 @@
           "method": "test",
           "required": true,
           "tool": "Python unittest",
-          "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1",
+          "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
-          "configuration": "python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0",
-          "scope": "108 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command.",
+          "configuration": "python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls",
+          "scope": "110 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
           "assumptions": [
             "No test calls Kimi. That the real CLI writes the session records the tests assume was read from sessions already on the build machine and is not shown by this check.",
             "The output limit counts 2,000 tokens for what the CLI adds to a prompt. That figure is an assumption until the pilot measures it.",
@@ -50,8 +50,14 @@
             "harness": [
               "tests/test_wm2_06_kimi_author.py",
               "tests/test_wm2_06_kimi_gate0.py",
+              "tests/test_wm2_06_mutation_controls.py",
               "scripts/wm2_06_mutation_controls.py",
-              "scripts/wm2_mutation_controls.py"
+              "scripts/wm2_mutation_controls.py",
+              "verification/crosshair/check_wm2_kimi.py",
+              "verification/crosshair/report.py"
+            ],
+            "contracts": [
+              "verification/crosshair/contracts.toml"
             ],
             "requirements": [
               "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
