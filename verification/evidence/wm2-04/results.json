@@ -11,7 +11,7 @@
         "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
         "runtime": "CPython 3.12.13",
         "configuration": "python3 -m scripts.wm2_04_mutation_controls --evidence <folder>",
-        "command": "uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-35lvq4l3/controls",
+        "command": "uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-e325btmq/controls",
         "fresh": true,
         "artifacts": [
           {
@@ -1390,8 +1390,8 @@
       }
     },
     "WM2-RUN-01/model-conformance-tests": {
-      "revision": "40977ab7fb4f0c5e9483314a598db7433ca19914",
-      "fingerprint": "7cedc75e58769b8de19954c24d6a6dfd6ec402c1a360ef88d14238d7c2dcbe4e",
+      "revision": "91fbbde68a30d3fa8bd1ad969f3fe99012796380",
+      "fingerprint": "0d9cb99f6b017dff68090aa00aeaa4ca64e1327c4aea3a881a09c9af7ed135ea",
       "outcome": "TESTED",
       "detail": "Exit 0. 10 tests ran and 10 passed, including the replay of eighteen wm2_runtime steps through the Python runtime and the mutation probe that diverges at step 10 on unknown_cost_blocks_the_close.",
       "execution": {
@@ -1404,13 +1404,13 @@
         "artifacts": [
           {
             "path": "logs/WM2-RUN-01--model-conformance-tests.log",
-            "sha256": "5466aa796c248212975f84eafb1bb39eeb70f63c2a63f7d463aa3501b70790f1"
+            "sha256": "0ad9f57ae4f19af3de056ea074170247c14b719d63440be759ff0d1711cc1195"
           }
         ]
       }
     },
     "WM2-RUN-01/handoff-dreal": {
-      "revision": "40977ab7fb4f0c5e9483314a598db7433ca19914",
+      "revision": "91fbbde68a30d3fa8bd1ad969f3fe99012796380",
       "fingerprint": "1c9f2d1958b33b7339eb0ffff3e31c576926412f31a894f07799ec5e86d6c659",
       "outcome": "NOT_RUN",
       "detail": "Not run. The ticket asks for a dReal4 check when an image is available. No approved image is on the build machine, and pulling one needs the owner's approval. The tolerance rule of a handoff is covered by runtime-symbolic, runtime-tests and runtime-model, and none of them replaces a dReal4 result."
