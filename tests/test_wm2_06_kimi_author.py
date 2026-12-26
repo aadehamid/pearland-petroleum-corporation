@@ -768,6 +768,7 @@ class AnswerCheckTests(Case):
                               ("I should hold the lot, so no sale.", "I should hold the lot | so no sale.")):
             self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[text, "Hold."])}), thought), text)
         self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative()}), "-" * 70 + "\n" + "| " * 40), "a line without words is no thinking")
+        self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=["Hold the lot.", "Wait."])}), "Hold the lot " + "-" * 70), "a few words between marks are no thinking")
 
     def test_the_kind_of_thinking_is_told_without_its_text(self) -> None:
         thought = "I should keep the second result out of this memo."
