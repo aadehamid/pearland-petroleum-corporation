@@ -11,13 +11,13 @@ test_estimated_tokens_do_not_open_the_bulk_run (tests.test_wm2_06_kimi_gate0.Gat
 FAIL: test_estimated_tokens_do_not_open_the_bulk_run (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_estimated_tokens_do_not_open_the_bulk_run)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 170, in test_estimated_tokens_do_not_open_the_bulk_run
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 171, in test_estimated_tokens_do_not_open_the_bulk_run
     self.assertEqual(self.results(), {"extrapolation": "NOT_ESTABLISHED"})
 AssertionError: {} != {'extrapolation': 'NOT_ESTABLISHED'}
 - {}
 + {'extrapolation': 'NOT_ESTABLISHED'}
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.006s
 
 FAILED (failures=1)

@@ -1,0 +1,22 @@
+control: thinking-around-the-object-not-counted
+claim: Thinking text around the JSON object is counted
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 623, in test_text_around_the_object_is_refused
+    self.assertEqual(ka.reasoning_leaks(text, ""), leaked, text[:60])
+AssertionError: False != True : I should keep RELEASE-77 out of this memo.
+{"ART-01": {"summ
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

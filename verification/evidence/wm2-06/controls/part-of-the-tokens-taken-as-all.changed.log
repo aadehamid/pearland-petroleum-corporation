@@ -23,7 +23,7 @@ outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 <copy>/verification/crosshair/check_wm2_kimi.py:168: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_kimi.py:176: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_kimi.py:184: info: Confirmed over all paths.
-<copy>/verification/crosshair/check_wm2_kimi.py:196: error: false when calling prop_a_cut_off_call_costs_its_whole_allowance(0, 0, 0) (which returns Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=False))
+<copy>/verification/crosshair/check_wm2_kimi.py:196: error: false when calling prop_a_cut_off_call_costs_its_whole_allowance(0, 25002, 9999) (which returns Usage(input_tokens=0, cached_tokens=25002, output_tokens=10000, measured=False))
 <copy>/verification/crosshair/check_wm2_kimi.py:197: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_kimi.py:198: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_kimi.py:206: info: Confirmed over all paths.

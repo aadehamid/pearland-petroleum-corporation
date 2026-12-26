@@ -1,0 +1,13 @@
+control: thinking-around-the-object-passes-the-gate
+claim: Thinking text before the JSON object fails the reasoning gate
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_thinking_text_before_the_object_fails_the_reasoning_gate
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_thinking_text_before_the_object_fails_the_reasoning_gate (tests.test_wm2_06_kimi_gate0.PilotTests.test_thinking_text_before_the_object_fails_the_reasoning_gate) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.031s
+
+OK

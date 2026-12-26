@@ -1,0 +1,22 @@
+control: linked-entry-sent
+claim: An entry that is a link is not uploaded
+file: generators/v2/kimi_cache_sync.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_that_is_a_link_is_neither_read_nor_sent
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_entry_that_is_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_that_is_a_link_is_neither_read_nor_sent) ... FAIL
+
+======================================================================
+FAIL: test_an_entry_that_is_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_that_is_a_link_is_neither_read_nor_sent)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 974, in test_an_entry_that_is_a_link_is_neither_read_nor_sent
+    with self.assertRaisesRegex(ka.AuthoringError, "is no link"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AuthoringError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.007s
+
+FAILED (failures=1)

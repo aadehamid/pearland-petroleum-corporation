@@ -11,7 +11,7 @@ test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.Cac
 FAIL: test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 827, in test_an_entry_edited_by_hand_is_checked_again
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 909, in test_an_entry_edited_by_hand_is_checked_again
     self.assertEqual(self.author(good).cached(brief())[0], g.MISS)
 AssertionError: 'HIT' != 'MISS'
 - HIT
@@ -19,6 +19,6 @@ AssertionError: 'HIT' != 'MISS'
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.015s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

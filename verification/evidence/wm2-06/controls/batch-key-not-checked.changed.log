@@ -11,17 +11,17 @@ test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheck
 FAIL: test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_brief_that_leaks_is_never_sent)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 527, in test_a_brief_that_leaks_is_never_sent
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 576, in test_a_brief_that_leaks_is_never_sent
     self.assertEqual((report.status, report.exit_code, script.prompts), (ka.REFUSED, 5, []), doc["artifact_id"])
-AssertionError: Tuples differ: ('COMPLETE', 0, ['Write realistic workplace[2204 chars]n]']) != ('REFUSED', 5, [])
+AssertionError: Tuples differ: ('COMPLETE', 0, ['Write realistic workplace[2247 chars]n]']) != ('REFUSED', 5, [])
 
 First differing element 0:
 'COMPLETE'
 'REFUSED'
 
-Diff is 2821 characters long. Set self.maxDiff to None to see it. : ART-01
+Diff is 2871 characters long. Set self.maxDiff to None to see it. : ART-01
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.074s
+Ran 1 test in 0.014s
 
 FAILED (failures=1)

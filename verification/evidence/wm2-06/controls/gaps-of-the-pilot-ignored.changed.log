@@ -11,7 +11,7 @@ test_a_cached_document_measures_nothing (tests.test_wm2_06_kimi_gate0.Gate0Tests
 FAIL: test_a_cached_document_measures_nothing (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_a_cached_document_measures_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 109, in test_a_cached_document_measures_nothing
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 110, in test_a_cached_document_measures_nothing
     self.assertEqual(self.results(), dict.fromkeys(gate0.GATES[1:], "NOT_ESTABLISHED"))
 AssertionError: {} != {'live_model': 'NOT_ESTABLISHED', 'effort'[116 chars]HED'}
 - {}
@@ -22,6 +22,6 @@ AssertionError: {} != {'live_model': 'NOT_ESTABLISHED', 'effort'[116 chars]HED'}
 +  'validation': 'NOT_ESTABLISHED'}
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

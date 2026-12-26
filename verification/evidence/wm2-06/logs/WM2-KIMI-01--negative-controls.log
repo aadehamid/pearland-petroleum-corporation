@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: 722a3888cce10064289dd69d40fcc452e69337e6
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-tfdhan5z/controls
+revision: 162a2123e1cf94ea077876994064a7ce88b45757
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-a41l075u/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -91,7 +91,26 @@ exit code: 0
   ok    unmeasured-time-accepted · A time that is no number gives no projection
   ok    stopped-ledger-reported-as-complete · A pilot whose hidden ledger stopped is not complete
   ok    hidden-context-checked-too-late · A hidden context that is not usable costs nothing
-88 of 88 negative controls failed before the change was undone and passed after it.
+  ok    text-around-the-object-accepted · An answer is one JSON object and nothing around it
+  ok    thinking-around-the-object-not-counted · Thinking text around the JSON object is counted
+  ok    thinking-around-the-object-passes-the-gate · Thinking text before the JSON object fails the reasoning gate
+  ok    key-given-twice-accepted · An answer that gives a key twice is refused
+  ok    cost-of-a-cut-off-call-not-kept · A cut-off call costs its reserved dollars also when it read many cached tokens
+  ok    failed-call-recorded-as-an-answer · A call that failed before the model answered says nothing about the author
+  ok    retried-call-closes-the-gate · A pilot with one retried call can still pass
+  ok    refused-answer-not-recorded · An answer that names neither model nor effort is on record as refused
+  ok    tag-with-digits-first-not-seen · A tag that starts with digits is an identifier
+  ok    dots-of-a-tag-ignored · The site, unit and attribute of a tag belong to it
+  ok    sign-of-a-text-fact-ignored · A text to cite keeps the sign of its number
+  ok    paid-refusals-not-counted · Five paid refusals in a row stop the run
+  ok    refusal-hidden-by-an-earlier-stop · A refusal is reported also when the run was stopping already
+  ok    report-repeats-a-secret-of-a-sibling · The report names nothing that another document of the chunk may not know
+  ok    unreadable-entry-stops-the-run · An entry with a value that is no number is a miss
+  ok    linked-entry-read · An entry that is a link is a miss
+  ok    linked-entry-sent · An entry that is a link is not uploaded
+  ok    version-not-checked-before-paying · A run without a CLI version makes no call
+  ok    receipt-written-after-the-run-is-let-go · The receipt is written while the run is held
+107 of 107 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

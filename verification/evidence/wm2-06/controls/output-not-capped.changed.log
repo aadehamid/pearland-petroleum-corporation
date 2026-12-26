@@ -11,10 +11,10 @@ test_the_command_has_no_tools_no_skills_and_a_fixed_effort (tests.test_wm2_06_ki
 FAIL: test_the_command_has_no_tools_no_skills_and_a_fixed_effort (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_command_has_no_tools_no_skills_and_a_fixed_effort)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1001, in test_the_command_has_no_tools_no_skills_and_a_fixed_effort
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1100, in test_the_command_has_no_tools_no_skills_and_a_fixed_effort
     self.assertEqual({name: value for name, value in seen["options"]["env"].items() if name.startswith("KIMI")},
 AssertionError: {'KIM[90 chars]ODEL_THINKING_EFFORT': 'high', 'KIMI_LOOP_MAX_[128 chars] '1'} != {'KIM[90 chars]ODEL_MAX_COMPLETION_TOKENS': '14599', 'KIMI_MO[132 chars] '1'}
-  {'KIMI_CODE_HOME': '<tmp>/tmpynpvmyox/home',
+  {'KIMI_CODE_HOME': '<tmp>/tmp1h23bprw/home',
    'KIMI_DISABLE_TELEMETRY': '1',
    'KIMI_LOOP_MAX_ATTEMPTS_PER_STEP': '1',
    'KIMI_LOOP_MAX_STEPS_PER_TURN': '1',
@@ -27,6 +27,6 @@ AssertionError: {'KIM[90 chars]ODEL_THINKING_EFFORT': 'high', 'KIMI_LOOP_MAX_[12
    'KIMI_MODEL_THINKING_EFFORT': 'high'}
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.026s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

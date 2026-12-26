@@ -9,6 +9,6 @@ test_no_call_starts_after_a_stop (tests.test_wm2_06_kimi_author.CapTests.test_no
 A stop that comes between the check and the reservation of another worker still counts. ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.217s
+Ran 1 test in 0.207s
 
 OK

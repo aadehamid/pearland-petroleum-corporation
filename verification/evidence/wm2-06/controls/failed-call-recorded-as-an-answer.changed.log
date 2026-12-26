@@ -1,0 +1,30 @@
+control: failed-call-recorded-as-an-answer
+claim: A call that failed before the model answered says nothing about the author
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_failure_before_the_answer_says_nothing_about_the_author
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_failure_before_the_answer_says_nothing_about_the_author (tests.test_wm2_06_kimi_author.RetryTests.test_a_failure_before_the_answer_says_nothing_about_the_author) ... FAIL
+
+======================================================================
+FAIL: test_a_failure_before_the_answer_says_nothing_about_the_author (tests.test_wm2_06_kimi_author.RetryTests.test_a_failure_before_the_answer_says_nothing_about_the_author)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 358, in test_a_failure_before_the_answer_says_nothing_about_the_author
+    self.assertEqual((report.status, report.chunks[0].answers), (ka.COMPLETE, [("high", "k3.1-pro")]), kind)
+AssertionError: Tuples differ: ('COMPLETE', [('high', None), ('high', 'k3.1-pro')]) != ('COMPLETE', [('high', 'k3.1-pro')])
+
+First differing element 1:
+[('high', None), ('high', 'k3.1-pro')]
+[('high', 'k3.1-pro')]
+
+- ('COMPLETE', [('high', None), ('high', 'k3.1-pro')])
+?                       ----------------
+
++ ('COMPLETE', [('high', 'k3.1-pro')]) : RATE_LIMITED
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

@@ -11,13 +11,13 @@ test_the_live_model_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_live_
 FAIL: test_the_live_model_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_live_model_gate)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 105, in test_the_live_model_gate
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 106, in test_the_live_model_gate
     self.assertEqual(self.results(), {"live_model": result}, (chunk, model))
 AssertionError: {} != {'live_model': 'FAIL'}
 - {}
 + {'live_model': 'FAIL'} : (4, 'k3')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.059s
+Ran 1 test in 0.050s
 
 FAILED (failures=1)

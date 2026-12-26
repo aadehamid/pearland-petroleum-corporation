@@ -11,7 +11,7 @@ test_an_identifier_that_is_not_in_the_brief_is_refused (tests.test_wm2_06_kimi_a
 FAIL: test_an_identifier_that_is_not_in_the_brief_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 436, in test_an_identifier_that_is_not_in_the_brief_is_refused
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 459, in test_an_identifier_that_is_not_in_the_brief_is_refused
     self.assertEqual(found, ["the identifier k-201 is not in the brief"])
 AssertionError: Lists differ: [] != ['the identifier k-201 is not in the brief']
 

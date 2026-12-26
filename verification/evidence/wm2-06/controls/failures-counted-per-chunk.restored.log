@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first (tests.test_wm2_06_kimi_author.RetryTests.test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.036s
+Ran 1 test in 0.024s
 
 OK

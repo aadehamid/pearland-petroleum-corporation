@@ -11,7 +11,7 @@ test_what_came_after_the_cutoff_is_refused (tests.test_wm2_06_kimi_author.Answer
 FAIL: test_what_came_after_the_cutoff_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_what_came_after_the_cutoff_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 481, in test_what_came_after_the_cutoff_is_refused
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 526, in test_what_came_after_the_cutoff_is_refused
     self.assertIn(problem, found)
 AssertionError: 'it holds future token 1' not found in ['it holds future token RELEASE-77', 'it states something that is not in the brief']
 

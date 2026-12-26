@@ -29,6 +29,6 @@ First differing element 0:
    ('pilot', 12, 300000, 1.0, 15)]
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

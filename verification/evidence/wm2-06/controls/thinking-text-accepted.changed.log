@@ -11,11 +11,17 @@ test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.Answer
 FAIL: test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_in_an_answer_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 546, in test_thinking_text_in_an_answer_is_refused
-    self.assertTrue(ka.reasoning_leaks(text, thought), text)
-AssertionError: False is not true : Summary. The analyst would not know the retest result yet, so I leave that value out of the memo.
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 598, in test_thinking_text_in_an_answer_is_refused
+    self.assertEqual((report.status, report.narratives), (ka.INCOMPLETE, {}))
+AssertionError: Tuples differ: ('COMPLETE', {'ART-01': {'summary': 'Lot LO[405 chars]']}}) != ('INCOMPLETE', {})
+
+First differing element 0:
+'COMPLETE'
+'INCOMPLETE'
+
+Diff is 787 characters long. Set self.maxDiff to None to see it.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.008s
+Ran 1 test in 0.015s
 
 FAILED (failures=1)

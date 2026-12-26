@@ -1,0 +1,13 @@
+control: retried-call-closes-the-gate
+claim: A pilot with one retried call can still pass
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_a_call_that_was_tried_again_does_not_close_the_gates
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_call_that_was_tried_again_does_not_close_the_gates (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_call_that_was_tried_again_does_not_close_the_gates) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.031s
+
+OK

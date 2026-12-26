@@ -11,7 +11,7 @@ test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_auth
 FAIL: test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 308, in test_a_rate_limit_waits_and_leaves_the_prompt_alone
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 310, in test_a_rate_limit_waits_and_leaves_the_prompt_alone
     self.assertEqual(self.waits, [45.0, 30.0])
 AssertionError: Lists differ: [15.0, 30.0] != [45.0, 30.0]
 
@@ -27,6 +27,6 @@ First differing element 0:
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.031s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)
