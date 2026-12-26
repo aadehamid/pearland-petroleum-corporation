@@ -32,7 +32,7 @@ from generators.ppc018_world_alignment import canonical_json_sha256
 from generators.v2 import kimi_guards as guards
 from generators.v2.kimi_answers import (NARRATIVE_FORM, PROMPT_TEMPLATE_VERSION, SAFE_ID, THINKING, answer_object, brief_problems, build_prompt,
                                         corrective_note, facts_sha256, fit_to_tell, leaves_room, narrative_problems,
-                                        read_narrative, reasoning_leaks, shape_problems, strings, thinking_marks, thinks_outside)
+                                        in_form, read_narrative, reasoning_leaks, shape_problems, strings, thinking_marks)
 from generators.v2.kimi_guards import Caps, Usage
 
 CACHE_DIR_VARIABLE = "PPC_KIMI_CACHE_DIR"
@@ -554,6 +554,7 @@ class ChunkReport:
     corrective_notes: list[str] = field(default_factory=list)
     answers: list[tuple[str | None, str | None]] = field(default_factory=list)
     reasoning_leaks: int = 0
+    answers_out_of_form: int = 0
 
 
 @dataclass
@@ -572,6 +573,10 @@ class RunReport:
     @property
     def reasoning_leaks(self) -> int:
         return sum(chunk.reasoning_leaks for chunk in self.chunks)
+
+    @property
+    def answers_out_of_form(self) -> int:
+        return sum(chunk.answers_out_of_form for chunk in self.chunks)
 
     @property
     def exit_code(self) -> int:
@@ -802,18 +807,18 @@ class KimiAuthor:
         try:
             answer = answer_object(result.text)
         except ValueError as exc:
-            answer = {}
-            broken = [f"the answer is no JSON object ({exc})"]
+            answer, unread = {}, [f"the answer is no JSON object ({exc})"]
         else:
-            broken = ["the answer has no object for it"]
+            unread = []
         asked = {doc["artifact_id"] for doc in group}
-        leaked = reasoning_leaks(result.text, result.reasoning) or thinks_outside(answer, dict.fromkeys(asked, NARRATIVE_FORM))
+        leaked = reasoning_leaks(result.text, result.reasoning)
         report.reasoning_leaks += leaked
+        report.answers_out_of_form += bool(unread) or not in_form(answer, dict.fromkeys(asked, NARRATIVE_FORM))
         failed = []
         for doc in group:
             name = doc["artifact_id"]
             given = answer.get(name)
-            narrative, problems = read_narrative(doc, given) if name in answer else ({}, list(broken))
+            narrative, problems = read_narrative(doc, given) if name in answer else ({}, unread or ["the answer has no object for it"])
             if set(answer) - asked:
                 problems.append("the answer holds a key that nobody asked for")
             if leaked and THINKING not in problems:
@@ -910,7 +915,8 @@ def author_hidden_ledger(caller: Caller, store: CacheStore, *, version: str, con
         except ValueError:
             answer = None
         problems = ledger_problems(answer, decision_ids, artifact_ids)
-        if reasoning_leaks(result.text, result.reasoning) or thinks_outside(answer, {name: [dict.fromkeys(keys)] for name, keys in _LEDGER_KEYS.items()}):
+        report.answers_out_of_form += not in_form(answer, {name: [dict.fromkeys(keys)] for name, keys in _LEDGER_KEYS.items()})
+        if reasoning_leaks(result.text, result.reasoning):
             report.reasoning_leaks += 1
             problems.append(THINKING)
         if not problems:

@@ -12,14 +12,14 @@
           "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls",
-          "scope": "128 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
+          "scope": "130 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
           "assumptions": [
             "No test calls Kimi. That the real CLI writes the session records the tests assume was read from sessions already on the build machine and is not shown by this check.",
             "The output limit counts 2,000 tokens for what the CLI adds to a prompt. That figure is an assumption until the pilot measures it.",
             "The bucket is a stand-in that keeps files in memory. No R2 bucket is written.",
             "The numbers of a brief and the forbidden facts are examples written by the coding agent.",
-            "The checks compare sets of numbers and names. A number that is right for another fact of the same brief, a number written in words and a fact that is denied are not noticed.",
-            "Thinking text inside a field of a document is noticed only when it has a mark of thinking, names a field of the prompt or copies a line of the thinking the CLI recorded. When the CLI records no thinking, a line such as I should wait passes. Short text around the JSON object or under another key is refused, and it counts as thinking only when it thinks aloud, is 60 characters long or stands under a key such as reasoning."
+            "The checks compare sets of numbers and names. A number that is right for another fact of the same brief, a number written in words, a fact that is denied, and minus with another word between it and its number are not noticed.",
+            "Thinking text inside a field of a document is noticed only when it has a mark of thinking, names a field of the prompt or copies a line of the thinking the CLI recorded. When the CLI records no thinking, a line such as I should wait passes. An answer with any text around the JSON object, or with a key or an object outside the form that was asked for, is refused. It is counted, and the reasoning gate of the pilot then stays NOT_ESTABLISHED."
           ],
           "control_required": true,
           "inputs": {
@@ -116,7 +116,7 @@
           "version": "the committed revision of the script, with pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_06_mutation_controls --evidence <folder>",
-          "scope": "128 single changes applied one at a time to a disposable copy: 114 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
+          "scope": "129 single changes applied one at a time to a disposable copy: 115 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault."

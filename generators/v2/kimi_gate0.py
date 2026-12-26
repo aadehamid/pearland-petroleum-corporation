@@ -131,7 +131,9 @@ def _effort(run: RunReport, ledger: ChunkReport, gaps: Sequence[str]) -> Gate:
 
 def _reasoning(run: RunReport, ledger: ChunkReport, gaps: Sequence[str]) -> Gate:
     leaks = run.reasoning_leaks + ledger.reasoning_leaks
-    return _gate("reasoning", [f"{leaks} answers held thinking text"] if leaks else [], gaps)
+    outside = run.answers_out_of_form + ledger.answers_out_of_form
+    unknown = [f"{outside} answers held more than the form they were asked for, which may be thinking"] if outside else []
+    return _gate("reasoning", [f"{leaks} answers held thinking text"] if leaks else [], [*gaps, *unknown])
 
 
 def _validation(docs: Sequence[Mapping[str, Any]], run: RunReport, ledger: ChunkReport, gaps: Sequence[str]) -> Gate:

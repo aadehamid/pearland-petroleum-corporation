@@ -37,7 +37,8 @@ _PLAIN_NUMBER = r"(?:[0-9]{1,3}(?:,[0-9]{3})+(?![0-9])|[0-9]+)(?:\.[0-9]+)?"
 _POWER = rf"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)[eE][-+]?[0-9]{{1,3}}{_NOT_JOINED}"
 _REST = r"[0-9A-Za-z]*(?:[-_.][0-9A-Za-z]+)*"
 # One token of a text: a date, a number, a tag or a word, each as long as it goes, or one other mark. Every digit is in a token.
-_TOKEN = re.compile(rf"(?P<sign>(?<![0-9A-Za-z)%])-\$?|\b(?P<word>[Mm]inus|MINUS|[Nn]egative|NEGATIVE)[\s$]+)?"
+_BEFORE_A_NUMBER = r"[$*_~`'\"(\[]"  # may stand between a sign and its number, as in -$5 or minus **5**
+_TOKEN = re.compile(rf"(?P<sign>(?<![0-9A-Za-z)%])-{_BEFORE_A_NUMBER}*|(?<![0-9A-Za-z])(?P<word>(?i:minus|negative))(?:\s|{_BEFORE_A_NUMBER})+)?"
                     rf"(?:{_DATE}|(?P<power>{_POWER})|(?P<run>\.[0-9]{_REST}|{_PLAIN_NUMBER}(?:-{_PLAIN_NUMBER})*{_REST}|[A-Za-z]{_REST}))"
                     r"|(?P<mark>[^\s_-])", re.ASCII)
 _WORDS_AFTER = re.compile(r"(?:-[A-Za-z]?[a-z]{2,})+$")
@@ -46,12 +47,7 @@ _ONE_NUMBER = re.compile(rf"{_PLAIN_NUMBER}|\.[0-9]+")
 _MARKS = re.compile(r"reasoning_content|</?think(?:ing)?>", re.I)
 _PROMPT_WORDS = re.compile(r"\b(?:as_of_cutoff\w*|facts_to_cite|structured_facts|stale_or_disputed_note|needs_dialogue_or_thread|"
                            r"table_rows\w*|artifact_id)\b", re.I)
-_THINKING_ALOUD = r"i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt"
-_PLANNING = re.compile(rf"\b(?:{_THINKING_ALOUD}|the answer|json)\b", re.I)
-_ALOUD = re.compile(rf"\b(?:{_THINKING_ALOUD})\b", re.I)
-_THINKING_KEY = re.compile(r"think|thought|reason|scratch|plan|analysis", re.I)
-_INSIDE_JSON = re.compile(r'(?:[\[,{]|"\s*:)\s*$')
-_OBJECT_START = re.compile(r'\{\s*"[^"]*"\s*:')
+_PLANNING = re.compile(r"\b(?:i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt|the answer|json)\b", re.I)
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.I | re.S)
 _PLAIN = str.maketrans({"\u2014": " - ", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2212": "-", "\u2018": "'", "\u2019": "'",
                         "\u201c": '"', "\u201d": '"', "\u2026": "...", "\u00a0": " ", "\u202f": " ", "\u2009": " "})
@@ -135,6 +131,11 @@ def strings(value: Any) -> Iterable[str]:
         yield str(value)
 
 
+def joined(value: Any) -> str:
+    """Return every key and value inside a value as one text. The bar keeps a word of one field from reading on into the next."""
+    return "\n|\n".join(strings(value))
+
+
 def _keys(value: Any) -> Iterable[str]:
     if isinstance(value, Mapping):
         yield from map(str, value)
@@ -193,7 +194,7 @@ def tokens(text: str) -> list[tuple[str, Any]]:
             numbers[0] = numbers[0].copy_negate()
         elif token["word"]:  # as in negative margin, where no number follows
             found.append(("word", token["word"].casefold()))
-        found += [("mark", "$")] * ("$" in sign)
+        found += [("mark", mark) for mark in re.findall(r"[^\sA-Za-z_-]", sign)]
         found += [("name", name.lower())] * bool(name)
         found += [("number", number) for number in numbers] + [("word", word.casefold()) for word in words if word]
     return found
@@ -284,7 +285,7 @@ def brief_problems(doc: Mapping[str, Any]) -> list[str]:
                 found.append(f"{key} is to be cited and is neither a number nor text")
         if found:
             return found
-        text = "\n".join([doc["batch_key"], *strings(spec)])
+        text = joined([doc["batch_key"], spec])
         if not all(type(number) is not bool and Decimal(str(number)).is_finite() for number in rules.get("forbidden_future_numbers") or []):
             found.append("a forbidden number is no number")
         if any(mark.isnumeric() and not mark.isascii() for mark in text):
@@ -355,61 +356,17 @@ def answer_object(text: str) -> dict[str, Any]:
     return found
 
 
-def _thinks(text: str, at_any_length: bool = True) -> bool:
-    """Tell whether text outside the asked fields thinks. It counts from 60 characters on, and at any length when it thinks aloud."""
-    text = " ".join(re.sub(r"```(?:json)?", " ", tidy(text), flags=re.I).split())
-    return at_any_length and len(text) >= 60 or _ALOUD.search(text) is not None
+def in_form(answer: Any, asked: Any) -> bool:
+    """Tell whether an answer holds nothing but the form it was asked for. What stands elsewhere may be thinking.
 
-
-def _thinks_around(text: str) -> bool:
-    """Tell whether an answer that is not one JSON object thinks before or after the object.
-
-    A brace in a sentence, as in {ART-01} or {"ART-01": ...}, starts no object, and neither does one inside an object.
-    What follows the last brace of an answer that was cut off is a piece of the document, so there only thinking aloud counts.
+    ``asked`` is the form: a mapping with all its keys, a list with the form of its entries, or None for a text or a list of texts.
+    A key that is missing is another mistake and is found by the check of the shape.
     """
-    starts = [found.start() for found in _OBJECT_START.finditer(text) if not _INSIDE_JSON.search(text[max(0, found.start() - 200):found.start()])]
-    if not starts:
-        return _thinks(text)
-    for start in starts:
-        try:
-            end = json.JSONDecoder().raw_decode(text, start)[1]
-        except (ValueError, RecursionError):
-            continue
-        return _thinks(text[:start]) or _thinks(text[end:])
-    return _thinks(text[:starts[-1]]) or _thinks(text[max(text.rfind("}") + 1, starts[-1]):], False)
-
-
-def _strays(value: Any, asked: Any) -> Iterable[tuple[str, str, bool]]:
-    """Return each key and text that stands where the asked form has none, and whether a long text there counts as thinking.
-
-    ``asked`` is the form: a mapping of keys, a list with the form of its entries, or None for a text or a list of texts.
-    """
-    if isinstance(asked, list) and isinstance(value, list):
-        for item in value:
-            yield from _strays(item, asked[0])
-    elif isinstance(asked, list):  # one entry without the brackets around it
-        yield from _strays(value, asked[0])
-    elif isinstance(asked, Mapping) and isinstance(value, Mapping):
-        for key, item in value.items():
-            if key in asked:
-                yield from _strays(item, asked[key])
-            elif isinstance(item, Mapping) and _NARRATIVE_KEYS & set(item):  # a document under a wrong key
-                yield from _strays(item, NARRATIVE_FORM)
-            else:
-                yield key, " ".join(strings(item)), True
-    elif isinstance(value, Mapping):
-        for key, item in value.items():
-            yield key, " ".join(strings(item)), False
-    elif isinstance(value, list):
-        for item in value:
-            yield from _strays(item, None)
-    elif asked is not None and isinstance(value, str):
-        yield "", value, False
-
-
-def thinks_outside(answer: Any, asked: Mapping[str, Any]) -> bool:
-    """Tell whether an answer holds thinking in a place that nobody asked for, at any depth."""
-    return any(_THINKING_KEY.search(key) is not None or _thinks(text, long_counts) for key, text, long_counts in _strays(answer, asked))
+    if isinstance(asked, Mapping):
+        return isinstance(answer, Mapping) and set(answer) <= set(asked) and all(in_form(item, asked[key]) for key, item in answer.items())
+    if isinstance(asked, list):
+        return isinstance(answer, list) and all(in_form(item, asked[0]) for item in answer)
+    return not any(isinstance(item, (Mapping, list)) for item in (answer if isinstance(answer, list) else [answer]))
 
 
 def reasoning_leaks(text: str, reasoning: str) -> bool:
@@ -421,8 +378,6 @@ def reasoning_leaks(text: str, reasoning: str) -> bool:
         inside = list(strings(answer_object(text)))
     except ValueError:
         inside = [text]
-        if _thinks_around(text):
-            return True
     if _MARKS.search(text) or thinking_marks(inside):
         return True
     flat = " ".join(tidy("\n".join([text, *inside])).split())
@@ -435,11 +390,11 @@ def narrative_problems(doc: Mapping[str, Any], narrative: Any) -> list[str]:
     """Check one narrative against its brief. A number or identifier that is not in the brief was invented or miscopied."""
     found = shape_problems(narrative, doc["file_format"] in DIALOGUE_FORMATS)
     if found:
-        return found + leaks("\n".join(strings(narrative)), doc)
-    prose = "\n".join(strings([narrative[name] for name in sorted(_NARRATIVE_KEYS - {"dialogue_or_thread"})]
-                              + [[turn[name] for name in _TURN_TEXTS] for turn in narrative["dialogue_or_thread"]]))
+        return found + leaks(joined(narrative), doc)
+    prose = joined([narrative[name] for name in sorted(_NARRATIVE_KEYS - {"dialogue_or_thread"})]
+                              + [[turn[name] for name in _TURN_TEXTS] for turn in narrative["dialogue_or_thread"]])
     spec = prompt_spec(doc)
-    brief = "\n".join(strings(spec))
+    brief = joined(spec)
     found = leaks(prose, doc)
     if thinking_marks([prose]):
         found.append(THINKING)

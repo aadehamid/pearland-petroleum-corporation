@@ -132,6 +132,13 @@ class Gate0Tests(unittest.TestCase):
         self.given = pilot(pilot_docs())
         self.given["ledger"] = dataclasses.replace(self.given["ledger"], reasoning_leaks=1)
         self.assertEqual(self.results(), {"reasoning": "FAIL"})
+        self.given = pilot(pilot_docs())
+        chunks = list(self.given["run"].chunks)
+        self.change(chunks=[dataclasses.replace(chunks[0], answers_out_of_form=1), *chunks[1:]])
+        self.assertEqual(self.results(), {"reasoning": "NOT_ESTABLISHED"})
+        self.given = pilot(pilot_docs())
+        self.given["ledger"] = dataclasses.replace(self.given["ledger"], answers_out_of_form=1)
+        self.assertEqual(self.results(), {"reasoning": "NOT_ESTABLISHED"})
 
     def test_the_validation_gate(self) -> None:
         run = self.given["run"]
@@ -242,13 +249,13 @@ class PilotTests(unittest.TestCase):
         self.assertEqual({name: gate["result"] for name, gate in receipt["gates"].items() if gate["result"] != "PASS"}, {})
         self.assertEqual((receipt["bulk_run_allowed"], len(calls)), (True, 6))
 
-    def test_thinking_text_before_the_object_fails_the_reasoning_gate(self) -> None:
+    def test_text_before_the_object_leaves_the_reasoning_gate_open(self) -> None:
         def aloud(prompt: str, timeout: int) -> ka.CallResult:
             answer = self.answer(prompt, timeout)
             first = "DOCUMENTS:" in prompt and "CORRECT THIS" not in prompt and "ART-00" in prompt
             return dataclasses.replace(answer, text=f"I must check the cutoff first.\n{answer.text}") if first else answer
         receipt = self.run_it(aloud)
-        self.assertEqual((receipt["status"], receipt["gates"]["reasoning"]["result"], receipt["bulk_run_allowed"]), ("COMPLETE", "FAIL", False))
+        self.assertEqual((receipt["status"], receipt["gates"]["reasoning"]["result"], receipt["bulk_run_allowed"]), ("COMPLETE", "NOT_ESTABLISHED", False))
 
     def test_the_receipt_is_written_whole_while_the_run_is_held(self) -> None:
         replace, seen = os.replace, []

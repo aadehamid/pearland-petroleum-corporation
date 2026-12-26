@@ -38,7 +38,7 @@ REQUIRED = NAMED_BY_THE_ISSUE | {
     "marker-behind-an-escape", "entry-without-a-field-accepted", "cache-follows-a-link", "ledger-in-the-open-cache-by-hand",
     "gaps-of-the-pilot-ignored", "ledger-call-not-judged", "unmeasured-time-accepted", "stopped-ledger-reported-as-complete",
     "hidden-context-checked-too-late",
-    "text-around-the-object-accepted", "thinking-around-the-object-not-counted", "thinking-around-the-object-passes-the-gate",
+    "text-around-the-object-accepted",
     "key-given-twice-accepted", "cost-of-a-cut-off-call-not-kept", "failed-call-recorded-as-an-answer", "retried-call-closes-the-gate",
     "refused-answer-not-recorded", "tag-with-digits-first-not-seen", "dots-of-a-tag-ignored", "sign-of-a-text-fact-ignored",
     "paid-refusals-not-counted", "refusal-hidden-by-an-earlier-stop", "report-repeats-a-secret-of-a-sibling",
@@ -46,10 +46,13 @@ REQUIRED = NAMED_BY_THE_ISSUE | {
     "receipt-written-after-the-run-is-let-go",
     "small-number-read-as-a-tag", "digit-that-nobody-reads", "part-of-a-number-cited", "sign-word-with-two-spaces-ignored",
     "end-of-a-tag-dropped", "unit-with-a-letter-not-a-tag", "field-nobody-asked-for-accepted",
-    "thinking-in-another-field-not-counted", "thinking-beside-the-ledger-not-counted", "brace-in-a-sentence-starts-the-object",
+   
     "refusal-hidden-by-the-fifth-failure", "reason-on-the-other-output-ignored", "answer-read-as-a-reason",
-    "minus-before-a-word-dropped", "sign-after-an-underscore-dropped", "part-of-a-second-dropped", "thinking-in-a-turn-not-counted",
-    "ledger-row-without-brackets-counted", "form-in-a-sentence-hides-the-thinking", "other-dash-hides-a-token", "invisible-character-accepted",
+    "minus-before-a-word-dropped", "sign-after-an-underscore-dropped", "part-of-a-second-dropped",
+    "other-dash-hides-a-token", "invisible-character-accepted",
+    "sign-word-after-an-underscore-dropped", "mark-between-sign-and-number-hides-the-sign", "field-reads-on-into-the-next",
+    "answer-out-of-form-not-counted", "text-around-the-object-not-counted", "ledger-out-of-form-not-counted",
+    "key-inside-an-entry-not-seen", "object-in-place-of-a-text-not-seen", "answers-out-of-form-pass-the-gate",
 }
 
 
