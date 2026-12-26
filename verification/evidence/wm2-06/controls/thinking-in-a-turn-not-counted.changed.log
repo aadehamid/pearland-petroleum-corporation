@@ -1,0 +1,21 @@
+control: thinking-in-a-turn-not-counted
+claim: Thinking inside an entry of a list is counted
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_is_found_at_any_depth_of_an_answer
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_thinking_is_found_at_any_depth_of_an_answer (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_is_found_at_any_depth_of_an_answer) ... FAIL
+
+======================================================================
+FAIL: test_thinking_is_found_at_any_depth_of_an_answer (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_is_found_at_any_depth_of_an_answer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 700, in test_thinking_is_found_at_any_depth_of_an_answer
+    self.assertEqual(an.thinks_outside({"ART-01": narrative(**change)}, form), leaked, change)
+AssertionError: False != True : {'dialogue_or_thread': [{'speaker_role': 'A', 'speaker_name': 'B', 'offset_min': 0, 'text': 'The retest result is not known at that time, so that value stays out of it.', 'reasoning': 'Two.'}]}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

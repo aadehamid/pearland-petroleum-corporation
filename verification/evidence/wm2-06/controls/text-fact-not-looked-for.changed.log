@@ -11,7 +11,7 @@ test_text_facts_are_cited_as_given (tests.test_wm2_06_kimi_author.AnswerCheckTes
 FAIL: test_text_facts_are_cited_as_given (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_facts_are_cited_as_given)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 535, in test_text_facts_are_cited_as_given
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 555, in test_text_facts_are_cited_as_given
     self.assertEqual(ka.narrative_problems(doc, narrative(bullet_points=[text, "Hold."])),
 AssertionError: Lists differ: [] != ['the fact status is not cited as given']
 

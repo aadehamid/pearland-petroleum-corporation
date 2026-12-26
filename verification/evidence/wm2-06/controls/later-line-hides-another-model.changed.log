@@ -11,7 +11,7 @@ test_a_later_line_does_not_hide_another_model (tests.test_wm2_06_kimi_author.Str
 FAIL: test_a_later_line_does_not_hide_another_model (tests.test_wm2_06_kimi_author.StreamTests.test_a_later_line_does_not_hide_another_model)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 711, in test_a_later_line_does_not_hide_another_model
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 750, in test_a_later_line_does_not_hide_another_model
     self.assertEqual(models(("assistant", "k3"), ("assistant", "k3.1-pro")), "k3")
 AssertionError: 'k3.1-pro' != 'k3'
 - k3.1-pro

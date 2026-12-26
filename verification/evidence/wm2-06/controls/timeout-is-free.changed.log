@@ -11,7 +11,7 @@ test_a_late_call_keeps_its_whole_charge (tests.test_wm2_06_kimi_author.SessionTe
 FAIL: test_a_late_call_keeps_its_whole_charge (tests.test_wm2_06_kimi_author.SessionTests.test_a_late_call_keeps_its_whole_charge)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 834, in test_a_late_call_keeps_its_whole_charge
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 873, in test_a_late_call_keeps_its_whole_charge
     self.assertEqual((report.spent, report.chunks[0].stopped), (g.CUT_OFF_CALL, "the chunk used its allowance"))
 AssertionError: Tuples differ: (Usage(input_tokens=500, cached_tokens=200, output_tokens=35,[45 chars]ER)') != (Usage(input_tokens=25000, cached_tokens=0, output_tokens=100[47 chars]nce')
 
@@ -28,6 +28,6 @@ Usage(input_tokens=25000, cached_tokens=0, output_tokens=10000, measured=False)
 +  'the chunk used its allowance')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.019s
+Ran 1 test in 0.020s
 
 FAILED (failures=1)

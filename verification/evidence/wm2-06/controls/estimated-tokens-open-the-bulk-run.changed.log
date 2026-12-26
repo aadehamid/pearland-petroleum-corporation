@@ -18,6 +18,6 @@ AssertionError: {} != {'extrapolation': 'NOT_ESTABLISHED'}
 + {'extrapolation': 'NOT_ESTABLISHED'}
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.016s
+Ran 1 test in 0.008s
 
 FAILED (failures=1)

@@ -11,7 +11,7 @@ test_no_prompt_mixes_two_cutoffs (tests.test_wm2_06_kimi_author.AnswerCheckTests
 FAIL: test_no_prompt_mixes_two_cutoffs (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_prompt_mixes_two_cutoffs)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 634, in test_no_prompt_mixes_two_cutoffs
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 657, in test_no_prompt_mixes_two_cutoffs
     self.assertEqual(sorted(ids_in(prompt) for prompt in script.prompts), [["ART-01"], ["ART-02"], ["ART-03"]])
 AssertionError: Lists differ: [['ART-01', 'ART-02', 'ART-03']] != [['ART-01'], ['ART-02'], ['ART-03']]
 
@@ -29,6 +29,6 @@ First extra element 1:
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.020s
 
 FAILED (failures=1)

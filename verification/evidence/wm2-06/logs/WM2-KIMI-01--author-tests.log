@@ -1,11 +1,12 @@
 check: WM2-KIMI-01/author-tests
-revision: 25c5367c1ed57517f9417a840768017378feabc2
+revision: e319913555f3a03f30301b5f3b7081e0baea81f3
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
 
 --- stderr ---
 test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_brief_that_leaks_is_never_sent) ... ok
+test_a_changed_digit_changes_what_is_read (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_digit_changes_what_is_read) ... ok
 test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_or_invented_number_is_refused) ... ok
 test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_fact_to_cite_must_be_cited) ... ok
 test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused) ... ok
@@ -18,6 +19,7 @@ test_an_answer_of_another_shape_is_refused (tests.test_wm2_06_kimi_author.Answer
 test_an_identifier_that_is_not_in_the_brief_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused) ... ok
 test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_another_form_of_a_number_does_not_pass) ... ok
 test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier) ... ok
+test_minus_before_a_word_stays_a_word (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_minus_before_a_word_stays_a_word) ... ok
 test_no_prompt_mixes_two_cutoffs (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_prompt_mixes_two_cutoffs) ... ok
 test_no_retry_note_or_report_repeats_what_the_author_may_not_know (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_retry_note_or_report_repeats_what_the_author_may_not_know)
 Also not what another document of the same chunk may not know. ... ok
@@ -25,6 +27,7 @@ test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerChec
 test_text_facts_are_cited_as_given (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_facts_are_cited_as_given) ... ok
 test_the_answer_gets_plain_punctuation (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_answer_gets_plain_punctuation) ... ok
 test_the_guards_are_not_in_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_guards_are_not_in_the_prompt) ... ok
+test_thinking_is_found_at_any_depth_of_an_answer (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_is_found_at_any_depth_of_an_answer) ... ok
 test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_in_an_answer_is_refused) ... ok
 test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt) ... ok
 test_what_came_after_the_cutoff_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_what_came_after_the_cutoff_is_refused) ... ok
@@ -134,7 +137,7 @@ test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_
 test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 125 tests in 253.474s
+Ran 128 tests in 269.378s
 
 OK
 

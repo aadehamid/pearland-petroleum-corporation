@@ -11,7 +11,7 @@ test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.Ans
 FAIL: test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 666, in test_a_field_that_nobody_asked_for_is_refused
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 689, in test_a_field_that_nobody_asked_for_is_refused
     self.assertEqual((report.status, report.reasoning_leaks, len(script.prompts)), (ka.COMPLETE, leaks, 2), list(answer))
 AssertionError: Tuples differ: ('COMPLETE', 0, 2) != ('COMPLETE', 1, 2)
 
@@ -27,6 +27,6 @@ First differing element 1:
  : ['reasoning', 'ART-01']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.008s
 
 FAILED (failures=1)

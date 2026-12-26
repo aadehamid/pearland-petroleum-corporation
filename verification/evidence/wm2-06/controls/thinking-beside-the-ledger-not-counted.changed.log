@@ -11,7 +11,7 @@ test_thinking_text_in_the_ledger_is_counted (tests.test_wm2_06_kimi_author.Hidde
 FAIL: test_thinking_text_in_the_ledger_is_counted (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_thinking_text_in_the_ledger_is_counted)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 904, in test_thinking_text_in_the_ledger_is_counted
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 943, in test_thinking_text_in_the_ledger_is_counted
     self.assertEqual((report.reasoning_leaks, report.problems, len(script.prompts)), (1, {}, 2))
 AssertionError: Tuples differ: (0, {}, 2) != (1, {}, 2)
 
@@ -27,6 +27,6 @@ First differing element 0:
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.010s
 
 FAILED (failures=1)

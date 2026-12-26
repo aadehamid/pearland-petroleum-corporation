@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=True) != Usage(input_tokens=25000, cached_tokens=0, output_tokens=10000, measured=False)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.009s
 
 FAILED (failures=1)

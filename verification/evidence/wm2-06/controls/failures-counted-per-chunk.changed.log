@@ -23,6 +23,6 @@ First differing element 0:
 + ('RESUME_LATER', 5, [15.0, 15.0])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.011s
+Ran 1 test in 0.018s
 
 FAILED (failures=1)

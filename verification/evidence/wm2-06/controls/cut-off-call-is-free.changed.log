@@ -27,6 +27,6 @@ Usage(input_tokens=25010, cached_tokens=0, output_tokens=10020, measured=False)
 +  0)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.020s
+Ran 1 test in 0.003s
 
 FAILED (failures=1)

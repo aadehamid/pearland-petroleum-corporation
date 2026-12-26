@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_estimated_tokens_do_not_open_the_bulk_run (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_estimated_tokens_do_not_open_the_bulk_run) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.018s
+Ran 1 test in 0.008s
 
 OK

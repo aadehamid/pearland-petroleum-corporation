@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_run_whose_entries_could_not_be_kept_pays_nothing (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_run_whose_entries_could_not_be_kept_pays_nothing) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.004s
 
 OK

@@ -19,6 +19,6 @@ AssertionError: 'RESUME_LATER' != 'REFUSED'
  : ('RESUME_LATER', 'REFUSED')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.011s
 
 FAILED (failures=1)

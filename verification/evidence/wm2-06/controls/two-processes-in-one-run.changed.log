@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 'Another process holds this run' not found in 'opened\n'
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.828s
+Ran 1 test in 0.788s
 
 FAILED (failures=1)

@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: True is not false
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)
