@@ -30,7 +30,7 @@ from evaluations.v2_r2_prefix_map import V2_HIDDEN_PREFIXES, V2_OPERATIONAL_PREF
 from generators import ppc018_kimi_author as v1
 from generators.ppc018_world_alignment import canonical_json_sha256
 from generators.v2 import kimi_guards as guards
-from generators.v2.kimi_answers import (PROMPT_TEMPLATE_VERSION, SAFE_ID, THINKING, answer_object, brief_problems, build_prompt,
+from generators.v2.kimi_answers import (NARRATIVE_FORM, PROMPT_TEMPLATE_VERSION, SAFE_ID, THINKING, answer_object, brief_problems, build_prompt,
                                         corrective_note, facts_sha256, fit_to_tell, leaves_room, narrative_problems,
                                         read_narrative, reasoning_leaks, shape_problems, strings, thinking_marks, thinks_outside)
 from generators.v2.kimi_guards import Caps, Usage
@@ -807,7 +807,7 @@ class KimiAuthor:
         else:
             broken = ["the answer has no object for it"]
         asked = {doc["artifact_id"] for doc in group}
-        leaked = reasoning_leaks(result.text, result.reasoning) or thinks_outside(answer, asked)
+        leaked = reasoning_leaks(result.text, result.reasoning) or thinks_outside(answer, dict.fromkeys(asked, NARRATIVE_FORM))
         report.reasoning_leaks += leaked
         failed = []
         for doc in group:
@@ -910,7 +910,7 @@ def author_hidden_ledger(caller: Caller, store: CacheStore, *, version: str, con
         except ValueError:
             answer = None
         problems = ledger_problems(answer, decision_ids, artifact_ids)
-        if reasoning_leaks(result.text, result.reasoning) or thinks_outside(answer or {}, _LEDGER_KEYS):
+        if reasoning_leaks(result.text, result.reasoning) or thinks_outside(answer, {name: [dict.fromkeys(keys)] for name, keys in _LEDGER_KEYS.items()}):
             report.reasoning_leaks += 1
             problems.append(THINKING)
         if not problems:

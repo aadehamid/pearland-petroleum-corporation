@@ -461,12 +461,13 @@ class AnswerCheckTests(Case):
                               ("TK-301 and LOT_44", []), ("Unit 5A", ["5"]), ("2028-04-01T05:30:00.000000Z", ["2028", "4", "1", "5", "30", "0"]),
                               ("1e-05", ["0.00001"]), ("-8.4e-06 of it", ["-0.0000084"]), ("8.5-PPM", ["8.5"]), ("8.4ppm", ["8.4"]), ("180,000-bbl", ["180000"]),
                               ("5-64,200", ["5", "64200"]), ("minus  8", ["-8"]), ("minus\n8", ["-8"]), ("negative $5", ["-5"]), ("\u22128", ["-8"]),
-                              ("a 5-7-day hold", ["5", "7"]), ("_8.5_", ["8.5"]), ("08:30", ["8", "30"]), ("510.P-0412", []), ("version 1.2.3", [])):
+                              ("a 5-7-day hold", ["5", "7"]), ("_8.5_", ["8.5"]), ("08:30", ["8", "30"]), ("510.P-0412", []), ("version 1.2.3", []),
+                              ("_-8.5_", ["-8.5"]), ("_-$5_", ["-5"]), ("negative margin of 5", ["5"]), ("2028-04-01T05:30:07.987654Z", ["2028", "4", "1", "5", "30", "7.987654"])):
             self.assertEqual(an.numbers_in(text), {Decimal(number) for number in numbers}, text)
 
     def test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier(self) -> None:
         draw = random.Random(269)
-        pieces = ["0", "5", "42", "301", ".", ",", "-", "_", " ", "e", "E", "A", "ppm", "TK", "$", "%", ")", "+", "minus ", "\n", "2028-04-01", "T05:30Z"]
+        pieces = ["0", "5", "42", "301", ".", ",", "-", "_", " ", "e", "E", "A", "ppm", "TK", "$", "%", ")", "+", "minus ", "\n", "2028-04-01", "T05:30Z", "T05:30:07.25Z"]
         for _ in range(20_000):
             text = "".join(draw.choice(pieces) for _ in range(draw.randint(1, 9)))
             read = list(an._TOKEN.finditer(text))
@@ -478,6 +479,25 @@ class AnswerCheckTests(Case):
             value = draw.choice((-1, 1)) * round(draw.random() * 10 ** draw.randint(-9, 9), draw.randint(0, 12))
             for text in (str(value), f"It is {value} ppm.", f"({value})"):
                 self.assertEqual({number + 0 for number in an.numbers_in(text)}, {Decimal(str(value)) + 0}, text)
+
+    def test_a_changed_digit_changes_what_is_read(self) -> None:
+        for text in ("2028-04-01T05:30:07.987654Z", "It is -64,200.25 bbl.", "8.4e-06", "Unit 5A", "TK-301", "510-P-0412", "_-8.5_", "1.2.3", "5-10-7 days", "8.5-PPM"):
+            for place, mark in enumerate(text):
+                if mark.isdigit():
+                    changed = text[:place] + str((int(mark) + 1) % 10) + text[place + 1:]
+                    self.assertNotEqual(an.tokens(changed), an.tokens(text), changed)
+
+    def test_minus_before_a_word_stays_a_word(self) -> None:
+        for text, value, sound in (("The unit shows positive margin.", "negative margin", False), ("The unit shows negative margin.", "negative margin", True),
+                                   ("The pressure is negative today.", "negative", True), ("It is under negative pressure.", "NEGATIVE_PRESSURE", True),
+                                   ("It is under pressure.", "NEGATIVE_PRESSURE", False), ("Line TK-301 is open.", "minus TK-301", False),
+                                   ("It is _-5.0_ C.", "5.0 C", False), ("It is _-5.0_ C.", "-5.0 C", True),
+                                   ("Logged 2028-04-01T05:00:00.987654Z.", "2028-04-01T05:00:00.250000Z", False),
+                                   ("Logged 2028-04-01T05:00:00.250000Z.", "2028-04-01T05:00:00.250000Z", True)):
+            self.assertEqual(an._states(text, value), sound, (text, value))
+        found = ka.narrative_problems(brief(), narrative(bullet_points=["Logged at 2028-04-01T05:00:00.987654Z.", "Hold."]))
+        self.assertEqual(found, ["the number 0.987654 is not in the brief"])
+        self.assertEqual(ka.narrative_problems(brief(), narrative(bullet_points=["Sulfur is _-8.4_ ppm.", "Hold."])), ["the number -8.4 is not in the brief"])
 
     def test_another_form_of_a_number_does_not_pass(self) -> None:
         for text in ("Sulfur is -8.4 ppm.", "Sulfur is minus 8.4 ppm.", "Sulfur is .5 ppm.", "Sulfur is 8.4e1 ppm.", "Read 8.4,71.6 there.",
@@ -608,6 +628,9 @@ class AnswerCheckTests(Case):
             doc["knowledge_state"]["structured_facts"].update(on_hold=True, tags=["a"])
             doc["validation_guards"].update(rules)
             leaks.append(doc)
+        for note in ("RELEASE\u201377 comes tomorrow", "RELEASE\u201177 comes tomorrow", "RELE\u200bASE-77 comes tomorrow"):
+            leaks.append(brief())
+            leaks[-1]["knowledge_state"]["stale_or_disputed_note"] = note
         odd = brief()
         odd["knowledge_state"]["table_rows"].append({"level": "\u00bd"})
         for value in (float("nan"), float("inf")):
@@ -665,6 +688,20 @@ class AnswerCheckTests(Case):
             report = self.author(script).run([brief()])
             self.assertEqual((report.status, report.reasoning_leaks, len(script.prompts)), (ka.COMPLETE, leaks, 2), list(answer))
 
+    def test_thinking_is_found_at_any_depth_of_an_answer(self) -> None:
+        aloud, long = "I should keep that value out.", "The retest result is not known at that time, so that value stays out of it."
+        turn = {"speaker_role": "A", "speaker_name": "B", "offset_min": 0, "text": long}
+        form = {"ART-01": an.NARRATIVE_FORM}
+        for change, leaked in (({"dialogue_or_thread": [turn]}, False), ({"dialogue_or_thread": [{**turn, "reasoning": "Two."}]}, True),
+                               ({"dialogue_or_thread": [{**turn, "note": long}]}, True), ({"dialogue_or_thread": [{**turn, "note": "Two."}]}, False),
+                               ({"dialogue_or_thread": {**turn, "note": aloud}}, True), ({"dialogue_or_thread": turn}, False),
+                               ({"dialogue_or_thread": [aloud]}, True), ({"summary": {"text": long}}, False), ({"summary": {"text": aloud}}, True),
+                               ({"bullet_points": [{"thought": "Two."}]}, True), ({"bullet_points": [long, "Hold."]}, False)):
+            self.assertEqual(an.thinks_outside({"ART-01": narrative(**change)}, form), leaked, change)
+        self.assertTrue(an.thinks_outside({"ART-99": narrative(thought="Two.")}, form))
+        self.assertFalse(an.thinks_outside({"ART-99": narrative(summary=long)}, form), "a document under a wrong key is no thinking")
+        self.assertFalse(an.thinks_outside({}, form))
+
     def test_text_around_the_object_is_refused(self) -> None:
         sound = json.dumps({"ART-01": narrative()})
         for text in (sound, f"\n{sound}\n", f"```json\n{sound}\n```", f"```\n{sound}\n```"):
@@ -674,7 +711,9 @@ class AnswerCheckTests(Case):
         for text, leaked in ((f"{aloud}\n{sound}", True), (f"{sound}\n{aloud}", True), (f"{long}\n```json\n{sound}\n```", True), (aloud, True),
                              ("First check as_of_cutoff_utc.", True), (f"Here it is:\n{sound}", False), (sound[:-1], False), (sound[:-30], False),
                              (sound + sound, True),
-                             (f"For {{ART-01}}: {long}\n{sound}", True), (f"Note {{ART-01}}: {long}", True), (f"Use {{ART-01}}:\n{sound}", False), ("[" * 100_000, True), ("[" * 9, False), ("[1]", False), ('{"a": NaN}', False), ('{"a": 1, "a": 2}', False)):
+                             (f"For {{ART-01}}: {long}\n{sound}", True), (f"Note {{ART-01}}: {long}", True), (f"Use {{ART-01}}:\n{sound}", False),
+                             (f'Format {{"ART-01": ...}}: {long}\n{sound}', True), (f'Format {{"ART-01": ...}}:\n{sound}', False), (f'Format {{"ART-01": ...}}: {long}\n{sound[:-30]}', True),
+                              ("[" * 100_000, True), ("[" * 9, False), ("[1]", False), ('{"a": NaN}', False), ('{"a": 1, "a": 2}', False)):
             with self.assertRaises(ValueError, msg=text[:60]):
                 an.answer_object(text)
             self.assertEqual(ka.reasoning_leaks(text, ""), leaked, text[:60])
@@ -902,6 +941,11 @@ class HiddenLedgerTests(Case):
         self.root = self.root / "beside"
         report, script, _ = self.ask(answered({"thought": "First the outcome.", **self.answer()}, g.Usage(1, 0, 1)), self.answer())
         self.assertEqual((report.reasoning_leaks, report.problems, len(script.prompts)), (1, {}, 2))
+        row = {**self.answer()["decisions_hidden"][0], "canonical_rationale": "The lab found the second sample in order, and so the lot was let go."}
+        for number, (rows, leaks) in enumerate((([{**row, "reasoning": "Two rows."}], 1), ([{**row, "note": thought}], 1), ([{**row, "note": "Two."}], 0), (row, 0))):
+            self.root = self.root / f"row{number}"
+            report, script, _ = self.ask(answered(self.answer(decisions_hidden=rows), g.Usage(1, 0, 1)), self.answer())
+            self.assertEqual((report.reasoning_leaks, report.problems, len(script.prompts)), (leaks, {}, 2), rows)
 
     def test_a_run_whose_entries_could_not_be_kept_pays_nothing(self) -> None:
         script = Script(good)

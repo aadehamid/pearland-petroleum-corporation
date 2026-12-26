@@ -12,7 +12,7 @@
           "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls",
-          "scope": "125 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
+          "scope": "128 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
           "assumptions": [
             "No test calls Kimi. That the real CLI writes the session records the tests assume was read from sessions already on the build machine and is not shown by this check.",
             "The output limit counts 2,000 tokens for what the CLI adds to a prompt. That figure is an assumption until the pilot measures it.",
@@ -116,7 +116,7 @@
           "version": "the committed revision of the script, with pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_06_mutation_controls --evidence <folder>",
-          "scope": "120 single changes applied one at a time to a disposable copy: 106 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
+          "scope": "128 single changes applied one at a time to a disposable copy: 114 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault."

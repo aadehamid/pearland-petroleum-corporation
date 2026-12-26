@@ -48,6 +48,8 @@ REQUIRED = NAMED_BY_THE_ISSUE | {
     "end-of-a-tag-dropped", "unit-with-a-letter-not-a-tag", "field-nobody-asked-for-accepted",
     "thinking-in-another-field-not-counted", "thinking-beside-the-ledger-not-counted", "brace-in-a-sentence-starts-the-object",
     "refusal-hidden-by-the-fifth-failure", "reason-on-the-other-output-ignored", "answer-read-as-a-reason",
+    "minus-before-a-word-dropped", "sign-after-an-underscore-dropped", "part-of-a-second-dropped", "thinking-in-a-turn-not-counted",
+    "ledger-row-without-brackets-counted", "form-in-a-sentence-hides-the-thinking", "other-dash-hides-a-token", "invisible-character-accepted",
 }
 
 
