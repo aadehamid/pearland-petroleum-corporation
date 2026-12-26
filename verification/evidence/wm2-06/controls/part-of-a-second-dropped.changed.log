@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: [('number', Decimal('2028')), ('number', Decimal('4')), ('number', Decimal('1')), ('number', Decimal('5')), ('number', Decimal('30')), ('number', Decimal('7'))] == [('number', Decimal('2028')), ('number', Decimal('4')), ('number', Decimal('1')), ('number', Decimal('5')), ('number', Decimal('30')), ('number', Decimal('7'))] : 2028-04-01T05:30:07.087654Z
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.003s
 
 FAILED (failures=1)

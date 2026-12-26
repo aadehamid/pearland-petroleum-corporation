@@ -11,7 +11,7 @@ test_the_model_that_replied_is_read_from_the_end_of_the_turn (tests.test_wm2_06_
 FAIL: test_the_model_that_replied_is_read_from_the_end_of_the_turn (tests.test_wm2_06_kimi_author.SessionTests.test_the_model_that_replied_is_read_from_the_end_of_the_turn)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 921, in test_the_model_that_replied_is_read_from_the_end_of_the_turn
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 940, in test_the_model_that_replied_is_read_from_the_end_of_the_turn
     self.assertEqual(ka.take_session(self.root / "home", self.NAME)["resolved_model_id"], model)
 AssertionError: 'kimi-code/k3.1-pro' != 'k3.1-pro'
 - kimi-code/k3.1-pro

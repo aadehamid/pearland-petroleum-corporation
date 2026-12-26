@@ -11,12 +11,12 @@ test_no_cache_goes_to_the_other_bucket (tests.test_wm2_06_kimi_author.CacheSyncT
 FAIL: test_no_cache_goes_to_the_other_bucket (tests.test_wm2_06_kimi_author.CacheSyncTests.test_no_cache_goes_to_the_other_bucket)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1284, in test_no_cache_goes_to_the_other_bucket
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1303, in test_no_cache_goes_to_the_other_bucket
     with self.assertRaises(ka.AuthoringError):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.013s
 
 FAILED (failures=1)

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_entry_that_is_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_that_is_a_link_is_neither_read_nor_sent) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.009s
 
 OK

@@ -11,7 +11,7 @@ test_only_the_subscription_login_is_used (tests.test_wm2_06_kimi_author.LiveCall
 FAIL: test_only_the_subscription_login_is_used (tests.test_wm2_06_kimi_author.LiveCallTests.test_only_the_subscription_login_is_used)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1351, in test_only_the_subscription_login_is_used
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1370, in test_only_the_subscription_login_is_used
     with self.assertRaisesRegex(ka.AuthoringError, reason) as caught:
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised

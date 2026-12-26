@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: True != False : ('The unit shows positive margin.', 'negative margin')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

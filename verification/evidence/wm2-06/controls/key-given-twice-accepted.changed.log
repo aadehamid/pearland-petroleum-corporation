@@ -11,7 +11,7 @@ test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerChec
 FAIL: test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 841, in test_text_around_the_object_is_refused
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 860, in test_text_around_the_object_is_refused
     with self.assertRaises(ValueError, msg=text[:60]):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : {"a": 1, "a": 2}

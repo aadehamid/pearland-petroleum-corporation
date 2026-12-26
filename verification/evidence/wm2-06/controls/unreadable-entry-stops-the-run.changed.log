@@ -28,7 +28,7 @@ json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes:
 The above exception was the direct cause of the following exception:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1154, in test_an_entry_edited_by_hand_is_checked_again
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1173, in test_an_entry_edited_by_hand_is_checked_again
     self.assertEqual(self.author(good).cached(brief())[0], g.MISS, body[:60])
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<copy>/generators/v2/kimi_author.py", line 755, in cached

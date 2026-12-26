@@ -11,7 +11,7 @@ test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerChec
 FAIL: test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 846, in test_text_around_the_object_is_refused
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 865, in test_text_around_the_object_is_refused
     self.assertEqual((report.status, report.answers_out_of_form, report.chunks[0].content_attempts), (ka.COMPLETE, 1, 2), text[:60])
 AssertionError: Tuples differ: ('COMPLETE', 0, 2) != ('COMPLETE', 1, 2)
 

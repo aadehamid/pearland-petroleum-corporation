@@ -11,7 +11,7 @@ test_the_cli_reads_the_settings_folder_that_was_checked (tests.test_wm2_06_kimi_
 FAIL: test_the_cli_reads_the_settings_folder_that_was_checked (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_cli_reads_the_settings_folder_that_was_checked)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1387, in test_the_cli_reads_the_settings_folder_that_was_checked
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1406, in test_the_cli_reads_the_settings_folder_that_was_checked
     self.assertEqual([Path(found).resolve() if Path(found or "").is_absolute() else found for found in seen],
 AssertionError: Lists differ: [Posi[79 chars]e'), None, '', 'user/.kimi-code'] != [Posi[79 chars]e'), PosixPath('/private/var/folders/my/ch_k93[250 chars]de')]
 
@@ -19,15 +19,15 @@ First differing element 1:
 None
 PosixPath('/private/var/folders/my/ch_k93[51 chars]ode')
 
-  [PosixPath('<tmp>/tmpbdiqpofg/home'),
+  [PosixPath('<tmp>/tmpfa1kerq7/home'),
 -  None,
 -  '',
 -  'user/.kimi-code']
-+  PosixPath('<tmp>/tmpbdiqpofg/user/.kimi-code'),
-+  PosixPath('<tmp>/tmpbdiqpofg/user/.kimi-code'),
-+  PosixPath('<tmp>/tmpbdiqpofg/user/.kimi-code')]
++  PosixPath('<tmp>/tmpfa1kerq7/user/.kimi-code'),
++  PosixPath('<tmp>/tmpfa1kerq7/user/.kimi-code'),
++  PosixPath('<tmp>/tmpfa1kerq7/user/.kimi-code')]
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

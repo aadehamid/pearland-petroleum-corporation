@@ -11,12 +11,12 @@ test_no_cache_lands_in_a_tracked_folder (tests.test_wm2_06_kimi_author.CacheTest
 FAIL: test_no_cache_lands_in_a_tracked_folder (tests.test_wm2_06_kimi_author.CacheTests.test_no_cache_lands_in_a_tracked_folder)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1173, in test_no_cache_lands_in_a_tracked_folder
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1192, in test_no_cache_lands_in_a_tracked_folder
     with self.assertRaises(ka.AuthoringError):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.013s
 
 FAILED (failures=1)

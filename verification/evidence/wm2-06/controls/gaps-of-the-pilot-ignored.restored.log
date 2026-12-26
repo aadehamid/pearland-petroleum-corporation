@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_cached_document_measures_nothing (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_a_cached_document_measures_nothing) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.028s
+Ran 1 test in 0.024s
 
 OK

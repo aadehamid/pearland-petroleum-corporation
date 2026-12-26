@@ -11,7 +11,7 @@ test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_delete
 FAIL: test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted (tests.test_wm2_06_kimi_author.SessionTests.test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 904, in test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 923, in test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted
     self.assertEqual([path.name for path in (self.root / "home/sessions").iterdir()], ["wd_somebody-else_0123"])
 AssertionError: Lists differ: ['wd_somebody-else_0123', 'wd_ppc-kimi-aaaaaaaaaaaaaaaaaaaaaaaa_0123'] != ['wd_somebody-else_0123']
 
@@ -23,6 +23,6 @@ First extra element 1:
 + ['wd_somebody-else_0123']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

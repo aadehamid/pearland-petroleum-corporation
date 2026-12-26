@@ -1,5 +1,5 @@
-control: planning-after-an-opening-quotation-passes
-claim: A line that opens with a quotation mark and plans counts as thinking
+control: nested-quotation-not-seen
+claim: A quotation inside a draft belongs to the draft
 file: generators/v2/kimi_answers.py
 stage: restored
 detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking
@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.007s
 
 OK

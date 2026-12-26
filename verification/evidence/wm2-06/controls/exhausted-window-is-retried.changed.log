@@ -19,6 +19,6 @@ AssertionError: 'RATE_LIMITED' != 'WINDOW_EXHAUSTED'
  : 429: 5-hour window used up
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

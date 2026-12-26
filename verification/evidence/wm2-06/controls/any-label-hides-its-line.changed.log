@@ -1,0 +1,21 @@
+control: any-label-hides-its-line
+claim: Only the name of a field may stand before a draft
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_draft_after_the_name_of_its_field_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking) ... FAIL
+
+======================================================================
+FAIL: test_a_draft_after_the_name_of_its_field_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 800, in test_a_draft_after_the_name_of_its_field_is_no_thinking
+    self.assertTrue(self.leaks_of(said, said), "more words than the name of the field")
+AssertionError: [] is not true : more words than the name of the field
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

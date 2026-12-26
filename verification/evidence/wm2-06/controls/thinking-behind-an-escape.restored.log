@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_thinking_text_is_found_in_an_answer_that_is_no_whole_object (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.004s
 
 OK

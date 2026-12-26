@@ -1,5 +1,5 @@
 check: WM2-KIMI-01/author-tests
-revision: d6a8036f4b53e5102d379bdd8876c21ab7f4124e
+revision: 2c3b68028f9f2534f985d824a696b2b28f18e7de
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
@@ -9,11 +9,13 @@ test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheck
 test_a_changed_digit_changes_what_is_read (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_digit_changes_what_is_read) ... ok
 test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_or_invented_number_is_refused) ... ok
 test_a_document_is_plain_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_document_is_plain_text) ... ok
+test_a_draft_after_the_name_of_its_field_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking) ... ok
 test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_fact_to_cite_must_be_cited) ... ok
 test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused) ... ok
 test_a_hidden_marker_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_hidden_marker_is_refused) ... ok
 test_a_number_is_read_with_its_sign_and_its_whole_form (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_number_is_read_with_its_sign_and_its_whole_form) ... ok
 test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking) ... ok
+test_a_quoted_line_that_speaks_of_the_task_is_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_line_that_speaks_of_the_task_is_thinking) ... ok
 test_a_sign_is_read_through_any_mark_around_it (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_sign_is_read_through_any_mark_around_it) ... ok
 test_a_sound_answer_passes (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_sound_answer_passes) ... ok
 test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier) ... ok
@@ -38,6 +40,7 @@ test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.Answer
 test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt) ... ok
 test_thinking_text_is_found_in_an_answer_that_is_no_whole_object (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object) ... ok
 test_what_came_after_the_cutoff_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_what_came_after_the_cutoff_is_refused) ... ok
+test_words_outside_a_closed_quotation_are_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_words_outside_a_closed_quotation_are_thinking) ... ok
 test_a_copy_that_differs_is_reported (tests.test_wm2_06_kimi_author.CacheSyncTests.test_a_copy_that_differs_is_reported) ... ok
 test_an_unsound_remote_entry_is_not_taken (tests.test_wm2_06_kimi_author.CacheSyncTests.test_an_unsound_remote_entry_is_not_taken) ... ok
 test_entries_go_to_their_prefix_and_come_back (tests.test_wm2_06_kimi_author.CacheSyncTests.test_entries_go_to_their_prefix_and_come_back) ... ok
@@ -147,12 +150,13 @@ test_a_stopped_pilot_asks_for_no_ledger (tests.test_wm2_06_kimi_gate0.PilotTests
 test_text_before_the_object_leaves_the_reasoning_gate_open (tests.test_wm2_06_kimi_gate0.PilotTests.test_text_before_the_object_leaves_the_reasoning_gate_open) ... ok
 test_the_command_calls_nothing_without_live (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_command_calls_nothing_without_live) ... ok
 test_the_receipt_is_written_whole_while_the_run_is_held (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_is_written_whole_while_the_run_is_held) ... ok
+test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger) ... ok
 test_the_receipt_tells_why_an_answer_was_asked_for_again (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_why_an_answer_was_asked_for_again) ... ok
 test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_06_mutation_controls.NegativeControls.test_a_control_that_proves_nothing_is_reported_on_this_copy_too) ... ok
 test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 143 tests in 289.260s
+Ran 147 tests in 298.677s
 
 OK
 

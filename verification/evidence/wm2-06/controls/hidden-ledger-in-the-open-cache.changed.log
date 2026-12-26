@@ -15,12 +15,12 @@ generators.v2.kimi_author.AuthoringError: The observable cache does not take thi
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1047, in test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1066, in test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent
     with self.assertRaisesRegex(ka.AuthoringError, "hidden cache only"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: "hidden cache only" does not match "The observable cache does not take this entry: the entry belongs to the other cache"
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.006s
 
 FAILED (failures=1)

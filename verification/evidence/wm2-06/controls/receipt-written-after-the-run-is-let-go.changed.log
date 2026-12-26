@@ -11,19 +11,19 @@ test_the_receipt_is_written_whole_while_the_run_is_held (tests.test_wm2_06_kimi_
 FAIL: test_the_receipt_is_written_whole_while_the_run_is_held (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_is_written_whole_while_the_run_is_held)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 279, in test_the_receipt_is_written_whole_while_the_run_is_held
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 295, in test_the_receipt_is_written_whole_while_the_run_is_held
     self.run_it(self.answer)
   File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 230, in run_it
     return pilot_module.run_pilot(docs or pilot_docs(), self.hidden, self.root / "run", transport, VERSION, sleep=lambda seconds: None,
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_pilot.py", line 71, in run_pilot
+  File "<copy>/generators/v2/kimi_pilot.py", line 73, in run_pilot
     os.replace(partial, run_dir / "receipt.json")
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 274, in watched
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 290, in watched
     with self.assertRaisesRegex(ka.AuthoringError, "Another process"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.067s
+Ran 1 test in 0.077s
 
 FAILED (failures=1)

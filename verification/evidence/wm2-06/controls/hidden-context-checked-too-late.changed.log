@@ -11,12 +11,12 @@ test_a_hidden_context_that_is_not_usable_costs_nothing (tests.test_wm2_06_kimi_g
 FAIL: test_a_hidden_context_that_is_not_usable_costs_nothing (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_hidden_context_that_is_not_usable_costs_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 303, in test_a_hidden_context_that_is_not_usable_costs_nothing
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 319, in test_a_hidden_context_that_is_not_usable_costs_nothing
     self.run_it(mock.Mock(side_effect=AssertionError("called")))
   File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 230, in run_it
     return pilot_module.run_pilot(docs or pilot_docs(), self.hidden, self.root / "run", transport, VERSION, sleep=lambda seconds: None,
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_pilot.py", line 53, in run_pilot
+  File "<copy>/generators/v2/kimi_pilot.py", line 55, in run_pilot
     run = author.KimiAuthor(store, caller, version=version).run(docs)
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/thread.py", line 59, in run
@@ -116,6 +116,6 @@ Traceback (most recent call last):
 AssertionError: called
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.021s
+Ran 1 test in 0.023s
 
 FAILED (failures=1)

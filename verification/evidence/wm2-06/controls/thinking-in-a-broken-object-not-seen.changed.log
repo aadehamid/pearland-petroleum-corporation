@@ -11,7 +11,7 @@ test_thinking_text_is_found_in_an_answer_that_is_no_whole_object (tests.test_wm2
 FAIL: test_thinking_text_is_found_in_an_answer_that_is_no_whole_object (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 803, in test_thinking_text_is_found_in_an_answer_that_is_no_whole_object
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 822, in test_thinking_text_is_found_in_an_answer_that_is_no_whole_object
     self.assertTrue(ka.reasoning_leaks(text, ""), text)
 AssertionError: [] is not true : Sure,
 {"ART-01": {"summary": "\u003cthink\u003e"}}

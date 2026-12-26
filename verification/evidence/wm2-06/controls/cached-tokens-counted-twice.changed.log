@@ -11,11 +11,11 @@ test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart (tests.test
 FAIL: test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart (tests.test_wm2_06_kimi_author.StreamTests.test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 858, in test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 877, in test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart
     self.assertEqual(got.usage, g.Usage(60, 40, 7))
 AssertionError: Usage(input_tokens=100, cached_tokens=40, output_tokens=7, measured=True) != Usage(input_tokens=60, cached_tokens=40, output_tokens=7, measured=True)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

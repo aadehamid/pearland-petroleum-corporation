@@ -1,5 +1,5 @@
-control: planning-after-an-opening-quotation-passes
-claim: A line that opens with a quotation mark and plans counts as thinking
+control: nested-quotation-not-seen
+claim: A quotation inside a draft belongs to the draft
 file: generators/v2/kimi_answers.py
 stage: changed
 detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking
@@ -11,11 +11,19 @@ test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_autho
 FAIL: test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 787, in test_a_quoted_draft_of_the_document_is_no_thinking
-    self.assertTrue(ka.reasoning_leaks(answer, line), line)
-AssertionError: [] is not true : "Hold." I will keep the lot on hold until the laboratory reports the second result to the shift.
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 791, in test_a_quoted_draft_of_the_document_is_no_thinking
+    self.assertEqual(self.leaks_of(line, draft), [], line)
+AssertionError: Lists differ: ['a copied line of 101 characters, without[39 chars]ark'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'a copied line of 101 characters, without a word of planning, with a quotation mark'
+
++ []
+- ['a copied line of 101 characters, without a word of planning, with a '
+-  'quotation mark'] : "The laboratory marked the first result as "not final" and kept the lot on hold for the whole shift."
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

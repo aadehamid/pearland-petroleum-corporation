@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: d6a8036f4b53e5102d379bdd8876c21ab7f4124e
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-x_gtxzfb/controls
+revision: 2c3b68028f9f2534f985d824a696b2b28f18e7de
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-_nlgz9zq/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -134,13 +134,19 @@ exit code: 0
   ok    ledger-lists-out-of-form · The lists of artifacts in a hidden ledger belong to its form
   ok    prompt-name-between-marks-not-seen · A field name of the prompt between underscores is thinking
   ok    planning-between-marks-not-seen · A short line that plans the answer counts with marks in it too
-  ok    quoted-draft-counted-as-thinking · A draft of the document in quotation marks is no leaked thinking
-  ok    open-quotation-hides-thinking · Quotation marks that are never closed hide nothing
-  ok    opening-quotation-not-seen · A line that opens with a quotation mark is a draft, also with nested or open marks
-  ok    planning-after-an-opening-quotation-passes · A line that opens with a quotation mark and plans counts as thinking
-  ok    reason-of-a-retry-not-kept · The receipt tells why an answer was asked for again
+  ok    quoted-draft-counted-as-thinking · A draft of the document in a closed quotation is no leaked thinking
+  ok    nested-quotation-not-seen · A quotation inside a draft belongs to the draft
+  ok    open-quotation-hides-thinking · A quotation that is never closed hides nothing
+  ok    words-after-a-quotation-hidden · A closed quotation hides nothing that stands after it
+  ok    sentence-after-a-quotation-not-split · A sentence after a closed quotation counts by itself
+  ok    field-name-before-a-draft-counted · The name of a field before a draft makes no leak
+  ok    any-label-hides-its-line · Only the name of a field may stand before a draft
   ok    quoted-line-about-the-task-passes · A quoted line that speaks of the task counts as thinking
-  ok    kind-of-thinking-not-kept · The receipt says what kind of thinking an answer held
+  ok    marks-hide-a-word-of-the-task · A word of the task is found with marks around it
+  ok    kind-of-thinking-not-kept · The kind of thinking in an answer is kept with its chunk
+  ok    kind-of-thinking-of-the-ledger-not-kept · The kind of thinking in the hidden ledger is kept
+  ok    kind-of-thinking-not-in-the-receipt · The receipt says what kind of thinking an answer held
+  ok    reason-of-a-retry-not-kept · The receipt tells why an answer was asked for again
   ok    line-without-words-counted · A line of marks with a few words is no copied thinking
   ok    mark-hides-a-future-token · A future token is found with marks inside it
   ok    tag-hides-a-future-token · A future token is found with a tag inside it
@@ -165,7 +171,7 @@ exit code: 0
   ok    linked-entry-sent · An entry that is a link is not uploaded
   ok    version-not-checked-before-paying · A run without a CLI version makes no call
   ok    receipt-written-after-the-run-is-let-go · The receipt is written while the run is held
-162 of 162 negative controls failed before the change was undone and passed after it.
+168 of 168 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

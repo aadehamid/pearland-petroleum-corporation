@@ -11,7 +11,7 @@ test_the_login_is_checked_before_each_call (tests.test_wm2_06_kimi_author.LiveCa
 FAIL: test_the_login_is_checked_before_each_call (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_login_is_checked_before_each_call)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1365, in test_the_login_is_checked_before_each_call
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1384, in test_the_login_is_checked_before_each_call
     call("the prompt", 77)
   File "<copy>/generators/v2/kimi_author.py", line 314, in call
     result = start(prompt, timeout_seconds, work_name)
@@ -30,6 +30,6 @@ Traceback (most recent call last):
 AssertionError: a program was started
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

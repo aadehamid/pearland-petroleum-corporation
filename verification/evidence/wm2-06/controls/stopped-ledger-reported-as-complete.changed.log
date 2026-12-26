@@ -11,7 +11,7 @@ test_a_ledger_that_stops_gives_the_receipt_its_status (tests.test_wm2_06_kimi_ga
 FAIL: test_a_ledger_that_stops_gives_the_receipt_its_status (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_ledger_that_stops_gives_the_receipt_its_status)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 295, in test_a_ledger_that_stops_gives_the_receipt_its_status
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 311, in test_a_ledger_that_stops_gives_the_receipt_its_status
     self.assertEqual((receipt["status"], receipt["exit_code"], receipt["bulk_run_allowed"]), (status, code, False))
 AssertionError: Tuples differ: ('COMPLETE', 0, False) != ('RESUME_LATER', 75, False)
 
@@ -23,6 +23,6 @@ First differing element 0:
 + ('RESUME_LATER', 75, False)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.076s
+Ran 1 test in 0.079s
 
 FAILED (failures=1)

@@ -11,12 +11,12 @@ test_the_observable_cache_takes_no_hidden_text (tests.test_wm2_06_kimi_author.Ca
 FAIL: test_the_observable_cache_takes_no_hidden_text (tests.test_wm2_06_kimi_author.CacheTests.test_the_observable_cache_takes_no_hidden_text)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1240, in test_the_observable_cache_takes_no_hidden_text
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1259, in test_the_observable_cache_takes_no_hidden_text
     with self.assertRaisesRegex(ka.AuthoringError, "belongs to the other cache"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.005s
 
 FAILED (failures=1)
