@@ -30,6 +30,6 @@ First extra element 1:
 + ['Gate6ProbeHasOneAnswer', 'PropertyBelongsToItsClass'] : pyshacl on: a stored access answer has another class and opens the hold-out data
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.969s
+Ran 1 test in 2.948s
 
 FAILED (failures=1)

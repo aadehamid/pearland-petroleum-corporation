@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate5ProbeHasOneAnswer'] : pyshacl on: a resolution probe names no native identifier
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.062s
+Ran 1 test in 2.973s
 
 FAILED (failures=1)

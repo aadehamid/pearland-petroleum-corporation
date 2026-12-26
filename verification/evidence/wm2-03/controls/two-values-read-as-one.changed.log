@@ -21,6 +21,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : a probe asked at two instants is answered at one of them
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.032s
+Ran 1 test in 0.031s
 
 FAILED (failures=1)

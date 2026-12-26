@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__a_stored_access_answer_has_another_class_and_opens_the_hold_out_data (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_stored_access_answer_has_another_class_and_opens_the_hold_out_data) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.966s
+Ran 1 test in 2.913s
 
 OK

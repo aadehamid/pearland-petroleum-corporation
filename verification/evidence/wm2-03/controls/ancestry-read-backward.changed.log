@@ -20,6 +20,6 @@ close_entries: unexpected row: (PC-2026-06-FORK [string], 2026-06 [string], LE-0
 close_entries: unexpected row: (PC-2026-06-FORK [string], 2026-06 [string], LE-0002 [string], 2026-06 [string], canonical [string], LEAK [string])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.047s
+Ran 1 test in 0.045s
 
 FAILED (failures=1)

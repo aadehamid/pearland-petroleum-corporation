@@ -1,5 +1,5 @@
 check: WM2-ONT-01/relate-live
-revision: 2a78316246a7d6379b3060e35bbf8e39ad370710
+revision: c1d3e062753cd73e09a171f88251b2f525aad046
 command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_03_relate_live
 relate --version: Relate v1.4.0
 exit code: 0
@@ -14,7 +14,7 @@ test_5_relate_returns_the_rows_of_oxigraph_for_every_sampled_change_that_pyshacl
 test_6_a_text_with_a_line_separator_comes_back_from_relate_whole (tests.test_wm2_03_relate_live.LiveRelateTests.test_6_a_text_with_a_line_separator_comes_back_from_relate_whole) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 395.274s
+Ran 6 tests in 394.736s
 
 OK
 

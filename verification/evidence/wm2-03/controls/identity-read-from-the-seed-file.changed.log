@@ -21,6 +21,6 @@ AssertionError: 'ppc:unit/5A' != 'UNRESOLVED'
  : the identity rule answers from the seed file and not from the graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.045s
+Ran 1 test in 0.041s
 
 FAILED (failures=1)

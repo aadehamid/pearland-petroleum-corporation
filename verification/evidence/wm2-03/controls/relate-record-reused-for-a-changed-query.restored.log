@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_stale_relate_record_answers_nothing (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_stale_relate_record_answers_nothing) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.115s
+Ran 1 test in 3.098s
 
 OK

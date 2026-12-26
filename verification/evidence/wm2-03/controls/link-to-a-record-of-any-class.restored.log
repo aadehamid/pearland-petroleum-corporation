@@ -9,6 +9,6 @@ test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_g
 A property without a line could be stated under a class whose rules no engine applies. ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.059s
+Ran 1 test in 0.058s
 
 OK

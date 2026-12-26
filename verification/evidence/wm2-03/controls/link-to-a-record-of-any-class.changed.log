@@ -24,6 +24,6 @@ rdflib.term.URIRef('https://w3id.org/ds-bp/ontology/produces')
 Diff is 1489 characters long. Set self.maxDiff to None to see it. : a link has no class of the record it points at
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.021s
+Ran 1 test in 0.022s
 
 FAILED (failures=1)

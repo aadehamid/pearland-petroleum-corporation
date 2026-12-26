@@ -63,6 +63,6 @@ Traceback (most recent call last):
 AssertionError: pyshacl raises InvalidOperation on: a conversion factor is no number
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.898s
+Ran 1 test in 2.113s
 
 FAILED (failures=1)

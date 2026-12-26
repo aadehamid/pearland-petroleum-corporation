@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_oxigraph__an_entry_of_another_period_is_in_the_close (tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__an_entry_of_another_period_is_in_the_close) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.046s
+Ran 1 test in 0.045s
 
 OK

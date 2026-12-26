@@ -18,6 +18,6 @@ unit_conversions: expected row is missing: (OBS-0001 [string], 8.5 [decimal], pp
 unit_conversions: unexpected row: (OBS-0001 [string], 8.5 [decimal], ppmw [string], 0.0001 [decimal], P1 [string], 85000 [decimal])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.047s
+Ran 1 test in 0.049s
 
 FAILED (failures=1)

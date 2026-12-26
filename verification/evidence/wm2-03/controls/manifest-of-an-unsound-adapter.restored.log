@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_drifted_adapter_record_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_drifted_adapter_record_stops_the_release) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 30.137s
+Ran 1 test in 29.915s
 
 OK

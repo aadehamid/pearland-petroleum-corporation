@@ -26,6 +26,6 @@ First extra element 0:
 + [] : the queries on which Oxigraph and Relate differ on: a data product typed as an Option is produced and consumed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.079s
+Ran 1 test in 0.080s
 
 FAILED (failures=1)

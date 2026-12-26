@@ -18,6 +18,6 @@ lot_states: expected row is missing: (LOT-44 [string], QUALITY_HOLD [string], 1 
 lot_states: unexpected row: (LOT-44 [string], RELEASED [string], 1 [integer], False [boolean])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.048s
+Ran 1 test in 0.049s
 
 FAILED (failures=1)

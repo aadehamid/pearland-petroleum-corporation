@@ -30,6 +30,6 @@ First extra element 1:
 + ['Gate5ProbeHasOneAnswer', 'PropertyBelongsToItsClass'] : pyshacl on: a stored identity answer has another class and merges a colliding tag
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.960s
+Ran 1 test in 2.901s
 
 FAILED (failures=1)
