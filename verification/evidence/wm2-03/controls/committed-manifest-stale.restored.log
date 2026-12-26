@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_every_gate_passed_and_the_committed_manifest_is_the_one_the_build_gives (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_every_gate_passed_and_the_committed_manifest_is_the_one_the_build_gives) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.185s
+Ran 1 test in 3.353s
 
 OK

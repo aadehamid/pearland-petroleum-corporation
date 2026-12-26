@@ -9,6 +9,6 @@ test_the_python_rules_read_the_graph_and_fail_closed (tests.test_wm2_03_semantic
 A record the rules cannot read gives no access, no identity and no release, and raises nothing. ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.167s
+Ran 1 test in 0.181s
 
 OK

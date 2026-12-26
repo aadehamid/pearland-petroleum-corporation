@@ -18,6 +18,6 @@ valid_instructions: 2 rows returned and 1 expected
 valid_instructions: unexpected row: (DEC-0001 [string], INS-0003 [string])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.047s
+Ran 1 test in 0.051s
 
 FAILED (failures=1)

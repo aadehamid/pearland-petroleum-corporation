@@ -14,7 +14,7 @@ Traceback (most recent call last):
   File "<copy>/tests/test_wm2_03_relate_live.py", line 119, in test_6_a_text_with_a_line_separator_comes_back_from_relate_whole
     rows = sr.relate_raw_rows(RELATE, database, f'MATCH (n {{iri: "{lot}"}}) RETURN n.rdfs_label AS label', query)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/integration/v2/semantic_release.py", line 1105, in relate_raw_rows
+  File "<copy>/integration/v2/semantic_release.py", line 1106, in relate_raw_rows
     record = json.loads(line)
              ^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/json/__init__.py", line 346, in loads
@@ -36,6 +36,6 @@ Traceback (most recent call last):
 AssertionError: the answer of Relate is cut at a line separator inside a text: Unterminated string starting at: line 1 column 10 (char 9)
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.477s
+Ran 1 test in 3.166s
 
 FAILED (failures=1)

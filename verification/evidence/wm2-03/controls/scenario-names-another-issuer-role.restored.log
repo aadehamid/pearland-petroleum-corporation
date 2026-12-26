@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_python_rule_of_wm2_02_gives_the_same_release_answers (tests.test_wm2_03_semantic_release.GateTests.test_the_python_rule_of_wm2_02_gives_the_same_release_answers) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.082s
+Ran 1 test in 0.088s
 
 OK

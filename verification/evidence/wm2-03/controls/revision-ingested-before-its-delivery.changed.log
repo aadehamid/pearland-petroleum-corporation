@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate1RevisionShape'] : pyshacl on: a revision is ingested before it is delivered
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.333s
+Ran 1 test in 3.037s
 
 FAILED (failures=1)

@@ -19,6 +19,6 @@ AssertionError: 'ppc:tag/REFA.CDU.TI_1002.PV' != 'UNRESOLVED'
  : the colliding tag TI-101 is merged
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.035s
+Ran 1 test in 0.040s
 
 FAILED (failures=1)

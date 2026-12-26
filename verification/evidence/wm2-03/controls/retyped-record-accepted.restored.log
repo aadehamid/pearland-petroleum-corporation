@@ -9,6 +9,6 @@ test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class (tests
 The three classes that some record can take in the shapes. The record of the whole sweep holds every class. ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 14.062s
+Ran 1 test in 13.957s
 
 OK

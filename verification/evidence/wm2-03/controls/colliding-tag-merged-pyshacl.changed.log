@@ -26,6 +26,6 @@ First extra element 0:
 -   'meaning or a conflict in force.')] : pyshacl reports the release graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.004s
+Ran 1 test in 3.264s
 
 FAILED (failures=1)

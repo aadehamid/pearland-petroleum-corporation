@@ -26,6 +26,6 @@ First extra element 0:
 + ['RecordHasOneIdentifier'] : pyshacl on: a record has a class of another namespace
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.932s
+Ran 1 test in 2.938s
 
 FAILED (failures=1)

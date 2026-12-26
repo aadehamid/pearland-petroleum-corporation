@@ -17,6 +17,6 @@ AssertionError: 'lot_states: the record was made from another text of this query
 lot_states: the record was made from another text of this query
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.040s
+Ran 1 test in 0.043s
 
 FAILED (failures=1)

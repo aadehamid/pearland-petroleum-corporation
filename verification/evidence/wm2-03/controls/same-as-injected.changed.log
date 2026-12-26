@@ -30,6 +30,6 @@ First extra element 0:
 -   '<https://ppc.local/id/lot/LOT-51>')] : pyshacl reports the release graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.077s
+Ran 1 test in 3.357s
 
 FAILED (failures=1)

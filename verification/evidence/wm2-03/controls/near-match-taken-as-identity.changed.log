@@ -19,6 +19,6 @@ AssertionError: 'ppc:unit/5A' != 'UNRESOLVED'
  : skos:closeMatch is taken as an identity
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

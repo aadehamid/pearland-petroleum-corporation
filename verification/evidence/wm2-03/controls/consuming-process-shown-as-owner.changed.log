@@ -18,6 +18,6 @@ data_product_placements: expected row is missing: (DP-PHYSICAL-MOVEMENT [string]
 data_product_placements: unexpected row: (DP-PHYSICAL-MOVEMENT [string], DSBP-P-000633 [string], owning-process [string])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.046s
+Ran 1 test in 0.051s
 
 FAILED (failures=1)

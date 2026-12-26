@@ -17,6 +17,6 @@ AssertionError: {'bla[6429 chars]: 1031}}, 'property_id': 'WM2-ONT-01', 'proven[
 Diff is 10051 characters long. Set self.maxDiff to None to see it. : the committed manifest is stale
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.226s
+Ran 1 test in 3.314s
 
 FAILED (failures=1)

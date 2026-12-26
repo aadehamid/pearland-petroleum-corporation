@@ -26,6 +26,6 @@ First extra element 0:
 + ['PropertyBelongsToItsClass'] : pyshacl on: the reader owns a data product that is typed as a concept
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.390s
+Ran 1 test in 2.349s
 
 FAILED (failures=1)

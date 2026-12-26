@@ -32,6 +32,6 @@ First extra element 1:
  : pyshacl on: owl:sameAs links two records
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.021s
+Ran 1 test in 3.304s
 
 FAILED (failures=1)

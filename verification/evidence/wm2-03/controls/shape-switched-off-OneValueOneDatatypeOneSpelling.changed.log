@@ -26,6 +26,6 @@ First extra element 0:
 + ['OneValueOneDatatypeOneSpelling'] : pyshacl on: a record states a property no engine reads
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.999s
+Ran 1 test in 2.940s
 
 FAILED (failures=1)

@@ -19,6 +19,6 @@ AssertionError: 'ppc:unit/5A' != 'UNRESOLVED'
  : a conflict in force is passed over
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

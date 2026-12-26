@@ -17,7 +17,7 @@ Traceback (most recent call last):
   File "<copy>/tests/test_wm2_03_semantic_release.py", line 87, in violated_shapes
     return {shape.removeprefix(SHAPES) for shape, _, _ in sr.shacl_violations(graph)}
                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/integration/v2/semantic_release.py", line 685, in shacl_violations
+  File "<copy>/integration/v2/semantic_release.py", line 686, in shacl_violations
     _, report, _ = pyshacl.validate(graph, shacl_graph=shapes, inference="none", advanced=True, allow_warnings=False)
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.cache/uv/archive-v0/AHXFUj2_8KrOWAVG/lib/python3.12/site-packages/pyshacl/entrypoints.py", line 243, in validate
@@ -63,6 +63,6 @@ Traceback (most recent call last):
 AssertionError: pyshacl raises InvalidOperation on: a conversion factor is no number
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.747s
+Ran 1 test in 2.185s
 
 FAILED (failures=1)
