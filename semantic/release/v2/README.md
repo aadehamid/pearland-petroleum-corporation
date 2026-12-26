@@ -32,7 +32,7 @@ The build also stops when the ontology, the shapes, the scenario or the release 
 
 ## One rule for all engines
 
-The three engines and the Python rules of `WM2-02` read a value in different ways. Relate holds two values of one property as a list, compares an instant as text and holds no statement about a thing without a class. The Python rules trim a name and fold its letter case. So the release rests on one rule:
+The three engines and the Python rules of `WM2-02` read a value in different ways. Relate holds two values of one property as a list, compares an instant as text and holds no statement about a thing without a class. Those Python rules trim a name and fold its letter case, and the resolver of this ticket compares an identifier as written. So the release rests on one rule:
 
 > On a graph that conforms to the shapes, `pyshacl`, Oxigraph, Relate and the Python rules give the same answers, and the property graph carries the whole graph. `pyshacl` refuses every other graph.
 
@@ -79,6 +79,6 @@ If you change the ontology, the shapes, the scenario, the Crosswalk Assertions, 
 5. If the counts of the sweep changed, update `STATED_STATEMENTS`, `CHANGES_BY_KIND` and `SAMPLED_AND_ACCEPTED` in `tests/test_wm2_03_semantic_release.py`.
 6. Run `scripts/check.sh`.
 
-A change to `integration/v2/authority.py` or `integration/v2/clocks.py` alone needs step 4, because the sweep compares those rules with the graph engines.
+A change to `integration/v2/authority.py`, `clocks.py`, `crosswalks.py` or `semantic_release.py` that changes no answer still needs steps 4 and 6. The sweep compares those rules with the graph engines, and its record names the SHA-256 of each of the four files.
 
 A change to the meaning of a term, a new upstream release or a new gate also needs a new `semantic_release_version` in `integration/v2/semantic_release.py`.

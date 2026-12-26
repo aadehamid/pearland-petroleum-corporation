@@ -19,10 +19,11 @@ The rule that ties the engines together is this. On a graph that conforms to the
 Oxigraph and Relate return the same rows, and the Python rules give the same answers where
 one applies: ``authority.access_decision`` for the access probes and
 ``authority.lot_release_in_force`` for the lots, both of ``WM2-02``, and
-``crosswalks.resolve`` of this ticket for the resolution probes. ``pyshacl`` refuses every other graph. The engines read a value differently in a few
-ways: Relate holds two values of one property as a list, an instant as text and a statement
-about a thing that is no record as nothing at all, and the Python rules compare a name after
-trimming it and folding its letter case. The shapes therefore allow each value the gates read
+``crosswalks.resolve`` of this ticket for the resolution probes. ``pyshacl`` refuses every
+other graph. The engines read a value differently in a few ways: Relate holds two values of
+one property as a list, an instant as text and a statement about a thing that is no record as
+nothing at all, and the two rules of ``WM2-02`` compare a name after trimming it and folding
+its letter case. ``crosswalks.resolve`` compares an identifier as written. The shapes therefore allow each value the gates read
 once, with one datatype and in one spelling, and they allow no subject that is no record.
 ``tests/test_wm2_03_semantic_release.py`` changes the graph one statement at a time to check
 the rule, and ``tests/test_wm2_03_relate_live.py`` does the same with Relate itself.
