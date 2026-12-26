@@ -76,7 +76,7 @@ def prop_a_call_starts_only_inside_the_cost_cap(given: int, cached: int, output:
 def prop_a_call_that_fits_may_start(output: int, seconds: int) -> bool:
     """
     pre: 0 <= output and 0 <= seconds <= 1000000
-    post: _ == (output + 35000 <= 8500000 and output * 10000 + 150000000 <= 22000000000 and seconds < 14400)
+    post: _ == (output + 35000 <= 8500000 and output * 10000 + 150000000 <= 46000000000 and seconds < 14400)
     """
     return may_start_call(Usage(0, 0, output), 0, float(seconds), FULL_RUN)
 
