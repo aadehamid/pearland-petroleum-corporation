@@ -676,13 +676,13 @@ class AnswerCheckTests(Case):
 
     def test_thinking_text_in_an_answer_is_refused(self) -> None:
         thought = "The analyst would not know the retest result yet, so I leave that value out of the memo."
-        self.assertFalse(ka.reasoning_leaks("The lot stays on hold.", thought))
-        for text in (f"Summary. {thought}", "<think>x</think>", '{"reasoning_content": "x"}'):
-            self.assertTrue(ka.reasoning_leaks(text, thought), text)
         leaky = {"ART-01": narrative(bullet_points=[thought, "Hold."])}
         report = self.author(Script(answered(leaky, g.Usage(1, 0, 1), reasoning=thought))).run([brief()])
         self.assertEqual((report.status, report.narratives), (ka.INCOMPLETE, {}))
         self.assertEqual(report.reasoning_leaks, 3)
+        self.assertFalse(ka.reasoning_leaks("The lot stays on hold.", thought))
+        for text in (f"Summary. {thought}", "<think>x</think>", '{"reasoning_content": "x"}'):
+            self.assertTrue(ka.reasoning_leaks(text, thought), text)
 
     def test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt(self) -> None:
         quoted = 'The analyst says "hold the lot" and does not know the retest result at this time.'
