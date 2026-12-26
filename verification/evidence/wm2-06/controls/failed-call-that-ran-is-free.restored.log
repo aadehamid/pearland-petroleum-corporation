@@ -1,0 +1,13 @@
+control: failed-call-that-ran-is-free
+claim: A failed call with a sign that the model worked is charged
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_a_failed_call_with_a_sign_of_work_is_charged
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_failed_call_with_a_sign_of_work_is_charged (tests.test_wm2_06_kimi_author.SessionTests.test_a_failed_call_with_a_sign_of_work_is_charged) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.032s
+
+OK

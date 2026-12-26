@@ -1,0 +1,13 @@
+control: kind-of-thinking-not-in-the-receipt
+claim: The receipt says what kind of thinking an answer held
+file: generators/v2/kimi_pilot.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.155s
+
+OK

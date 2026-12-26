@@ -1,0 +1,22 @@
+control: key-given-twice-accepted
+claim: An answer that gives a key twice is refused
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 860, in test_text_around_the_object_is_refused
+    with self.assertRaises(ValueError, msg=text[:60]):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : {"a": 1, "a": 2}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

@@ -1,0 +1,240 @@
+{
+  "format": "verification-plan/1",
+  "properties": {
+    "WM2-KIMI-01": {
+      "requirement": "Only kimi-code/k3.1-pro writes a World Model v2 document, and no other model is a fallback. An answer whose recorded model or effort is another one, or was not recorded, does not count. No call starts unless its whole chunk allowance fits under the cap of the run, and a call that was cut off or timed out is charged that allowance. A document counts only when its numbers and identifiers stand in its brief, its facts to cite are cited, and it holds no fact from after its cutoff, no hidden marker and no recognized thinking text. A cached document counts only when its eight provenance fields match the run. A rate limit waits and never changes the prompt, and a retry note never repeats what a document of the prompt may not know. One process holds a run. A run that stops early keeps the documents it has checked and ends with its own exit code. The bulk run opens only when all six gates of the pilot pass on measured tokens (ADR-0095, ADR-0102, ADR-0104).",
+      "criticality": "medium",
+      "checks": {
+        "author-tests": {
+          "method": "test",
+          "required": true,
+          "tool": "Python unittest",
+          "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls",
+          "scope": "147 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
+          "assumptions": [
+            "No test calls Kimi. That the real CLI writes the session records the tests assume was seen in the live pilots of 2026-12-26 and is not shown by this check.",
+            "The output limit counts 2,000 tokens for what the CLI adds to a prompt. That figure is an assumption.",
+            "The bucket is a stand-in that keeps files in memory. No R2 bucket is written.",
+            "The code reads the settings of the CLI and the names of the environment variables to see that a call uses the subscription login. Whether the account of that login may charge extra usage is a setting of the account that no file here shows.",
+            "The numbers of a brief and the forbidden facts are examples written by the coding agent.",
+            "The checks compare sets of numbers and names. A number that is right for another fact of the same brief, a number written in words, a fact that is denied, and minus with another word between it and its number are not noticed.",
+            "Thinking text inside a field of a document is noticed only when it has a mark of thinking, names a field of the prompt or copies a line of the thinking the CLI recorded. Marks, tags and spaces inside a phrase do not hide it, and a phrase from after the cutoff is found the same way. The checks look for the slips of a model and not for a text made to deceive them. Markup that the brief does not hold is refused, whatever it hides. When the CLI records no thinking, a line such as I should wait passes. A line of the thinking that is a draft of the document does not count as a leak: a sentence whose words all stand inside a closed quotation, also after the name of its field. So thinking that the model wrote inside quotation marks and then copied passes, unless it speaks of the user, the brief, the prompt, the answer or JSON. An answer with any text around the JSON object, or with a key or an object outside the form that was asked for, is refused. It is counted, and the reasoning gate of the pilot then stays NOT_ESTABLISHED."
+          ],
+          "control_required": true,
+          "inputs": {
+            "implementation": [
+              "generators/v2/__init__.py",
+              "generators/v2/kimi_guards.py",
+              "generators/v2/kimi_answers.py",
+              "generators/v2/kimi_author.py",
+              "generators/v2/kimi_cache_sync.py",
+              "generators/v2/kimi_gate0.py",
+              "generators/v2/kimi_pilot.py",
+              "generators/crude_inlet_reconciliation.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/reader_as_of.py",
+              "evaluations/__init__.py",
+              "evaluations/v2_r2_prefix_map.py",
+              "generators/__init__.py",
+              "generators/equations.py",
+              "generators/equinor_assay_ingest.py",
+              "generators/ppc018_corpus_catalog.py",
+              "generators/ppc018_kimi_author.py",
+              "generators/ppc018_world_alignment.py",
+              "generators/wm3_plantwide_aging.py",
+              "intelligence/__init__.py",
+              "intelligence/optimization/__init__.py",
+              "intelligence/optimization/backcasting.py",
+              "intelligence/optimization/planning_lp.py",
+              "intelligence/optimization/resource_constraints.py",
+              "intelligence/optimization/scenario_c_model.py"
+            ],
+            "harness": [
+              "tests/test_wm2_06_kimi_author.py",
+              "tests/test_wm2_06_kimi_gate0.py",
+              "tests/test_wm2_06_mutation_controls.py",
+              "scripts/wm2_06_mutation_controls.py",
+              "scripts/wm2_mutation_controls.py",
+              "verification/crosshair/check_wm2_kimi.py",
+              "verification/crosshair/report.py"
+            ],
+            "contracts": [
+              "verification/crosshair/contracts.toml"
+            ],
+            "requirements": [
+              "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
+              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md",
+              "docs/adr/0104-wm2-cost-cap-of-the-full-kimi-run.md"
+            ],
+            "domain": [
+              "fixtures/golden/equinor_crude_assays_vintage.json",
+              ".gitignore"
+            ]
+          }
+        },
+        "guards-symbolic": {
+          "method": "symbolic",
+          "required": true,
+          "tool": "CrossHair",
+          "version": "crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python -m verification.crosshair.report check_wm2_kimi, which runs crosshair check --report_all with the per-condition timeout of the manifest and requires one result for each expected condition, exit 0 and empty stderr",
+          "scope": "18 properties with 23 conditions over the pure rules of generators/v2/kimi_guards.py: the token, cost and time caps, the chunk allowance, the charge of a cut-off call, the output limit of a call, the backoff, the model and effort rule, the provenance fields, the cache verdict, the worker limit, the token estimate, and the projection of the pilot and its comparison with the caps.",
+          "assumptions": [
+            "A confirmed condition is a bounded symbolic check, not a proof (ADR-0090).",
+            "Properties whose name ends in _boundary run over the small ranges their precondition names.",
+            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory. The other modules are not listed as inputs."
+          ],
+          "control_required": true,
+          "inputs": {
+            "implementation": [
+              "generators/__init__.py",
+              "generators/v2/__init__.py",
+              "generators/v2/kimi_guards.py"
+            ],
+            "harness": [
+              "verification/crosshair/check_wm2_kimi.py",
+              "verification/crosshair/report.py",
+              "scripts/wm2_06_mutation_controls.py",
+              "scripts/wm2_mutation_controls.py"
+            ],
+            "contracts": [
+              "verification/crosshair/contracts.toml"
+            ],
+            "requirements": [
+              "docs/adr/0090-crosshair-symbolic-checks-for-pure-contracts.md",
+              "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
+              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md",
+              "docs/adr/0104-wm2-cost-cap-of-the-full-kimi-run.md"
+            ]
+          }
+        },
+        "negative-controls": {
+          "method": "behavior",
+          "required": true,
+          "tool": "scripts/wm2_06_mutation_controls.py",
+          "version": "the committed revision of the script, with pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m scripts.wm2_06_mutation_controls --evidence <folder>",
+          "scope": "168 single changes applied one at a time to a disposable copy: 154 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
+          "assumptions": [
+            "Each control is one change. Combinations of changes are not tried.",
+            "A control shows that its detector notices that change. It does not show the detector notices every fault."
+          ],
+          "control_required": false,
+          "inputs": {
+            "implementation": [
+              "generators/v2/__init__.py",
+              "generators/v2/kimi_guards.py",
+              "generators/v2/kimi_answers.py",
+              "generators/v2/kimi_author.py",
+              "generators/v2/kimi_cache_sync.py",
+              "generators/v2/kimi_gate0.py",
+              "generators/v2/kimi_pilot.py",
+              "generators/crude_inlet_reconciliation.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/reader_as_of.py",
+              "evaluations/__init__.py",
+              "evaluations/v2_r2_prefix_map.py",
+              "generators/__init__.py",
+              "generators/equations.py",
+              "generators/equinor_assay_ingest.py",
+              "generators/ppc018_corpus_catalog.py",
+              "generators/ppc018_kimi_author.py",
+              "generators/ppc018_world_alignment.py",
+              "generators/wm3_plantwide_aging.py",
+              "intelligence/__init__.py",
+              "intelligence/optimization/__init__.py",
+              "intelligence/optimization/backcasting.py",
+              "intelligence/optimization/planning_lp.py",
+              "intelligence/optimization/resource_constraints.py",
+              "intelligence/optimization/scenario_c_model.py"
+            ],
+            "harness": [
+              "tests/test_wm2_06_kimi_author.py",
+              "tests/test_wm2_06_kimi_gate0.py",
+              "tests/test_wm2_06_mutation_controls.py",
+              "verification/crosshair/check_wm2_kimi.py",
+              "verification/crosshair/report.py",
+              "scripts/wm2_06_mutation_controls.py",
+              "scripts/wm2_mutation_controls.py"
+            ],
+            "contracts": [
+              "verification/crosshair/contracts.toml"
+            ],
+            "requirements": [
+              "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
+              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md",
+              "docs/adr/0104-wm2-cost-cap-of-the-full-kimi-run.md"
+            ],
+            "domain": [
+              "fixtures/golden/equinor_crude_assays_vintage.json",
+              ".gitignore"
+            ]
+          }
+        },
+        "gate0-pilot": {
+          "method": "behavior",
+          "required": false,
+          "tool": "Kimi CLI with kimi-code/k3.1-pro",
+          "version": "kimi 2.11.0",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m generators.v2.kimi_pilot --briefs <file> --hidden-context <file> --run-dir <folder> --live",
+          "scope": "The one pilot of 12 documents and one hidden ledger, capped at 300,000 tokens, 1.00 US dollar and 15 minutes, judged by six gates.",
+          "assumptions": [
+            "Not run on this commit. Three pilots ran on earlier commits of the branch and none passed all six gates. Issue 269 stays open until a pilot passes and its receipt is recorded.",
+            "Until it passes, whether the full corpus fits under 46.00 US dollars of API-equivalent usage is not established and no bulk run may start."
+          ],
+          "control_required": false,
+          "inputs": {
+            "implementation": [
+              "generators/v2/__init__.py",
+              "generators/v2/kimi_guards.py",
+              "generators/v2/kimi_answers.py",
+              "generators/v2/kimi_author.py",
+              "generators/v2/kimi_cache_sync.py",
+              "generators/v2/kimi_gate0.py",
+              "generators/v2/kimi_pilot.py",
+              "generators/crude_inlet_reconciliation.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/reader_as_of.py",
+              "evaluations/__init__.py",
+              "evaluations/v2_r2_prefix_map.py",
+              "generators/__init__.py",
+              "generators/equations.py",
+              "generators/equinor_assay_ingest.py",
+              "generators/ppc018_corpus_catalog.py",
+              "generators/ppc018_kimi_author.py",
+              "generators/ppc018_world_alignment.py",
+              "generators/wm3_plantwide_aging.py",
+              "intelligence/__init__.py",
+              "intelligence/optimization/__init__.py",
+              "intelligence/optimization/backcasting.py",
+              "intelligence/optimization/planning_lp.py",
+              "intelligence/optimization/resource_constraints.py",
+              "intelligence/optimization/scenario_c_model.py"
+            ],
+            "harness": [
+              "tests/test_wm2_06_kimi_author.py",
+              "tests/test_wm2_06_kimi_gate0.py"
+            ],
+            "requirements": [
+              "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
+              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md",
+              "docs/adr/0104-wm2-cost-cap-of-the-full-kimi-run.md"
+            ],
+            "domain": [
+              "fixtures/golden/equinor_crude_assays_vintage.json",
+              ".gitignore"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

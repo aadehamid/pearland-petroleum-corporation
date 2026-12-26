@@ -1,0 +1,24 @@
+control: exhausted-window-is-retried
+claim: An exhausted usage window stops the run at once
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_failures_are_sorted
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_failures_are_sorted (tests.test_wm2_06_kimi_author.RetryTests.test_failures_are_sorted) ... FAIL
+
+======================================================================
+FAIL: test_failures_are_sorted (tests.test_wm2_06_kimi_author.RetryTests.test_failures_are_sorted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 436, in test_failures_are_sorted
+    self.assertEqual(g.failure_class(message, late), kind, message)
+AssertionError: 'RATE_LIMITED' != 'WINDOW_EXHAUSTED'
+- RATE_LIMITED
++ WINDOW_EXHAUSTED
+ : 429: 5-hour window used up
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

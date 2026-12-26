@@ -1,0 +1,13 @@
+control: retry-after-ignored
+claim: The wait the server asks for counts
+file: generators/v2/kimi_guards.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+OK

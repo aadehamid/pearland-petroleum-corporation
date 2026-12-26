@@ -1,0 +1,22 @@
+control: version-not-checked-before-paying
+claim: A run without a CLI version makes no call
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_run_whose_entries_could_not_be_kept_pays_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_run_whose_entries_could_not_be_kept_pays_nothing (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_run_whose_entries_could_not_be_kept_pays_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_run_whose_entries_could_not_be_kept_pays_nothing (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_run_whose_entries_could_not_be_kept_pays_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1104, in test_a_run_whose_entries_could_not_be_kept_pays_nothing
+    with self.assertRaisesRegex(ka.AuthoringError, "version"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AuthoringError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

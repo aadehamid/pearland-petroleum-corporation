@@ -1,0 +1,28 @@
+control: stopped-ledger-reported-as-complete
+claim: A pilot whose hidden ledger stopped is not complete
+file: generators/v2/kimi_pilot.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_a_ledger_that_stops_gives_the_receipt_its_status
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_ledger_that_stops_gives_the_receipt_its_status (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_ledger_that_stops_gives_the_receipt_its_status) ... FAIL
+
+======================================================================
+FAIL: test_a_ledger_that_stops_gives_the_receipt_its_status (tests.test_wm2_06_kimi_gate0.PilotTests.test_a_ledger_that_stops_gives_the_receipt_its_status)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 311, in test_a_ledger_that_stops_gives_the_receipt_its_status
+    self.assertEqual((receipt["status"], receipt["exit_code"], receipt["bulk_run_allowed"]), (status, code, False))
+AssertionError: Tuples differ: ('COMPLETE', 0, False) != ('RESUME_LATER', 75, False)
+
+First differing element 0:
+'COMPLETE'
+'RESUME_LATER'
+
+- ('COMPLETE', 0, False)
++ ('RESUME_LATER', 75, False)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.082s
+
+FAILED (failures=1)

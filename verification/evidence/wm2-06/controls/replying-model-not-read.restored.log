@@ -1,0 +1,13 @@
+control: replying-model-not-read
+claim: The model that replied counts, also when the usage record names the author
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_the_model_that_replied_is_read_from_the_end_of_the_turn
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_model_that_replied_is_read_from_the_end_of_the_turn (tests.test_wm2_06_kimi_author.SessionTests.test_the_model_that_replied_is_read_from_the_end_of_the_turn) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK

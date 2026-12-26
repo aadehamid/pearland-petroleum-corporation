@@ -1,0 +1,21 @@
+control: text-in-place-of-a-list-not-seen
+claim: A text where a list was asked for is outside the form
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_holds_nothing_outside_the_form_it_was_asked_for
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_answer_holds_nothing_outside_the_form_it_was_asked_for (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_holds_nothing_outside_the_form_it_was_asked_for) ... FAIL
+
+======================================================================
+FAIL: test_an_answer_holds_nothing_outside_the_form_it_was_asked_for (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_holds_nothing_outside_the_form_it_was_asked_for)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 848, in test_an_answer_holds_nothing_outside_the_form_it_was_asked_for
+    self.assertEqual(an.in_form({"ART-01": narrative(**change)}, form), inside, change)
+AssertionError: True != False : {'bullet_points': 'Two.'}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

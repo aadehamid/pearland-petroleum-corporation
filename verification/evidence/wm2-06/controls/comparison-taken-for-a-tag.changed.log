@@ -1,0 +1,28 @@
+control: comparison-taken-for-a-tag
+claim: A text between < and > is no tag
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token) ... FAIL
+
+======================================================================
+FAIL: test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 575, in test_no_mark_hides_a_future_token
+    self.assertEqual(an.leaks(fields, doc), [], fields)
+AssertionError: Lists differ: ['it holds future token 1'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'it holds future token 1'
+
+- ['it holds future token 1']
++ [] : ['Actual < 8.4 and 9 > Realized Margin']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.028s
+
+FAILED (failures=1)

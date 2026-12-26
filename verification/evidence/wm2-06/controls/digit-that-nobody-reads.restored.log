@@ -1,0 +1,13 @@
+control: digit-that-nobody-reads
+claim: Each digit of a text belongs to a number or to an identifier
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.446s
+
+OK

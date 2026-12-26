@@ -1,0 +1,13 @@
+control: mark-hides-a-future-token
+claim: A future token is found with marks inside it
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.034s
+
+OK

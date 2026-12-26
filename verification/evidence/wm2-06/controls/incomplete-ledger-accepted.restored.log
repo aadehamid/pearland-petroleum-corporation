@@ -1,0 +1,13 @@
+control: incomplete-ledger-accepted
+claim: A run ledger with a missing or negative field stops the run
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CapTests.test_a_run_ledger_that_cannot_be_read_stops_the_run
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_run_ledger_that_cannot_be_read_stops_the_run (tests.test_wm2_06_kimi_author.CapTests.test_a_run_ledger_that_cannot_be_read_stops_the_run) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+OK

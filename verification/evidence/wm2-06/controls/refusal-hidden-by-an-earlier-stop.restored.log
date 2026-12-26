@@ -1,0 +1,13 @@
+control: refusal-hidden-by-an-earlier-stop
+claim: A refusal is reported also when the run was stopping already
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_refusal_is_not_hidden_by_an_earlier_stop
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_refusal_is_not_hidden_by_an_earlier_stop (tests.test_wm2_06_kimi_author.RetryTests.test_a_refusal_is_not_hidden_by_an_earlier_stop) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

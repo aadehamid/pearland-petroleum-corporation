@@ -1,0 +1,24 @@
+control: reason-on-the-other-output-ignored
+claim: The reason of a failure may be on either output
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_reason_of_a_failure_is_read_from_both_outputs (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs) ... FAIL
+
+======================================================================
+FAIL: test_the_reason_of_a_failure_is_read_from_both_outputs (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1456, in test_the_reason_of_a_failure_is_read_from_both_outputs
+    self.assertEqual(call("x", 1).failure, kind, (out, err))
+AssertionError: 'TRANSIENT' != 'RATE_LIMITED'
+- TRANSIENT
++ RATE_LIMITED
+ : ('HTTP 429\n', 'a warning')
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

@@ -1,0 +1,29 @@
+control: field-name-before-a-draft-counted
+claim: The name of a field before a draft makes no leak
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_draft_after_the_name_of_its_field_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking) ... FAIL
+
+======================================================================
+FAIL: test_a_draft_after_the_name_of_its_field_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 798, in test_a_draft_after_the_name_of_its_field_is_no_thinking
+    self.assertEqual(ka.reasoning_leaks(answer, line), [], line)
+AssertionError: Lists differ: ['a copied line of 104 characters, without[39 chars]ark'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'a copied line of 104 characters, without a word of planning, with a quotation mark'
+
++ []
+- ['a copied line of 104 characters, without a word of planning, with a '
+-  'quotation mark'] : summary: "The laboratory marked the first result as final and kept the lot on hold for the whole shift."
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

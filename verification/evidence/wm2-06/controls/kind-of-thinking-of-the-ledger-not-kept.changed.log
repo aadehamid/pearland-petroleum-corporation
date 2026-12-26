@@ -1,0 +1,29 @@
+control: kind-of-thinking-of-the-ledger-not-kept
+claim: The kind of thinking in the hidden ledger is kept
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger) ... FAIL
+
+======================================================================
+FAIL: test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 264, in test_the_receipt_tells_the_kind_of_thinking_of_a_document_and_of_the_ledger
+    self.assertEqual([found for chunk in receipt["chunks"] for found in chunk["thinking_found"]],
+AssertionError: Lists differ: [] != ['a copied line of 29 characters, with a w[38 chars]ark']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'a copied line of 29 characters, with a word of planning, without a quotation mark'
+
+- []
++ ['a copied line of 29 characters, with a word of planning, without a quotation '
++  'mark'] : the ledger
+
+----------------------------------------------------------------------
+Ran 1 test in 0.147s
+
+FAILED (failures=1)

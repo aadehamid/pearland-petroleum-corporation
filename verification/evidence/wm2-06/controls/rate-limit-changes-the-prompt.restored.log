@@ -1,0 +1,13 @@
+control: rate-limit-changes-the-prompt
+claim: A rate limit waits and leaves the corrective note alone
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.007s
+
+OK

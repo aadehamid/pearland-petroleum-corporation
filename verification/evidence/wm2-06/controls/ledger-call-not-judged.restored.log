@@ -1,0 +1,13 @@
+control: ledger-call-not-judged
+claim: The model of the hidden ledger counts for the pilot
+file: generators/v2/kimi_gate0.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_live_model_gate
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_live_model_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_live_model_gate) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.120s
+
+OK

@@ -1,0 +1,21 @@
+control: comma-hides-a-future-token
+claim: A future token is found with or without the commas of its numbers
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token) ... FAIL
+
+======================================================================
+FAIL: test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 567, in test_no_mark_hides_a_future_token
+    self.assertIn("it holds future token 2", an.leaks([text], doc), text)
+AssertionError: 'it holds future token 2' not found in [] : The 64200 bbl released today.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.020s
+
+FAILED (failures=1)

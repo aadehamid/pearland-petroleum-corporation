@@ -1,0 +1,24 @@
+control: chunk-allowance-ignored
+claim: A chunk stops at its allowance
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CapTests.test_a_chunk_warns_and_then_stops
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_chunk_warns_and_then_stops (tests.test_wm2_06_kimi_author.CapTests.test_a_chunk_warns_and_then_stops) ... FAIL
+
+======================================================================
+FAIL: test_a_chunk_warns_and_then_stops (tests.test_wm2_06_kimi_author.CapTests.test_a_chunk_warns_and_then_stops)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 204, in test_a_chunk_warns_and_then_stops
+    self.assertEqual(g.chunk_state(usage), state, usage)
+AssertionError: 'WARN' != 'STOP'
+- WARN
++ STOP
+ : Usage(input_tokens=0, cached_tokens=35000, output_tokens=0, measured=True)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

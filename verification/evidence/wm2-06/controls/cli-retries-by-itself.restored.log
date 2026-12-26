@@ -1,0 +1,13 @@
+control: cli-retries-by-itself
+claim: Each call this module counts is one call of the service
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_the_command_has_no_tools_no_skills_and_a_fixed_effort
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_command_has_no_tools_no_skills_and_a_fixed_effort (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_command_has_no_tools_no_skills_and_a_fixed_effort) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+OK

@@ -1,0 +1,13 @@
+control: nested-quotation-not-seen
+claim: A quotation inside a draft belongs to the draft
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+OK

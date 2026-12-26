@@ -1,0 +1,13 @@
+control: unknown-gate-taken-as-passed
+claim: A gate that was not measured is not passed
+file: generators/v2/kimi_gate0.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_effort_gate
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_effort_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_effort_gate) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.074s
+
+OK

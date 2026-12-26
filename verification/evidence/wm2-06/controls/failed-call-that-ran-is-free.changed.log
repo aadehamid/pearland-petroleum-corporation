@@ -1,0 +1,32 @@
+control: failed-call-that-ran-is-free
+claim: A failed call with a sign that the model worked is charged
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_a_failed_call_with_a_sign_of_work_is_charged
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_failed_call_with_a_sign_of_work_is_charged (tests.test_wm2_06_kimi_author.SessionTests.test_a_failed_call_with_a_sign_of_work_is_charged) ... FAIL
+
+======================================================================
+FAIL: test_a_failed_call_with_a_sign_of_work_is_charged (tests.test_wm2_06_kimi_author.SessionTests.test_a_failed_call_with_a_sign_of_work_is_charged)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1018, in test_a_failed_call_with_a_sign_of_work_is_charged
+    self.assertEqual((report.status, report.spent), (ka.RESUME_LATER, spent), events)
+AssertionError: Tuples differ: ('RES[26 chars]kens=0, cached_tokens=0, output_tokens=0, measured=True)) != ('RES[26 chars]kens=25000, cached_tokens=0, output_tokens=100[15 chars]lse))
+
+First differing element 1:
+Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=True)
+Usage(input_tokens=25000, cached_tokens=0, output_tokens=10000, measured=False)
+
+  ('RESUME_LATER',
+-  Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=True))
++  Usage(input_tokens=25000,
++        cached_tokens=0,
++        output_tokens=10000,
++        measured=False)) : ({'type': 'usage.record', 'model': 'kimi-code/k3.1-pro', 'usage': {'tokens': 5}},)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+FAILED (failures=1)

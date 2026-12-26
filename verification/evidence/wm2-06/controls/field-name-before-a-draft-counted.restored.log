@@ -1,0 +1,13 @@
+control: field-name-before-a-draft-counted
+claim: The name of a field before a draft makes no leak
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_draft_after_the_name_of_its_field_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_draft_after_the_name_of_its_field_is_no_thinking) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

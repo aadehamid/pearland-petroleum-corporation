@@ -1,0 +1,13 @@
+control: cached-tokens-counted-twice
+claim: Cached tokens are counted once
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.StreamTests.test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart (tests.test_wm2_06_kimi_author.StreamTests.test_the_answer_the_thinking_the_tokens_and_the_model_are_kept_apart) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

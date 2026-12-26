@@ -1,0 +1,22 @@
+control: incomplete-ledger-accepted
+claim: A run ledger with a missing or negative field stops the run
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CapTests.test_a_run_ledger_that_cannot_be_read_stops_the_run
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_run_ledger_that_cannot_be_read_stops_the_run (tests.test_wm2_06_kimi_author.CapTests.test_a_run_ledger_that_cannot_be_read_stops_the_run) ... FAIL
+
+======================================================================
+FAIL: test_a_run_ledger_that_cannot_be_read_stops_the_run (tests.test_wm2_06_kimi_author.CapTests.test_a_run_ledger_that_cannot_be_read_stops_the_run)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 238, in test_a_run_ledger_that_cannot_be_read_stops_the_run
+    with self.assertRaises(ka.AuthoringError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AuthoringError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

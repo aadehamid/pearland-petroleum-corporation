@@ -1,0 +1,28 @@
+control: underscore-around-a-word-accepted
+claim: An underscore around a word is markup
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_document_is_plain_text
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_document_is_plain_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_document_is_plain_text) ... FAIL
+
+======================================================================
+FAIL: test_a_document_is_plain_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_document_is_plain_text)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 553, in test_a_document_is_plain_text
+    self.assertEqual(ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), [NOT_PLAIN], text)
+AssertionError: Lists differ: [] != ['a digit or a punctuation mark in it is not plain, or it has markup']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'a digit or a punctuation mark in it is not plain, or it has markup'
+
+- []
++ ['a digit or a punctuation mark in it is not plain, or it has markup'] : The _lot_ is on hold.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

@@ -1,0 +1,27 @@
+control: other-effort-not-refused
+claim: A call that ran at another effort stops the run
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_a_call_at_another_effort_is_refused_and_still_counted
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_call_at_another_effort_is_refused_and_still_counted (tests.test_wm2_06_kimi_author.SessionTests.test_a_call_at_another_effort_is_refused_and_still_counted) ... FAIL
+
+======================================================================
+FAIL: test_a_call_at_another_effort_is_refused_and_still_counted (tests.test_wm2_06_kimi_author.SessionTests.test_a_call_at_another_effort_is_refused_and_still_counted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 985, in test_a_call_at_another_effort_is_refused_and_still_counted
+    self.assertEqual((report.status, report.spent, report.narratives), (ka.REFUSED, g.Usage(100, 40, 7), {}))
+AssertionError: Tuples differ: ('COMPLETE', Usage(input_tokens=100, cached[424 chars]']}}) != ('REFUSED', Usage(input_tokens=100, cached_[42 chars], {})
+
+First differing element 0:
+'COMPLETE'
+'REFUSED'
+
+Diff is 718 characters long. Set self.maxDiff to None to see it.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+FAILED (failures=1)

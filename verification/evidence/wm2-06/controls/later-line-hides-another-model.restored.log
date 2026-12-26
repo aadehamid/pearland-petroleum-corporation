@@ -1,0 +1,13 @@
+control: later-line-hides-another-model
+claim: Another model in one line of the stream is not hidden by a later line
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.StreamTests.test_a_later_line_does_not_hide_another_model
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_later_line_does_not_hide_another_model (tests.test_wm2_06_kimi_author.StreamTests.test_a_later_line_does_not_hide_another_model) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

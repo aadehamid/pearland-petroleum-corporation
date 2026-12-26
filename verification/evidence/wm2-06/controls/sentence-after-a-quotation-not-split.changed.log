@@ -1,0 +1,21 @@
+control: sentence-after-a-quotation-not-split
+claim: A sentence after a closed quotation counts by itself
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_words_outside_a_closed_quotation_are_thinking
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_words_outside_a_closed_quotation_are_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_words_outside_a_closed_quotation_are_thinking) ... FAIL
+
+======================================================================
+FAIL: test_words_outside_a_closed_quotation_are_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_words_outside_a_closed_quotation_are_thinking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 808, in test_words_outside_a_closed_quotation_are_thinking
+    self.assertTrue(self.leaks_of(line, copied), line)
+AssertionError: [] is not true : "Hold." The analyst would not know the retest result yet, so I leave that value out of the memo.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

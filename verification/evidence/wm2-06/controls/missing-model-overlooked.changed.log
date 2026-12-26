@@ -1,0 +1,21 @@
+control: missing-model-overlooked
+claim: One usage record without a model makes the model unknown
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_a_record_without_a_model_or_an_effort_makes_it_unknown
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_without_a_model_or_an_effort_makes_it_unknown (tests.test_wm2_06_kimi_author.SessionTests.test_a_record_without_a_model_or_an_effort_makes_it_unknown) ... FAIL
+
+======================================================================
+FAIL: test_a_record_without_a_model_or_an_effort_makes_it_unknown (tests.test_wm2_06_kimi_author.SessionTests.test_a_record_without_a_model_or_an_effort_makes_it_unknown)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 946, in test_a_record_without_a_model_or_an_effort_makes_it_unknown
+    self.assertIsNone(ka.take_session(self.root / "home", self.NAME)["effort"])
+AssertionError: 'high' is not None
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

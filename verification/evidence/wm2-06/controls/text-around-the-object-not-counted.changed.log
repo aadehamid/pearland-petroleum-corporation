@@ -1,0 +1,33 @@
+control: text-around-the-object-not-counted
+claim: An answer with text around its object is counted
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_around_the_object_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 865, in test_text_around_the_object_is_refused
+    self.assertEqual((report.status, report.answers_out_of_form, report.chunks[0].content_attempts), (ka.COMPLETE, 1, 2), text[:60])
+AssertionError: Tuples differ: ('COMPLETE', 0, 2) != ('COMPLETE', 1, 2)
+
+First differing element 1:
+0
+1
+
+- ('COMPLETE', 0, 2)
+?              ^
+
++ ('COMPLETE', 1, 2)
+?              ^
+ : I should keep RELEASE-77 out of this memo.
+{"ART-01": {"summ
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+FAILED (failures=1)

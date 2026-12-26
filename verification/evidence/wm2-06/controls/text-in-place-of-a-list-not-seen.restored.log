@@ -1,0 +1,13 @@
+control: text-in-place-of-a-list-not-seen
+claim: A text where a list was asked for is outside the form
+file: generators/v2/kimi_answers.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_holds_nothing_outside_the_form_it_was_asked_for
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_answer_holds_nothing_outside_the_form_it_was_asked_for (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_holds_nothing_outside_the_form_it_was_asked_for) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

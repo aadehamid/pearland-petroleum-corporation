@@ -1,0 +1,13 @@
+control: kind-of-thinking-not-kept
+claim: The kind of thinking in an answer is kept with its chunk
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_kind_of_thinking_is_told_without_its_text
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_kind_of_thinking_is_told_without_its_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_kind_of_thinking_is_told_without_its_text) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK

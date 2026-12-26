@@ -1,0 +1,21 @@
+control: quoted-line-about-the-task-passes
+claim: A quoted line that speaks of the task counts as thinking
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_line_that_speaks_of_the_task_is_thinking
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quoted_line_that_speaks_of_the_task_is_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_line_that_speaks_of_the_task_is_thinking) ... FAIL
+
+======================================================================
+FAIL: test_a_quoted_line_that_speaks_of_the_task_is_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_line_that_speaks_of_the_task_is_thinking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 813, in test_a_quoted_line_that_speaks_of_the_task_is_thinking
+    self.assertTrue(self.leaks_of(line, copied), line)
+AssertionError: [] is not true : "The brief gives no second result."
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)
