@@ -219,9 +219,14 @@ def crosshair_timeout(copy: Path, module: str) -> int:
     """The seconds contracts.toml gives each condition of the module. A control has no limit of its own.
 
     A shorter limit here would leave a condition unfinished on a slow machine that the gate confirms.
+    The gate refuses a limit that is no positive whole number, and so does this function.
     """
     contracts = tomllib.loads((copy / "verification/crosshair/contracts.toml").read_text(encoding="utf-8"))
-    return contracts[module]["timeout"]
+    entry = contracts.get(module)
+    timeout = entry.get("timeout") if isinstance(entry, dict) else None
+    if type(timeout) is not int or timeout <= 0:
+        raise ValueError(f"invalid timeout for {module}: {timeout!r}")
+    return timeout
 
 
 def make_copy(target: Path, root: Path = ROOT) -> None:

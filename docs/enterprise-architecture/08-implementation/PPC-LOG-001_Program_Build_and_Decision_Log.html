@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (254a935af5c4)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (6384901bf644)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -1134,8 +1134,8 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-12-26</td>
           <td><span class="badge muted-badge">One time limit for CrossHair in the gate and in the World Model v2 negative controls</span></td>
           <td class="mono"><code>fix/control-crosshair-timeout</code>, <code>scripts/wm2_mutation_controls.py</code>, <code>verification/crosshair/contracts.toml</code></td>
-          <td>The runner of the World Model v2 negative controls gave CrossHair 30 seconds for each condition in every module. The gate gives the calendar, authority and runtime modules 60 seconds. The runner now reads the limit of each module from <code>contracts.toml</code>. No control, property or limit in <code>contracts.toml</code> changed.</td>
-          <td>CI run <code>51933329769</code> failed on the control <code>crosshair-half-rounds-up</code>, because CrossHair did not finish one condition of the restored copy. The 121 runtime tests took 1,622 s in that run, against 1,062 s and 1,067 s in the two runs before it that passed. The <code>crosshair</code> gate passed in the same run. A new test compares the limit CrossHair gets with <code>contracts.toml</code> for each <code>check_wm2_</code> module. It fails for three modules when the fixed 30 seconds are put back.</td>
+          <td>The runner of the World Model v2 negative controls gave CrossHair 30 seconds for each condition in every module. The gate gives the calendar, authority and runtime modules 60 seconds. The runner now reads the limit of each module from <code>contracts.toml</code>, and refuses one that is no positive whole number, as the gate does. The input lists of <code>v2-contracts</code>, <code>v2-authority</code> and <code>v2-runtime</code> in <code>scripts/verify_tests.py</code> now name every CrossHair file their controls read. No control, property or limit in <code>contracts.toml</code> changed.</td>
+          <td>CI run <code>51933329769</code> failed on the control <code>crosshair-half-rounds-up</code>, because CrossHair did not finish one condition of the restored copy. The 121 runtime tests took 1,622 s in that run, against 1,062 s and 1,067 s in the two runs before it that passed. The <code>crosshair</code> gate passed in the same run. A new test compares the limit CrossHair gets with the limit of the gate for each <code>check_wm2_</code> module. It fails for three modules when the fixed 30 seconds are put back. A second test fails when the limit is read from the working tree in place of the copy.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1148,7 +1148,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">254a935af5c4</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">6384901bf644</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">ae860b232690</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

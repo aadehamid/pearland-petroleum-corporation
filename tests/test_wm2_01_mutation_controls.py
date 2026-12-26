@@ -10,11 +10,11 @@ from dataclasses import replace
 from pathlib import Path
 import subprocess
 import tempfile
-import tomllib
 import unittest
 from unittest.mock import patch
 
 from scripts import wm2_mutation_controls as controls
+from verification.crosshair import report
 
 REQUIRED = {
     "cutoff-strict-comparison", "fold-dropped", "offset-check-dropped", "hidden-prefix-moved",
@@ -84,21 +84,31 @@ class NegativeControls(unittest.TestCase):
             other = replace(symbolic, test="prop_fall_back_fold_boundary")
             self.assertRegex(controls.run_control(other, copy), r"changed copy \(exit 4\)")
 
-    def test_crosshair_gets_the_time_that_the_gate_gives_the_module(self):
-        path = Path("verification/crosshair/contracts.toml")
-        contracts = tomllib.loads((controls.ROOT / path).read_text(encoding="utf-8"))
-        modules = sorted(name for name in contracts if name.startswith("check_wm2_"))
-        self.assertGreater(len({contracts[name]["timeout"] for name in modules}), 1, "one limit for all proves nothing")
+    def crosshair_arguments(self, copy: Path, module: str) -> list[str]:
+        """The command the runner starts for the module, without starting it."""
         unfinished = subprocess.CompletedProcess([], 0, b"", b"")
-        for module in modules:
-            with self.subTest(module=module), patch.object(controls.subprocess, "run", return_value=unfinished) as run:
-                self.assertEqual(controls.run_crosshair(controls.ROOT, module, "prop")[0], controls.DID_NOT_RUN)
-                self.assertIn(f"--per_condition_timeout={contracts[module]['timeout']}", run.call_args.args[0])
+        with patch.object(controls.subprocess, "run", return_value=unfinished) as run:
+            self.assertEqual(controls.run_crosshair(copy, module, "prop")[0], controls.DID_NOT_RUN)
+        return run.call_args.args[0]
+
+    def test_crosshair_gets_the_time_that_the_gate_gives_the_module(self):
+        gate = {spec.stem: spec.timeout for spec in report.load_inventory() if spec.stem.startswith("check_wm2_")}
+        self.assertGreater(len(set(gate.values())), 1, "one limit for all proves nothing")
+        for module, timeout in gate.items():
+            with self.subTest(module=module):
+                self.assertIn(f"--per_condition_timeout={timeout}", self.crosshair_arguments(controls.ROOT, module))
+
+    def test_the_time_comes_from_the_copy_and_is_a_positive_whole_number(self):
         with tempfile.TemporaryDirectory() as tmp:
-            copy = Path(tmp)
-            (copy / path).parent.mkdir(parents=True)
-            (copy / path).write_text("[check_wm2_runtime]\ntimeout = 7\n", encoding="utf-8")
-            self.assertEqual(controls.crosshair_timeout(copy, "check_wm2_runtime"), 7)
+            contracts = Path(tmp) / "verification/crosshair/contracts.toml"
+            contracts.parent.mkdir(parents=True)
+            contracts.write_text("[check_wm2_runtime]\ntimeout = 7\n", encoding="utf-8")
+            self.assertIn("--per_condition_timeout=7", self.crosshair_arguments(Path(tmp), "check_wm2_runtime"))
+            for text in ("[check_wm2_runtime]\n", "check_wm2_runtime = 60\n", "[check_other]\ntimeout = 60\n",
+                         *(f"[check_wm2_runtime]\ntimeout = {value}\n" for value in ("0", "-5", "true", "60.0", '"60"'))):
+                with self.subTest(contracts=text), self.assertRaisesRegex(ValueError, "invalid timeout for check_wm2_runtime"):
+                    contracts.write_text(text, encoding="utf-8")
+                    controls.crosshair_timeout(Path(tmp), "check_wm2_runtime")
 
 
 if __name__ == "__main__":
