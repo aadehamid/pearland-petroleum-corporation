@@ -28,6 +28,6 @@ First differing element 0:
 {"decisions_hidden": [{"decision_id": "DEC-0001", "ca
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.008s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

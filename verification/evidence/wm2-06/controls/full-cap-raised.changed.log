@@ -1,5 +1,5 @@
 control: full-cap-raised
-claim: The full run stops at 22 dollars
+claim: The full run stops at 46 dollars
 file: generators/v2/kimi_guards.py
 stage: changed
 detector: tests.test_wm2_06_kimi_author.CapTests.test_the_caps_are_the_locked_ones
@@ -12,18 +12,18 @@ FAIL: test_the_caps_are_the_locked_ones (tests.test_wm2_06_kimi_author.CapTests.
 ----------------------------------------------------------------------
 Traceback (most recent call last):
   File "<copy>/tests/test_wm2_06_kimi_author.py", line 147, in test_the_caps_are_the_locked_ones
-    self.assertEqual(dollars, [("full", 750, 8_500_000, 22.0, 240), ("incremental", 100, 1_000_000, 3.0, 30),
-AssertionError: Lists differ: [('fu[14 chars]000, 46.0, 240), ('incremental', 100, 1000000,[37 chars] 15)] != [('fu[14 chars]000, 22.0, 240), ('incremental', 100, 1000000,[37 chars] 15)]
+    self.assertEqual(dollars, [("full", 750, 8_500_000, 46.0, 240), ("incremental", 100, 1_000_000, 3.0, 30),
+AssertionError: Lists differ: [('fu[15 chars]00, 47.0, 240), ('incremental', 100, 1000000, [36 chars] 15)] != [('fu[15 chars]00, 46.0, 240), ('incremental', 100, 1000000, [36 chars] 15)]
 
 First differing element 0:
+('full', 750, 8500000, 47.0, 240)
 ('full', 750, 8500000, 46.0, 240)
-('full', 750, 8500000, 22.0, 240)
 
-- [('full', 750, 8500000, 46.0, 240),
-?                         ^^
+- [('full', 750, 8500000, 47.0, 240),
+?                          ^
 
-+ [('full', 750, 8500000, 22.0, 240),
-?                         ^^
++ [('full', 750, 8500000, 46.0, 240),
+?                          ^
 
    ('incremental', 100, 1000000, 3.0, 30),
    ('pilot', 12, 300000, 1.0, 15)]

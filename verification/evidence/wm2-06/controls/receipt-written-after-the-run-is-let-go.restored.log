@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_receipt_is_written_whole_while_the_run_is_held (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_is_written_whole_while_the_run_is_held) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.084s
+Ran 1 test in 0.071s
 
 OK

@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: True != False : ['Check TK-301', 'TERM-01 is open']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.042s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

@@ -27,6 +27,6 @@ First differing element 2:
  : ['reasoning', 'ART-01']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.008s
 
 FAILED (failures=1)

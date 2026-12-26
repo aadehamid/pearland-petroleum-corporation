@@ -17,6 +17,6 @@ AssertionError: False is not true : Sure,
 {"ART-01": {"summary": "\u003cthink\u003e"}}
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.008s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

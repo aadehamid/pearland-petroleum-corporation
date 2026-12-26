@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: 5be629828616dc037469d0c0e247b58bd9251d1e
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-3n9jac4w/controls
+revision: 25d959431d2d1e5a04afb1b6e85f417a3dcb37dd
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-ijipo9mp/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -20,7 +20,7 @@ exit code: 0
   ok    output-cap-over-the-allowance · The output cap keeps a call inside its chunk allowance
   ok    cap-checked-after-the-call · A call starts only when its whole allowance fits
   ok    calls-in-flight-not-counted · The allowance of every call in flight counts
-  ok    full-cap-raised · The full run stops at 22 dollars
+  ok    full-cap-raised · The full run stops at 46 dollars
   ok    chunk-allowance-ignored · A chunk stops at its allowance
   ok    late-call-allowed · No call starts once the time cap is reached
   ok    thinking-tokens-not-estimated · A call without reported tokens is charged 9,000 thinking tokens

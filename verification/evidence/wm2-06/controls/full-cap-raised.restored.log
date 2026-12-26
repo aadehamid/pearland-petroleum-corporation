@@ -1,5 +1,5 @@
 control: full-cap-raised
-claim: The full run stops at 22 dollars
+claim: The full run stops at 46 dollars
 file: generators/v2/kimi_guards.py
 stage: restored
 detector: tests.test_wm2_06_kimi_author.CapTests.test_the_caps_are_the_locked_ones

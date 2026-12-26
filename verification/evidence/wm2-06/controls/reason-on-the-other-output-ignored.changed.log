@@ -19,6 +19,6 @@ AssertionError: 'TRANSIENT' != 'RATE_LIMITED'
  : ('HTTP 429\n', 'a warning')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

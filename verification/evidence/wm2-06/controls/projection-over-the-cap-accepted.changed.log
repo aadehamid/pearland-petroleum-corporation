@@ -21,7 +21,7 @@ outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 <copy>/verification/crosshair/check_wm2_kimi.py:147: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_kimi.py:158: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_kimi.py:168: info: Confirmed over all paths.
-<copy>/verification/crosshair/check_wm2_kimi.py:176: error: false when calling prop_the_bulk_run_fits_all_three_caps(0, 22000000001, 0) (which returns True)
+<copy>/verification/crosshair/check_wm2_kimi.py:176: error: false when calling prop_the_bulk_run_fits_all_three_caps(0, 46000000001, 0) (which returns True)
 <copy>/verification/crosshair/check_wm2_kimi.py:184: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_kimi.py:196: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_kimi.py:197: info: Confirmed over all paths.

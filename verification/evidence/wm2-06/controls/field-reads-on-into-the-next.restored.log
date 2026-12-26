@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_no_field_reads_on_into_the_next (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.011s
+Ran 1 test in 0.010s
 
 OK

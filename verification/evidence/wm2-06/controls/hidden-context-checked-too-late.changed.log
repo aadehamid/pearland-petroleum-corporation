@@ -116,6 +116,6 @@ Traceback (most recent call last):
 AssertionError: called
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.026s
+Ran 1 test in 0.023s
 
 FAILED (failures=1)

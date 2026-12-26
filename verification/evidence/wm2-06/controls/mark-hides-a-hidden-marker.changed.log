@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 'it holds a hidden marker' not found in ['a digit or a punctuation mark in it is not plain, or it has markup'] : See _hidden__truth.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.027s
+Ran 1 test in 0.018s
 
 FAILED (failures=1)

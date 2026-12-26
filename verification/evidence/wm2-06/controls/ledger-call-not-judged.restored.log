@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_live_model_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_live_model_gate) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.120s
+Ran 1 test in 0.127s
 
 OK

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_five_paid_refusals_in_a_row_stop_the_run_too (tests.test_wm2_06_kimi_author.RetryTests.test_five_paid_refusals_in_a_row_stop_the_run_too) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.035s
+Ran 1 test in 0.040s
 
 OK

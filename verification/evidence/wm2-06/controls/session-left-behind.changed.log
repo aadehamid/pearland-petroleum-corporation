@@ -23,6 +23,6 @@ First extra element 1:
 + ['wd_somebody-else_0123']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.017s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

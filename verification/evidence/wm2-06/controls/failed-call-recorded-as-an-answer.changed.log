@@ -25,6 +25,6 @@ First differing element 1:
 + ('COMPLETE', [('high', 'k3.1-pro')]) : RATE_LIMITED
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.010s
 
 FAILED (failures=1)
