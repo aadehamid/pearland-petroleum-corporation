@@ -19,6 +19,6 @@ AssertionError: 'APPLIED' != 'REJECTED'
  : the authorizer answered 1
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

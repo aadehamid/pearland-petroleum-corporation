@@ -11,12 +11,12 @@ test_every_tank_closes_each_step_at_the_mass_its_flows_give (tests.test_wm2_04_r
 FAIL: test_every_tank_closes_each_step_at_the_mass_its_flows_give (tests.test_wm2_04_runtime.BranchRuntimeTests.test_every_tank_closes_each_step_at_the_mass_its_flows_give)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1043, in test_every_tank_closes_each_step_at_the_mass_its_flows_give
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1046, in test_every_tank_closes_each_step_at_the_mass_its_flows_give
     with self.assertRaisesRegex(ft.TierHandoffViolation, "Tank TK-301 closed the step .* at a mass its flows do not give",
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: TierHandoffViolation not raised : a tank that lost mass inside a step went unnoticed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.069s
 
 FAILED (failures=1)

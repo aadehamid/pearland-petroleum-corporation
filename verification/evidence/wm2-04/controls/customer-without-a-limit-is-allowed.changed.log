@@ -27,6 +27,6 @@ First differing element 0:
  : a customer with no credit limit on record was allowed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

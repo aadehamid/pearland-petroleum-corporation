@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.013s
+Ran 1 test in 0.027s
 
 OK

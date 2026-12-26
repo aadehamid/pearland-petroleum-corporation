@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.032s
+Ran 1 test in 0.140s
 
 OK

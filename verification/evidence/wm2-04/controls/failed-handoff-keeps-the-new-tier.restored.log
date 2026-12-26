@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_jump_at_a_change_of_tier_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.008s
+Ran 1 test in 0.023s
 
 OK

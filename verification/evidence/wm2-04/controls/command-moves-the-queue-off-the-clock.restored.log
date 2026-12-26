@@ -1,0 +1,13 @@
+control: command-moves-the-queue-off-the-clock
+claim: A command takes effect at the instant the Branch stands at
+file: integration/v2/state_authority.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_command_takes_effect_at_the_instant_the_branch_stands_at
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_command_takes_effect_at_the_instant_the_branch_stands_at (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_command_takes_effect_at_the_instant_the_branch_stands_at) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK

@@ -1,0 +1,13 @@
+control: backdated-command-uses-an-ended-release
+claim: A command does not take effect in the past
+file: integration/v2/state_authority.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_backdated_command_does_not_use_a_release_that_has_ended
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_backdated_command_does_not_use_a_release_that_has_ended (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_backdated_command_does_not_use_a_release_that_has_ended) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.059s
+
+OK

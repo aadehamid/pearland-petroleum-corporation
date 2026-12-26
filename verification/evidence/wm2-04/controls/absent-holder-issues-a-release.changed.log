@@ -11,7 +11,7 @@ test_a_delegate_issues_a_release_while_the_holder_is_out_of_office (tests.test_w
 FAIL: test_a_delegate_issues_a_release_while_the_holder_is_out_of_office (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_delegate_issues_a_release_while_the_holder_is_out_of_office)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1284, in test_a_delegate_issues_a_release_while_the_holder_is_out_of_office
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1366, in test_a_delegate_issues_a_release_while_the_holder_is_out_of_office
     self.assertEqual(runtime.dispatch(self.clear("k-" + lot, lot=lot))["status"], expected,
 AssertionError: 'APPLIED' != 'REJECTED'
 - APPLIED
@@ -19,6 +19,6 @@ AssertionError: 'APPLIED' != 'REJECTED'
  : the holder decides when present, and the delegate decides when the holder is out of office
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.109s
+Ran 1 test in 0.333s
 
 FAILED (failures=1)

@@ -11,7 +11,7 @@ test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft (t
 FAIL: test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft (tests.test_wm2_04_runtime.ResourceQueueTests.test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 557, in test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft
+  File "<copy>/tests/test_wm2_04_runtime.py", line 560, in test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft
     self.assertEqual({q.status(name) for name in q.requests}, {rq.WAITING}, "nothing starts before the permit lead")
 AssertionError: Items in the first set but not the second:
 'IN_SERVICE' : nothing starts before the permit lead

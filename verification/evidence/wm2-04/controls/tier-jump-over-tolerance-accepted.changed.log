@@ -11,7 +11,7 @@ test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it (tests.test
 FAIL: test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it (tests.test_wm2_04_runtime.FidelityTierTests.test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 886, in test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it
+  File "<copy>/tests/test_wm2_04_runtime.py", line 889, in test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it
     self.assertEqual((record["status"], record["violations"]), (ft.VIOLATION, [name]), name)
 AssertionError: Tuples differ: ('PASS', []) != ('VIOLATION', ['mass_kg'])
 

@@ -11,12 +11,12 @@ test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.t
 FAIL: test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1319, in test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1422, in test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
     with self.assertRaises(PermissionError, msg="an assay result cleared a lot"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: PermissionError not raised : an assay result cleared a lot
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.083s
+Ran 1 test in 0.394s
 
 FAILED (failures=1)

@@ -11,7 +11,7 @@ test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside (tests.test_wm2_04_
 FAIL: test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside (tests.test_wm2_04_runtime.FidelityTierTests.test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 858, in test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside
+  File "<copy>/tests/test_wm2_04_runtime.py", line 861, in test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside
     self.assertEqual([ft.tier_at(t * hour, windows) for t in (0, 2, 3, 4, 5, 6, 7)], ["R", "C", "R", "R", "C", "C", "R"])
 AssertionError: Lists differ: ['R', 'C', 'C', 'R', 'C', 'C', 'C'] != ['R', 'C', 'R', 'R', 'C', 'C', 'R']
 
@@ -23,6 +23,6 @@ First differing element 2:
 + ['R', 'C', 'R', 'R', 'C', 'C', 'R']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

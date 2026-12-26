@@ -11,12 +11,12 @@ test_a_posting_whose_row_cannot_be_written_stops_the_branch (tests.test_wm2_04_r
 FAIL: test_a_posting_whose_row_cannot_be_written_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_posting_whose_row_cannot_be_written_stops_the_branch)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1258, in test_a_posting_whose_row_cannot_be_written_stops_the_branch
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1261, in test_a_posting_whose_row_cannot_be_written_stops_the_branch
     with self.assertRaisesRegex(br.BranchHalted, "no outbox row", msg="the Branch went on with an entry that has no outbox row"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: BranchHalted not raised : the Branch went on with an entry that has no outbox row
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.011s
 
 FAILED (failures=1)

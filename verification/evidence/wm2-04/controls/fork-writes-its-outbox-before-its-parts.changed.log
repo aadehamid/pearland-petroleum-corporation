@@ -11,11 +11,11 @@ test_a_fork_that_cannot_clone_one_part_clones_none (tests.test_wm2_04_runtime.Br
 FAIL: test_a_fork_that_cannot_clone_one_part_clones_none (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_that_cannot_clone_one_part_clones_none)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1493, in test_a_fork_that_cannot_clone_one_part_clones_none
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1596, in test_a_fork_that_cannot_clone_one_part_clones_none
     self.assertEqual(rows, 0, "the one durable write of a fork is its last step")
 AssertionError: 1 != 0 : the one durable write of a fork is its last step
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.013s
+Ran 1 test in 0.021s
 
 FAILED (failures=1)

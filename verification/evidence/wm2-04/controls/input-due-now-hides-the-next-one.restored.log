@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_input_due_now_does_not_hide_a_later_one (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_input_due_now_does_not_hide_a_later_one) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.007s
 
 OK

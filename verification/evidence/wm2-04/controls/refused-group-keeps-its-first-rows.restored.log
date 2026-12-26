@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_several_rows_are_added_together_or_not_at_all (tests.test_wm2_04_runtime.FinanceOutboxTests.test_several_rows_are_added_together_or_not_at_all) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.010s
 
 OK

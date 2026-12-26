@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_every_tank_closes_each_step_at_the_mass_its_flows_give (tests.test_wm2_04_runtime.BranchRuntimeTests.test_every_tank_closes_each_step_at_the_mass_its_flows_give) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.022s
 
 OK

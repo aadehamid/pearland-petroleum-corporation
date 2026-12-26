@@ -10,17 +10,12 @@ test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (te
 ======================================================================
 FAIL: test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier)
 ----------------------------------------------------------------------
-ValueError: feed-a was superseded and was applied
-
-During handling of the above exception, another exception occurred:
-
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1567, in test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
-    with self.assertRaisesRegex(ValueError, words, msg=label):
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-AssertionError: "queued again" does not match "feed-a was superseded and was applied" : a superseded input came back
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1696, in test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
+    self.assertNotIn(event.event_id, branch.kernel.state.applied_events, f"{label} and was applied")
+AssertionError: 'feed-a' unexpectedly found in {'feed-a': '6981ebafcb06356783db449f52c10ead974b6a8988644a2ec2222ad892c7a2af', 'feed-a2': 'e932025065de9cb7eaa421adee84e3f8f5883bf703a7c03f53d2eedb834baa74', 'feed-c': '4865f965b88c00f2cf2ed3a6e915db441ad8fcea2171a0eb4594f29877902e1a'} : a superseded input came back and was applied
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.028s
+Ran 1 test in 0.040s
 
 FAILED (failures=1)

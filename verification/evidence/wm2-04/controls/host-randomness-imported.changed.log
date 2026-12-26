@@ -11,11 +11,11 @@ test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance (tests.t
 FAIL: test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance (tests.test_wm2_04_runtime.BranchRuntimeTests.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1138, in test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1141, in test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance
     self.assertFalse(set(imported) & banned, (name, imported))
 AssertionError: {'random'} is not false : ('resource_queue', ['random'])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.018s
 
 FAILED (failures=1)

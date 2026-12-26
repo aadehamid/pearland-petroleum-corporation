@@ -1,5 +1,5 @@
 check: WM2-RUN-01/runtime-tests
-revision: 456aa4a77f8637771afb69c07c50497ebaeb9f2b
+revision: c5f3ba0cc925887ee54a2b29602a4a130a933022
 command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_04_subledger tests.test_wm2_04_runtime
 exit code: 0
 --- stdout ---
@@ -24,11 +24,15 @@ test_a_provisional_entry_becomes_final_by_a_reversal_and_a_final_entry_together 
 test_a_snapshot_restores_the_same_bytes_and_a_fork_the_same_state (tests.test_wm2_04_subledger.SnapshotTests.test_a_snapshot_restores_the_same_bytes_and_a_fork_the_same_state) ... ok
 test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest (tests.test_wm2_04_subledger.SnapshotTests.test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest) ... ok
 test_restore_in_place_keeps_the_object_and_undoes_every_change (tests.test_wm2_04_subledger.SnapshotTests.test_restore_in_place_keeps_the_object_and_undoes_every_change) ... ok
+test_a_backdated_command_does_not_use_a_release_that_has_ended (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_backdated_command_does_not_use_a_release_that_has_ended) ... ok
+test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_chain_of_corrections_is_judged_by_the_place_of_its_first_original) ... ok
 test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused) ... ok
+test_a_command_takes_effect_at_the_instant_the_branch_stands_at (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_command_takes_effect_at_the_instant_the_branch_stands_at) ... ok
 test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier) ... ok
 test_a_delegate_issues_a_release_while_the_holder_is_out_of_office (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_delegate_issues_a_release_while_the_holder_is_out_of_office) ... ok
 test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy) ... ok
 test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone) ... ok
+test_a_fork_takes_no_part_of_another_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch) ... ok
 test_a_fork_that_cannot_clone_one_part_clones_none (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_that_cannot_clone_one_part_clones_none) ... ok
 test_a_jump_at_a_change_of_tier_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run) ... ok
 test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force) ... ok
@@ -45,6 +49,8 @@ test_every_tank_closes_each_step_at_the_mass_its_flows_give (tests.test_wm2_04_r
 test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows) ... ok
 test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance (tests.test_wm2_04_runtime.BranchRuntimeTests.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance) ... ok
 test_one_manifest_seals_the_kernel_and_every_companion (tests.test_wm2_04_runtime.BranchRuntimeTests.test_one_manifest_seals_the_kernel_and_every_companion) ... ok
+test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again (tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again) ... ok
+test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own (tests.test_wm2_04_runtime.BranchRuntimeTests.test_somebody_who_stands_in_for_another_seat_keeps_the_role_of_their_own) ... ok
 test_the_clock_stops_at_every_boundary_and_changes_tier_at_the_scenario_window (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_clock_stops_at_every_boundary_and_changes_tier_at_the_scenario_window) ... ok
 test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel) ... ok
 test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it (tests.test_wm2_04_runtime.FidelityTierTests.test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it) ... ok
@@ -99,7 +105,7 @@ test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (
 test_there_are_nine_domains_and_each_kind_of_state_has_one_writer (tests.test_wm2_04_runtime.StateAuthorityTests.test_there_are_nine_domains_and_each_kind_of_state_has_one_writer) ... ok
 
 ----------------------------------------------------------------------
-Ran 92 tests in 1.254s
+Ran 98 tests in 1.520s
 
 OK
 

@@ -1,0 +1,22 @@
+control: boolean-taken-as-one-cent
+claim: An order amount is whole cents, also for an order that is on record
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_order_over_the_limit_is_denied_and_held (tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held) ... FAIL
+
+======================================================================
+FAIL: test_an_order_over_the_limit_is_denied_and_held (tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 444, in test_an_order_over_the_limit_is_denied_and_held
+    with self.assertRaises(sl.SubledgerError, msg=f"{cents!r} was taken as an amount of one cent"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SubledgerError not raised : True was taken as an amount of one cent
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

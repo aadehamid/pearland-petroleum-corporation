@@ -11,7 +11,7 @@ test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event (tests.te
 FAIL: test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 502, in test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event
+  File "<copy>/tests/test_wm2_04_runtime.py", line 505, in test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event
     self.assertEqual(names(q.events_of("T6"))[-1], ("TIMED_OUT", "T6", "16:45"), "a request ran out of patience without an event")
 AssertionError: Tuples differ: ('ENQUEUED', 'T6', '16:00') != ('TIMED_OUT', 'T6', '16:45')
 

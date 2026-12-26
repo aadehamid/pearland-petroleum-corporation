@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_edited_or_missing_row_breaks_the_chain (tests.test_wm2_04_runtime.FinanceOutboxTests.test_an_edited_or_missing_row_breaks_the_chain) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.015s
 
 OK

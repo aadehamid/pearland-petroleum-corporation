@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance (tests.test_wm2_04_runtime.BranchRuntimeTests.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.053s
+Ran 1 test in 0.188s
 
 OK

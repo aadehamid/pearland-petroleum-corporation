@@ -11,7 +11,7 @@ test_a_wait_past_the_free_time_is_chargeable (tests.test_wm2_04_runtime.Resource
 FAIL: test_a_wait_past_the_free_time_is_chargeable (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_wait_past_the_free_time_is_chargeable)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 537, in test_a_wait_past_the_free_time_is_chargeable
+  File "<copy>/tests/test_wm2_04_runtime.py", line 540, in test_a_wait_past_the_free_time_is_chargeable
     self.assertEqual(started["detail"]["chargeable_wait_micros"], 2 * rq.HOUR, "laytime runs from the notice plus six hours")
 AssertionError: 28800000000 != 7200000000 : laytime runs from the notice plus six hours
 

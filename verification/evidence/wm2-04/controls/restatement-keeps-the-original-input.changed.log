@@ -11,21 +11,21 @@ test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.tes
 FAIL: test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1506, in test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1631, in test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
     restated = br.BranchRuntime.restate(earlier, "release-2", **arguments)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/integration/v2/branch_runtime.py", line 863, in restate
+  File "<copy>/integration/v2/branch_runtime.py", line 882, in restate
     raise ValueError("; ".join(problems))
-ValueError: feed-1 was superseded and is queued again
+ValueError: feed-1 was superseded and is queued again; feed-1r takes the place of feed-1 and lies on the other side of feed-1 at the same instant, so the correction would change the order
 
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1508, in test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1633, in test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
     self.fail(f"a sound restatement was refused: {exc}")
-AssertionError: a sound restatement was refused: feed-1 was superseded and is queued again
+AssertionError: a sound restatement was refused: feed-1 was superseded and is queued again; feed-1r takes the place of feed-1 and lies on the other side of feed-1 at the same instant, so the correction would change the order
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.011s
+Ran 1 test in 0.013s
 
 FAILED (failures=1)

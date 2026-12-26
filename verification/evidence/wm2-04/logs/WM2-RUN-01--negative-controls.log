@@ -1,6 +1,6 @@
 check: WM2-RUN-01/negative-controls
-revision: 456aa4a77f8637771afb69c07c50497ebaeb9f2b
-command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-bl_hmrsw/controls
+revision: c5f3ba0cc925887ee54a2b29602a4a130a933022
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-i9xo6x01/controls
 exit code: 0
 --- stdout ---
   ok    one-cent-imbalance-closes · A journal one cent out of balance does not close
@@ -78,6 +78,7 @@ exit code: 0
   ok    release-under-another-identifier-clears-a-lot · A release is the record its reference names
   ok    issuer-without-the-role-clears-a-lot · The issuer of a release held the role the release names
   ok    absent-holder-issues-a-release · While the holder is out of office the delegate issues the release
+  ok    stand-in-loses-their-own-role · Somebody who decides at two seats may name either role
   ok    hold-cleared-without-a-second-check · The quality hold checks the release again when it clears
   ok    unknown-lot-is-released · A lot that is not on record is not released
   ok    swapped-part-passes-the-manifest · A checkpoint part that is not the sealed bytes is refused
@@ -99,9 +100,24 @@ exit code: 0
   ok    parts-of-two-instants-sealed · A checkpoint holds the parts of one instant
   ok    fork-shares-the-workforce-slice · A fork has its own copy of the workforce slice
   ok    correction-changes-the-order · A correction keeps the place of its original among the inputs of that instant
+  ok    retired-correction-keeps-a-place · Only the last correction of a chain has a place in the queue
   ok    superseded-input-comes-back · A superseded input is never applied again
   ok    fork-writes-its-outbox-before-its-parts · A fork that cannot clone one part clones none
-  ok    fork-takes-the-name-of-its-parent · A fork needs a Branch name of its own
+  ok    fork-mixes-the-parts-of-two-branches · The kernel, the queue and the subledger of a fork come from the Branch its manifest names
+  ok    companion-of-another-branch-forked · Every companion of a fork comes from the Branch its manifest names
+  ok    queue-takes-the-snapshot-of-another-branch · A resource queue goes back only to a snapshot of its own Branch
+  ok    command-moves-the-queue-off-the-clock · A command takes effect at the instant the Branch stands at
+  ok    backdated-command-uses-an-ended-release · A command does not take effect in the past
+  ok    queue-ahead-of-the-kernel-sealed · A checkpoint holds the queue and the kernel at one instant
+  ok    row-delivered-without-its-entry · A row from after the checkpoint is not delivered before its entry is posted again
+  ok    other-entry-posted-before-the-replay · The entries of the rows after the checkpoint are posted again first, in order
+  ok    rollback-deletes-rows-to-post-again · A rollback keeps the rows from after the checkpoint
+  ok    entry-stays-without-its-row · The subledger goes back when the outbox rows cannot be written
+  ok    undo-point-shares-the-waiting-movements · The state a subledger goes back to is a copy
+  ok    forged-entry-of-an-unknown-cost · A movement of unknown cost has no entry in a restored journal
+  ok    forged-reversal-restored · A restored reversal mirrors an earlier provisional entry, once
+  ok    forged-credit-decision-restored · A restored credit decision follows from its exposure, limit and override
+  ok    boolean-taken-as-one-cent · An order amount is whole cents, also for an order that is on record
   ok    checkpoint-restored-at-another-instant · The parts of a checkpoint stand at the instant of its manifest
   ok    restatement-keeps-the-original-input · A restatement replaces the original input
   ok    closed-period-takes-a-movement · A closed period takes no movement
@@ -122,7 +138,7 @@ exit code: 0
   ok    crosshair-ledger-moves-by-a-cent-at-a-handoff · The ledger moves by zero cents at a change of tier
   ok    crosshair-clock-stops-at-a-boundary-in-the-past · The master clock stops only at a boundary after now
   ok    crosshair-rush-work-interrupts · Only the four urgent classes interrupt work
-119 of 119 negative controls failed before the change was undone and passed after it.
+135 of 135 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

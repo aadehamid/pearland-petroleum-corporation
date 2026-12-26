@@ -11,7 +11,7 @@ test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_run
 FAIL: test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1237, in test_finance_posts_its_own_entries_with_their_outbox_rows
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1240, in test_finance_posts_its_own_entries_with_their_outbox_rows
     self.assertEqual(br.BranchRuntime._outbox_problems(entries, other), ["the outbox row of JE-M1 holds another entry"],
 AssertionError: Lists differ: [] != ['the outbox row of JE-M1 holds another entry']
 
@@ -23,6 +23,6 @@ First extra element 0:
 + ['the outbox row of JE-M1 holds another entry'] : a row that holds another entry was not reported
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.014s
+Ran 1 test in 0.024s
 
 FAILED (failures=1)

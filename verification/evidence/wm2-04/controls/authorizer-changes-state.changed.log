@@ -13,16 +13,20 @@ FAIL: test_an_authorizer_that_writes_is_undone_and_its_command_is_refused (tests
 Traceback (most recent call last):
   File "<copy>/tests/test_wm2_04_runtime.py", line 285, in test_an_authorizer_that_writes_is_undone_and_its_command_is_refused
     self.assertEqual((record["status"], self.finance.value), (sa.REJECTED, 0), f"an authorizer that answered {answer!r} left its change behind")
-AssertionError: Tuples differ: ('ROLLED_BACK', 0) != ('REJECTED', 0)
+AssertionError: Tuples differ: ('REJECTED', 7) != ('REJECTED', 0)
 
-First differing element 0:
-'ROLLED_BACK'
-'REJECTED'
+First differing element 1:
+7
+0
 
-- ('ROLLED_BACK', 0)
-+ ('REJECTED', 0) : an authorizer that answered True left its change behind
+- ('REJECTED', 7)
+?              ^
+
++ ('REJECTED', 0)
+?              ^
+ : an authorizer that answered False left its change behind
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

@@ -11,7 +11,7 @@ test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit (tests.test
 FAIL: test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit (tests.test_wm2_04_subledger.CreditTests.test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_subledger.py", line 458, in test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit
+  File "<copy>/tests/test_wm2_04_subledger.py", line 464, in test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit
     self.assertEqual(self.ledger.credit_check("CUST-07", 75_001, self.at)["decision"], "DENY",
 AssertionError: 'ALLOW_BY_OVERRIDE' != 'DENY'
 - ALLOW_BY_OVERRIDE

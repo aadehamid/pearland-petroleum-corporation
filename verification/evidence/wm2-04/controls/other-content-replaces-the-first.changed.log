@@ -19,6 +19,6 @@ AssertionError: 'APPLIED' != 'QUARANTINED'
  : a key used for another command was not quarantined
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

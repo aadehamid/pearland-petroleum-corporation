@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.024s
+Ran 1 test in 0.026s
 
 OK

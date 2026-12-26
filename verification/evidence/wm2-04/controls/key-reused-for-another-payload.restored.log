@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_same_key_and_payload_is_one_row_and_another_payload_is_refused (tests.test_wm2_04_runtime.FinanceOutboxTests.test_the_same_key_and_payload_is_one_row_and_another_payload_is_refused) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.007s
 
 OK

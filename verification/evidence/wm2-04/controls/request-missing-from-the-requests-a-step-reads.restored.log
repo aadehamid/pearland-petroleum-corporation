@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_requests_are_served_by_priority_then_arrival_time_then_arrival_number (tests.test_wm2_04_runtime.ResourceQueueTests.test_requests_are_served_by_priority_then_arrival_time_then_arrival_number) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 OK

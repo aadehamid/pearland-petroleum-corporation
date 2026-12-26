@@ -11,12 +11,12 @@ test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_
 FAIL: test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1411, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1514, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
     with self.assertRaisesRegex(br.CheckpointError, "same entries", msg="a Branch was restored without the entries of its outbox rows"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : a Branch was restored without the entries of its outbox rows
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.039s
+Ran 1 test in 0.085s
 
 FAILED (failures=1)

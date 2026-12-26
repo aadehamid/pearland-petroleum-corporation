@@ -11,17 +11,17 @@ test_several_rows_are_added_together_or_not_at_all (tests.test_wm2_04_runtime.Fi
 FAIL: test_several_rows_are_added_together_or_not_at_all (tests.test_wm2_04_runtime.FinanceOutboxTests.test_several_rows_are_added_together_or_not_at_all)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 779, in test_several_rows_are_added_together_or_not_at_all
-    self.assertEqual(box.rows(), rows, "a row was kept from a group that was refused")
-AssertionError: Lists differ: [{'se[1261 chars]None}, {'sequence': 4, 'idempotency_key': 'k4'[379 chars]one}] != [{'se[1261 chars]None}]
+  File "<copy>/tests/test_wm2_04_runtime.py", line 782, in test_several_rows_are_added_together_or_not_at_all
+    self.assertEqual((box.rows(), self.outbox().rows()), (rows, rows), "a row was kept from a group that was refused")
+AssertionError: Tuples differ: ([{'s[2536 chars]None}, {'sequence': 4, 'idempotency_key': 'k4'[380 chars]ne}]) != ([{'s[2536 chars]None}])
 
-First list contains 1 additional elements.
-First extra element 3:
-{'sequence': 4, 'idempotency_key': 'k4', 'payload_json': '{"entry_id":"JE-4"}', 'payload_sha256': '72d5ab51a1ac0d2221e9efff9eeabbd0a88729fee434562b0e8b6beef6e03071', 'previous_row_sha256': '19447fd7dbb54ae605bb00aa8ccd93160ba91acd4dea401c59be5a6be443c512', 'row_sha256': 'a9723d709d439e6527852a2a605cde495e7a935914a1f368552585176edee0d3', 'status': 'PENDING', 'attempts': 0, 'last_error': None, 'finance_posting_id': None}
+First differing element 1:
+[{'se[1261 chars]None}, {'sequence': 4, 'idempotency_key': 'k4'[379 chars]one}]
+[{'se[1261 chars]None}]
 
-Diff is 1852 characters long. Set self.maxDiff to None to see it. : a row was kept from a group that was refused
+Diff is 3313 characters long. Set self.maxDiff to None to see it. : a row was kept from a group that was refused
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.011s
 
 FAILED (failures=1)

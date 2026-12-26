@@ -17,6 +17,6 @@ Traceback (most recent call last):
 AssertionError: SubledgerError not raised : a movement was recorded whose entry can never post
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

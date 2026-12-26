@@ -11,7 +11,7 @@ test_requests_are_served_by_priority_then_arrival_time_then_arrival_number (test
 FAIL: test_requests_are_served_by_priority_then_arrival_time_then_arrival_number (tests.test_wm2_04_runtime.ResourceQueueTests.test_requests_are_served_by_priority_then_arrival_time_then_arrival_number)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 354, in test_requests_are_served_by_priority_then_arrival_time_then_arrival_number
+  File "<copy>/tests/test_wm2_04_runtime.py", line 357, in test_requests_are_served_by_priority_then_arrival_time_then_arrival_number
     self.assertEqual(sorted([rq.order_key(5, 10, 3), rq.order_key(4, 99, 9), rq.order_key(5, 10, 2), rq.order_key(5, 9, 7)]),
 AssertionError: Lists differ: [(0, 9, 7), (0, 10, 2), (0, 10, 3), (0, 99, 9)] != [(4, 99, 9), (5, 9, 7), (5, 10, 2), (5, 10, 3)]
 

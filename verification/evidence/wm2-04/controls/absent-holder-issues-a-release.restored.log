@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_delegate_issues_a_release_while_the_holder_is_out_of_office (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_delegate_issues_a_release_while_the_holder_is_out_of_office) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.127s
+Ran 1 test in 0.265s
 
 OK

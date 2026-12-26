@@ -1,0 +1,24 @@
+control: backdated-command-uses-an-ended-release
+claim: A command does not take effect in the past
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_backdated_command_does_not_use_a_release_that_has_ended
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_backdated_command_does_not_use_a_release_that_has_ended (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_backdated_command_does_not_use_a_release_that_has_ended) ... FAIL
+
+======================================================================
+FAIL: test_a_backdated_command_does_not_use_a_release_that_has_ended (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_backdated_command_does_not_use_a_release_that_has_ended)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1340, in test_a_backdated_command_does_not_use_a_release_that_has_ended
+    self.assertEqual(runtime.dispatch(self.clear(key, when=when))["status"], sa.REJECTED, "a backdated command used a release that has ended")
+AssertionError: 'APPLIED' != 'REJECTED'
+- APPLIED
++ REJECTED
+ : a backdated command used a release that has ended
+
+----------------------------------------------------------------------
+Ran 1 test in 0.064s
+
+FAILED (failures=1)

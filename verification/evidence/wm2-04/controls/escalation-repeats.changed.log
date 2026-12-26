@@ -11,7 +11,7 @@ test_a_waiting_request_escalates_once_and_stays_in_the_queue (tests.test_wm2_04_
 FAIL: test_a_waiting_request_escalates_once_and_stays_in_the_queue (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_waiting_request_escalates_once_and_stays_in_the_queue)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 546, in test_a_waiting_request_escalates_once_and_stays_in_the_queue
+  File "<copy>/tests/test_wm2_04_runtime.py", line 549, in test_a_waiting_request_escalates_once_and_stays_in_the_queue
     self.assertEqual([entry for entry in names(q.events) if entry[0] == rq.ESCALATED],
 AssertionError: Lists differ: [('ES[22 chars]'), ('ESCALATED', 'R2', '22:00'), ('ESCALATED', 'S3', '22:00')] != [('ES[22 chars]'), ('ESCALATED', 'S3', '22:00')]
 
