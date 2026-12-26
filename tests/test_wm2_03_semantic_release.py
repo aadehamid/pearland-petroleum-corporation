@@ -17,7 +17,7 @@ made from, so a changed scenario, fixture, projection or query makes them stale.
 ``tests/test_wm2_03_relate_live.py`` runs Relate itself and writes the second record.
 
 The engines are also compared with each other. On a graph the shapes accept, Oxigraph and
-Relate must return the same rows, and the Python rules of issue 265 must give the same
+Relate must return the same rows, and the Python rules must give the same
 answers. For each broken gate the rows of Oxigraph and the recorded rows of Relate are
 compared exactly, and ``ENGINES_DIFFER`` names every query on which the two differ and why.
 The sweep at the end changes one statement of the stated graph at a time. It asks ``pyshacl``
@@ -836,7 +836,7 @@ def oxigraph_answers(graph: rdflib.Graph) -> dict[str, list[tuple[Any, ...]]]:
 
 
 def python_answers(graph: rdflib.Graph) -> dict[str, dict[Any, Any]]:
-    """The answers of the three Python rules of issue 265, under the name of the query that asks the same."""
+    """The answers of the three Python rules, under the name of the query that asks the same."""
     return {
         "access_decisions": {sr._text(graph, probe, "recordId"): sr.access_answer(graph, probe)
                              for probe in sr._of_class(graph, "AccessProbe")},

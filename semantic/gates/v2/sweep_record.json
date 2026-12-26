@@ -158,7 +158,7 @@
     "integration/v2/authority.py": "b7e4f5e1bc741611947675dd74eda13b100c2cd9de23c9144355629a7a50dd04",
     "integration/v2/clocks.py": "6465a7642886930868afae48d0cf0168221f0b8ca6bc06056f0a06bf0fd93c45",
     "integration/v2/crosswalks.py": "4786544c0cbfcc809543f236c51eeb2cafc3d34b44a25e0b2a09f1d4886a13bc",
-    "integration/v2/semantic_release.py": "2304fb55e975b3e9ab75778c7fc9f7429fb750d143cf0d17250fc1335d01e645"
+    "integration/v2/semantic_release.py": "c051931cdc6014a88dfd6c620312e19d592b1eb24682720c080f537b18d91c88"
   },
   "refused": 6965,
   "relate_version": "1.4.0",
@@ -180,7 +180,7 @@
     "changes": 925
   },
   "schema_version": "2.0.0",
-  "shapes_sha256": "a2360b682339308f0b57fa1d5b3d2f1a73d540b4bd3c150e8126d82269123e89",
+  "shapes_sha256": "a6f4fcae7efaf4f38c1cd5e8ef047146a409741500687a758957ede6fb556db9",
   "sparql_queries": {
     "access_decisions": "7b5c08d56ef66c81c3e5dad920b23fc968e03864709635afd25190fdc645f9ac",
     "close_entries": "ed66ad754c9096c47d525f19567c4b91b8dbde4636818a45e4b7cc0c40c0a514",

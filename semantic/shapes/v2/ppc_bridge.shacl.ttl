@@ -22,7 +22,7 @@
 # instant, the instant lies in [valid from, valid until) and no revocation has started. A revocation starts at the
 # later of its recording and its effective time.
 #
-# The shapes also carry the rule that lets three engines and the Python rules of issue 265 be compared at all. On a
+# The shapes also carry the rule that lets three engines and the Python rules be compared at all. On a
 # graph that conforms, Oxigraph and Relate return the same rows and the Python rules give the same answers. pyshacl
 # refuses every other graph. The engines read a value in different ways. Relate holds two values of one property as a
 # list that no comparison matches, and Oxigraph tries each value. Relate compares an instant as text, and Oxigraph
