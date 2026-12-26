@@ -11,7 +11,7 @@ test_a_refusal_is_not_hidden_by_an_earlier_stop (tests.test_wm2_06_kimi_author.R
 FAIL: test_a_refusal_is_not_hidden_by_an_earlier_stop (tests.test_wm2_06_kimi_author.RetryTests.test_a_refusal_is_not_hidden_by_an_earlier_stop)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 357, in test_a_refusal_is_not_hidden_by_an_earlier_stop
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 378, in test_a_refusal_is_not_hidden_by_an_earlier_stop
     self.assertEqual(caller.stopped, kept, (first, second))
 AssertionError: 'RESUME_LATER' != 'REFUSED'
 - RESUME_LATER

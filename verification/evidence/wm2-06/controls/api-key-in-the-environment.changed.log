@@ -1,0 +1,22 @@
+control: api-key-in-the-environment
+claim: An API key in the environment stops a live call
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_only_the_subscription_login_is_used
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_the_subscription_login_is_used (tests.test_wm2_06_kimi_author.LiveCallTests.test_only_the_subscription_login_is_used) ... FAIL
+
+======================================================================
+FAIL: test_only_the_subscription_login_is_used (tests.test_wm2_06_kimi_author.LiveCallTests.test_only_the_subscription_login_is_used)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1306, in test_only_the_subscription_login_is_used
+    with self.assertRaisesRegex(ka.AuthoringError, f"{name} is set") as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AuthoringError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)

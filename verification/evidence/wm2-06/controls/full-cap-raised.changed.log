@@ -11,7 +11,7 @@ test_the_caps_are_the_locked_ones (tests.test_wm2_06_kimi_author.CapTests.test_t
 FAIL: test_the_caps_are_the_locked_ones (tests.test_wm2_06_kimi_author.CapTests.test_the_caps_are_the_locked_ones)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 147, in test_the_caps_are_the_locked_ones
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 168, in test_the_caps_are_the_locked_ones
     self.assertEqual(dollars, [("full", 750, 8_500_000, 46.0, 240), ("incremental", 100, 1_000_000, 3.0, 30),
 AssertionError: Lists differ: [('fu[15 chars]00, 47.0, 240), ('incremental', 100, 1000000, [36 chars] 15)] != [('fu[15 chars]00, 46.0, 240), ('incremental', 100, 1000000, [36 chars] 15)]
 

@@ -11,7 +11,7 @@ test_no_field_reads_on_into_the_next (tests.test_wm2_06_kimi_author.AnswerCheckT
 FAIL: test_no_field_reads_on_into_the_next (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_field_reads_on_into_the_next)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 525, in test_no_field_reads_on_into_the_next
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 548, in test_no_field_reads_on_into_the_next
     self.assertEqual(f"the fact {key} is not cited as given" not in ka.narrative_problems(doc, narrative(bullet_points=points)), sound, points)
 AssertionError: True != False : ['Check TK-301', 'TERM-01 is open']
 

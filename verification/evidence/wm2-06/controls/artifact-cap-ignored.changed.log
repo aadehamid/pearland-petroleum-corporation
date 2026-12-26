@@ -11,7 +11,7 @@ test_a_list_past_the_artifact_cap_starts_nothing (tests.test_wm2_06_kimi_author.
 FAIL: test_a_list_past_the_artifact_cap_starts_nothing (tests.test_wm2_06_kimi_author.CapTests.test_a_list_past_the_artifact_cap_starts_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 201, in test_a_list_past_the_artifact_cap_starts_nothing
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 222, in test_a_list_past_the_artifact_cap_starts_nothing
     self.assertEqual((report.status, script.prompts, len(report.missing)), (ka.CAP_REACHED, [], 13))
 AssertionError: Tuples differ: ('COMPLETE', ['Write realistic workplace doc[18093 chars]], 0) != ('CAP_REACHED', [], 13)
 
@@ -22,6 +22,6 @@ First differing element 0:
 Diff is 23086 characters long. Set self.maxDiff to None to see it.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.049s
+Ran 1 test in 0.051s
 
 FAILED (failures=1)

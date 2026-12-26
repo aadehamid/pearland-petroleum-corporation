@@ -11,7 +11,7 @@ test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.Ans
 FAIL: test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 767, in test_a_field_that_nobody_asked_for_is_refused
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 790, in test_a_field_that_nobody_asked_for_is_refused
     self.assertEqual((report.status, report.answers_out_of_form, len(script.prompts)), (ka.COMPLETE, 1, 2), list(answer))
 AssertionError: Tuples differ: ('COMPLETE', 1, 1) != ('COMPLETE', 1, 2)
 

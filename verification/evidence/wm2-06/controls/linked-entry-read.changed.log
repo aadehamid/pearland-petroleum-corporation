@@ -11,9 +11,9 @@ test_an_entry_that_is_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_au
 FAIL: test_an_entry_that_is_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_that_is_a_link_is_neither_read_nor_sent)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1160, in test_an_entry_that_is_a_link_is_neither_read_nor_sent
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1183, in test_an_entry_that_is_a_link_is_neither_read_nor_sent
     self.linked_entry_is_neither_read_nor_sent(real=True)
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1171, in linked_entry_is_neither_read_nor_sent
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1194, in linked_entry_is_neither_read_nor_sent
     self.assertEqual(author.cached(brief())[0], g.MISS)
 AssertionError: 'HIT' != 'MISS'
 - HIT
@@ -21,6 +21,6 @@ AssertionError: 'HIT' != 'MISS'
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.010s
 
 FAILED (failures=1)

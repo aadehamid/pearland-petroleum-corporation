@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_exhausted_window_stops_at_once_and_writes_no_part (tests.test_wm2_06_kimi_author.RetryTests.test_an_exhausted_window_stops_at_once_and_writes_no_part) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.052s
+Ran 1 test in 0.055s
 
 OK

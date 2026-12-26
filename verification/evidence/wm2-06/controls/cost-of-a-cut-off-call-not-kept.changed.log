@@ -11,7 +11,7 @@ test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call (tests.tes
 FAIL: test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call (tests.test_wm2_06_kimi_author.CapTests.test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 238, in test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 259, in test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call
     self.assertEqual(g.cut_off_usage(seen), charge)
 AssertionError: Usage(input_tokens=30000, cached_tokens=0, output_tokens=9000, measured=False) != Usage(input_tokens=30000, cached_tokens=0, output_tokens=10000, measured=False)
 

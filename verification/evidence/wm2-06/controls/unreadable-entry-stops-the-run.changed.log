@@ -11,7 +11,7 @@ test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.Cac
 FAIL: test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/generators/v2/kimi_author.py", line 412, in read
+  File "<copy>/generators/v2/kimi_author.py", line 426, in read
     entry = None if path.is_symlink() else json.loads(path.read_text(encoding="utf-8"))
                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/json/__init__.py", line 346, in loads
@@ -28,17 +28,17 @@ json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes:
 The above exception was the direct cause of the following exception:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1097, in test_an_entry_edited_by_hand_is_checked_again
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1120, in test_an_entry_edited_by_hand_is_checked_again
     self.assertEqual(self.author(good).cached(brief())[0], g.MISS, body[:60])
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 724, in cached
+  File "<copy>/generators/v2/kimi_author.py", line 738, in cached
     entry = self.store.read(doc["artifact_id"], wanted["facts_sha256"])
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 415, in read
+  File "<copy>/generators/v2/kimi_author.py", line 429, in read
     raise AssertionError("the entry stopped the run") from exc
 AssertionError: the entry stopped the run
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.018s
+Ran 1 test in 0.017s
 
 FAILED (failures=1)

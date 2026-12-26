@@ -11,7 +11,7 @@ test_minus_before_a_word_stays_a_word (tests.test_wm2_06_kimi_author.AnswerCheck
 FAIL: test_minus_before_a_word_stays_a_word (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_minus_before_a_word_stays_a_word)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 508, in test_minus_before_a_word_stays_a_word
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 531, in test_minus_before_a_word_stays_a_word
     self.assertEqual(an._states(text, value), sound, (text, value))
 AssertionError: True != False : ('The unit shows positive margin.', 'negative margin')
 

@@ -11,7 +11,7 @@ test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTest
 FAIL: test_no_mark_hides_a_future_token (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_mark_hides_a_future_token)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 552, in test_no_mark_hides_a_future_token
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 575, in test_no_mark_hides_a_future_token
     self.assertEqual(an.leaks(fields, doc), [], fields)
 AssertionError: Lists differ: ['it holds future token 2'] != []
 
@@ -23,6 +23,6 @@ First extra element 0:
 + [] : ['Check TK-301', 'TERM-01 is open']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.024s
+Ran 1 test in 0.026s
 
 FAILED (failures=1)

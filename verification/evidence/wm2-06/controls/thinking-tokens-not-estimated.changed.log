@@ -11,7 +11,7 @@ test_the_price_and_the_estimate (tests.test_wm2_06_kimi_author.CapTests.test_the
 FAIL: test_the_price_and_the_estimate (tests.test_wm2_06_kimi_author.CapTests.test_the_price_and_the_estimate)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 162, in test_the_price_and_the_estimate
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 183, in test_the_price_and_the_estimate
     self.assertEqual(g.estimated_usage(3200, 320), g.Usage(1000, 0, 9100, False))
 AssertionError: Usage(input_tokens=1000, cached_tokens=0, output_tokens=100, measured=False) != Usage(input_tokens=1000, cached_tokens=0, output_tokens=9100, measured=False)
 

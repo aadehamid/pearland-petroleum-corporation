@@ -11,12 +11,12 @@ test_one_unsound_file_stops_the_upload (tests.test_wm2_06_kimi_author.CacheSyncT
 FAIL: test_one_unsound_file_stops_the_upload (tests.test_wm2_06_kimi_author.CacheSyncTests.test_one_unsound_file_stops_the_upload)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1247, in test_one_unsound_file_stops_the_upload
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1270, in test_one_unsound_file_stops_the_upload
     with self.assertRaisesRegex(ka.AuthoringError, "Nothing was uploaded"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.023s
+Ran 1 test in 0.025s
 
 FAILED (failures=1)

@@ -1,5 +1,5 @@
 check: WM2-KIMI-01/author-tests
-revision: 25d959431d2d1e5a04afb1b6e85f417a3dcb37dd
+revision: 1006ba0bf38157c9c6c5f0362885b919a851f83c
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
@@ -77,7 +77,9 @@ test_thinking_text_in_the_ledger_is_counted (tests.test_wm2_06_kimi_author.Hidde
 test_a_failed_program_is_sorted (tests.test_wm2_06_kimi_author.LiveCallTests.test_a_failed_program_is_sorted) ... ok
 test_a_long_prompt_is_not_sent (tests.test_wm2_06_kimi_author.LiveCallTests.test_a_long_prompt_is_not_sent) ... ok
 test_nothing_is_called_by_default_or_under_ci (tests.test_wm2_06_kimi_author.LiveCallTests.test_nothing_is_called_by_default_or_under_ci) ... ok
+test_only_the_subscription_login_is_used (tests.test_wm2_06_kimi_author.LiveCallTests.test_only_the_subscription_login_is_used) ... ok
 test_the_command_has_no_tools_no_skills_and_a_fixed_effort (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_command_has_no_tools_no_skills_and_a_fixed_effort) ... ok
+test_the_login_is_checked_before_each_call (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_login_is_checked_before_each_call) ... ok
 test_the_reason_of_a_failure_is_read_from_both_outputs (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs) ... ok
 test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) ... ok
 test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields) ... ok
@@ -144,7 +146,7 @@ test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_
 test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 135 tests in 275.789s
+Ran 137 tests in 306.377s
 
 OK
 

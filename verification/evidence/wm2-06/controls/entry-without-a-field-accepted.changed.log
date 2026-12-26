@@ -11,7 +11,7 @@ test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.Cac
 FAIL: test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1093, in test_an_entry_edited_by_hand_is_checked_again
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1116, in test_an_entry_edited_by_hand_is_checked_again
     self.assertEqual(self.author(good).cached(brief())[0], g.MISS, changed)
 AssertionError: 'HIT' != 'MISS'
 - HIT
@@ -19,6 +19,6 @@ AssertionError: 'HIT' != 'MISS'
  : {'artifact_id': 'ART-01', 'authored_at_run_utc': '2026-12-25T00:00:00Z', 'narrative': {'body_paragraphs': ['The lot stays on hold until the laboratory finishes its review.', 'Tank TK-301 stands at 71.5 percent.'], 'bullet_points': ['Keep the lot on hold.', 'Send the retest.'], 'dialogue_or_thread': [], 'open_questions_or_uncertainties': ['The retest result is not known yet.'], 'summary': 'Lot LOT-44 holds 64,200 bbl in TK-301 and shows 8.4 ppm sulfur.'}, 'provenance': {'cli_version': '2.11.0', 'effective_effort': 'high', 'facts_sha256': 'd95145d8c05509d35a330b049b67b09652e91d650fa16eab582139ff04579d43', 'fallback_reason': None, 'fallback_used': False, 'prompt_template_version': 'wm2-kimi-prompt-v1.0', 'requested_model_alias': 'kimi-code/k3.1-pro', 'resolved_model_id': 'k3.1-pro'}, 'note': 'x'}
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.014s
+Ran 1 test in 0.015s
 
 FAILED (failures=1)

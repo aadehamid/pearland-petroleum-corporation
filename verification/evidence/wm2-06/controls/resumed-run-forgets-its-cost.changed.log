@@ -11,11 +11,11 @@ test_a_run_stops_before_its_cap_and_keeps_what_it_checked (tests.test_wm2_06_kim
 FAIL: test_a_run_stops_before_its_cap_and_keeps_what_it_checked (tests.test_wm2_06_kimi_author.CapTests.test_a_run_stops_before_its_cap_and_keeps_what_it_checked)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 194, in test_a_run_stops_before_its_cap_and_keeps_what_it_checked
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 215, in test_a_run_stops_before_its_cap_and_keeps_what_it_checked
     self.assertEqual(again.ledger.spent, report.spent, "a resumed run goes on counting")
 AssertionError: Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=True) != Usage(input_tokens=0, cached_tokens=0, output_tokens=90000, measured=True) : a resumed run goes on counting
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.039s
+Ran 1 test in 0.041s
 
 FAILED (failures=1)
