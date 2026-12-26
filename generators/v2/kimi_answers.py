@@ -44,10 +44,12 @@ _TOKEN = re.compile(rf"(?P<sign>(?<![0-9A-Za-z)%])-{_BEFORE_A_NUMBER}*|(?<![0-9A
 _WORDS_AFTER = re.compile(r"(?:-[A-Za-z]?[a-z]{2,})+$")
 _WITH_UNIT = re.compile(rf"({_PLAIN_NUMBER}|\.[0-9]+)-?([A-Za-z]+)")
 _ONE_NUMBER = re.compile(rf"{_PLAIN_NUMBER}|\.[0-9]+")
-_MARKS = re.compile(r"reasoning_content|</?think(?:ing)?>", re.I)
-_PROMPT_WORDS = re.compile(r"\b(?:as_of_cutoff\w*|facts_to_cite|structured_facts|stale_or_disputed_note|needs_dialogue_or_thread|"
-                           r"table_rows\w*|artifact_id)\b", re.I)
+# The names may stand between marks, as in _facts_to_cite_, and Markdown may write \_ for the underscore inside them.
+_MARKS = re.compile(r"reasoning\\?_content|</?think(?:ing)?>", re.I)
+_PROMPT_WORDS = re.compile("(?<![0-9A-Za-z])(?:" + r"as_of_cutoff\w*|facts_to_cite|structured_facts|stale_or_disputed_note|needs_dialogue_or_thread|"
+                           r"table_rows\w*|artifact_id".replace("_", r"\\?_") + ")(?![0-9A-Za-z])", re.I)
 _PLANNING = re.compile(r"\b(?:i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt|the answer|json)\b", re.I)
+_ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/])|[bfnrt])')
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.I | re.S)
 _PLAIN = str.maketrans({"\u2014": " - ", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2212": "-", "\u2018": "'", "\u2019": "'",
                         "\u201c": '"', "\u201d": '"', "\u2026": "...", "\u00a0": " ", "\u202f": " ", "\u2009": " "})
@@ -55,7 +57,7 @@ _PLAIN = str.maketrans({"\u2014": " - ", "\u2010": "-", "\u2011": "-", "\u2012":
 _LISTS = {"body_paragraphs": 2, "bullet_points": 2, "open_questions_or_uncertainties": 1}  # the fewest entries of each
 _NARRATIVE_KEYS = {"summary", "dialogue_or_thread", *_LISTS}
 _TURN_TEXTS = ("speaker_role", "speaker_name", "text")
-NARRATIVE_FORM: dict[str, Any] = {"summary": None, **dict.fromkeys(_LISTS),
+NARRATIVE_FORM: dict[str, Any] = {"summary": None, **dict.fromkeys(_LISTS, [None]),
                                   "dialogue_or_thread": [dict.fromkeys(("offset_min", *_TURN_TEXTS))]}
 
 
@@ -216,8 +218,9 @@ def _parts_of(names: Iterable[str]) -> set[str]:
     return {".".join(parts[start:end]) for parts in split for start in range(len(parts)) for end in range(start + 1, len(parts) + 1)}
 
 
-def _flat(text: str) -> str:
-    return " ".join(re.split(r"[\s_-]+", text.casefold())).strip()
+def _bare(text: str) -> str:
+    """Return only the letters and digits of a text, the points inside its numbers and the bars, so no mark or space hides a phrase."""
+    return re.sub(r"(?![|.,])[\W_]|(?<![0-9])[.,]|[.,](?![0-9])", "", tidy(text).casefold())
 
 
 def _states(text: str, value: str) -> bool:
@@ -234,11 +237,11 @@ def _odd_characters(text: str, known: str) -> bool:
 def leaks(text: str, doc: Mapping[str, Any]) -> list[str]:
     """Name what a text holds from after the cutoff, by the place of the rule in the brief and never by its words."""
     text = tidy(text)
-    low, flat = text.lower(), _flat(text)
+    low, bare = re.sub(r"[*~`'\"()\[\]\\]", "", text.lower()), _bare(text) + "|" + _bare(re.sub("<[^<>]*>", "", text))
     rules = doc.get("validation_guards") or {}
     found = [HIDDEN_MARKER] if any(marker in low for marker in v1.HIDDEN_TRUTH_FORBIDDEN_MARKERS) else []
     found += [f"it holds future token {place}" for place, token in enumerate(rules.get("forbidden_future_tokens") or [], 1)
-              if _flat(tidy(token)) in flat]
+              if _bare(token) in bare]
     # A number from after the cutoff may not stand inside a date or an identifier either.
     digits = {Decimal(number.replace(",", "")) for number in _ONE_NUMBER.findall(text)}
     shown = digits | {number.copy_abs() for number in numbers_in(text)}
@@ -276,7 +279,7 @@ def brief_problems(doc: Mapping[str, Any]) -> list[str]:
         found = [] if type(doc["artifact_id"]) is str and SAFE_ID.fullmatch(doc["artifact_id"]) else ["artifact_id is no safe file name"]
         if type(doc["batch_key"]) is not str or not doc["batch_key"].strip():
             found.append("batch_key is no text")
-        if not all(type(token) is str and _flat(token) for token in rules.get("forbidden_future_tokens") or []):
+        if not all(type(token) is str and _bare(token).strip("|") for token in rules.get("forbidden_future_tokens") or []):
             found.append("a forbidden token is no text")
         for key in spec["facts_to_cite"]:
             if key not in facts:
@@ -359,31 +362,28 @@ def answer_object(text: str) -> dict[str, Any]:
 def in_form(answer: Any, asked: Any) -> bool:
     """Tell whether an answer holds nothing but the form it was asked for. What stands elsewhere may be thinking.
 
-    ``asked`` is the form: a mapping with all its keys, a list with the form of its entries, or None for a text or a list of texts.
+    ``asked`` is the form: a mapping with all its keys, a list with the form of its entries, or None for one text or number.
     A key that is missing is another mistake and is found by the check of the shape.
     """
     if isinstance(asked, Mapping):
         return isinstance(answer, Mapping) and set(answer) <= set(asked) and all(in_form(item, asked[key]) for key, item in answer.items())
     if isinstance(asked, list):
         return isinstance(answer, list) and all(in_form(item, asked[0]) for item in answer)
-    return not any(isinstance(item, (Mapping, list)) for item in (answer if isinstance(answer, list) else [answer]))
+    return not isinstance(answer, (Mapping, list))
 
 
 def reasoning_leaks(text: str, reasoning: str) -> bool:
     """Tell whether an answer holds a mark of thinking or a line copied from it.
 
-    A copied line counts from 60 characters on, and from 20 on when it plans the answer.
+    A copied line counts from 60 characters on, and from 20 on when it plans the answer. Marks and spaces do not hide it.
     """
-    try:
-        inside = list(strings(answer_object(text)))
-    except ValueError:
-        inside = [text]
-    if _MARKS.search(text) or thinking_marks(inside):
+    plain = _ESCAPE.sub(lambda found: chr(int(found[1], 16)) if found[1] else found[2] or " ", text)  # also when it is no whole JSON
+    if thinking_marks([text, plain]):
         return True
-    flat = " ".join(tidy("\n".join([text, *inside])).split())
+    bare = _bare(plain)
     lines = [part for line in tidy(reasoning).splitlines() for part in (line, *re.split(r"(?<=[.!?])\s+", line))]
-    return any(line in flat for line in (" ".join(part.split()) for part in lines)
-               if len(line) >= 60 or len(line) >= 20 and _PLANNING.search(line))
+    return any(len(_bare(line)) >= 12 and _bare(line) in bare for line in (" ".join(part.split()) for part in lines)
+               if len(line) >= 60 or len(line) >= 20 and _PLANNING.search(" ".join(re.split(r"[\s*~`\"()\[\]\\_]+", line))))
 
 
 def narrative_problems(doc: Mapping[str, Any], narrative: Any) -> list[str]:
@@ -391,8 +391,9 @@ def narrative_problems(doc: Mapping[str, Any], narrative: Any) -> list[str]:
     found = shape_problems(narrative, doc["file_format"] in DIALOGUE_FORMATS)
     if found:
         return found + leaks(joined(narrative), doc)
-    prose = joined([narrative[name] for name in sorted(_NARRATIVE_KEYS - {"dialogue_or_thread"})]
-                              + [[turn[name] for name in _TURN_TEXTS] for turn in narrative["dialogue_or_thread"]])
+    fields = list(strings([*(narrative[name] for name in sorted(_NARRATIVE_KEYS - {"dialogue_or_thread"})),
+                           *([turn[name] for name in _TURN_TEXTS] for turn in narrative["dialogue_or_thread"])]))
+    prose = joined(fields)
     spec = prompt_spec(doc)
     brief = joined(spec)
     found = leaks(prose, doc)
@@ -406,7 +407,7 @@ def narrative_problems(doc: Mapping[str, Any], narrative: Any) -> list[str]:
     found += dict.fromkeys(NOT_IN_THE_BRIEF if _repeats(problem, doc) else problem for problem in unknown)
     for key in spec["facts_to_cite"]:
         value = spec["structured_facts"][key]
-        cited = _states(prose, value) if type(value) is str else numbers_in(str(value)) <= shown
+        cited = any(_states(field, value) for field in fields) if type(value) is str else numbers_in(str(value)) <= shown
         if not cited:
             found.append(f"the fact {key} is not cited as given")
     return found

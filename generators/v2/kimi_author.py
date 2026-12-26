@@ -51,6 +51,7 @@ _LEDGER_KEYS = {
     "golden_evaluation_questions": ("question_id", "as_of_utc", "question", "expected_answer_summary", "expected_evidence_artifacts"),
 }
 _ARTIFACT_LISTS = ("artifact_ids", "expected_evidence_artifacts")
+_LEDGER_FORM = {name: [{key: [None] if key in _ARTIFACT_LISTS else None for key in keys}] for name, keys in _LEDGER_KEYS.items()}
 _UTC_SECOND = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", re.ASCII)
 
 AGENT_PROFILE = """---
@@ -915,7 +916,7 @@ def author_hidden_ledger(caller: Caller, store: CacheStore, *, version: str, con
         except ValueError:
             answer = None
         problems = ledger_problems(answer, decision_ids, artifact_ids)
-        report.answers_out_of_form += not in_form(answer, {name: [dict.fromkeys(keys)] for name, keys in _LEDGER_KEYS.items()})
+        report.answers_out_of_form += not in_form(answer, _LEDGER_FORM)
         if reasoning_leaks(result.text, result.reasoning):
             report.reasoning_leaks += 1
             problems.append(THINKING)

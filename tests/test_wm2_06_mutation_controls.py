@@ -48,10 +48,14 @@ REQUIRED = NAMED_BY_THE_ISSUE | {
     "end-of-a-tag-dropped", "unit-with-a-letter-not-a-tag", "field-nobody-asked-for-accepted",
     "refusal-hidden-by-the-fifth-failure", "reason-on-the-other-output-ignored", "answer-read-as-a-reason",
     "minus-before-a-word-dropped", "sign-after-an-underscore-dropped", "part-of-a-second-dropped",
-    "other-dash-hides-a-token", "invisible-character-accepted",
+    "other-dash-hides-a-marker", "invisible-character-accepted",
     "sign-word-after-an-underscore-dropped", "mark-between-sign-and-number-hides-the-sign", "field-reads-on-into-the-next",
     "answer-out-of-form-not-counted", "text-around-the-object-not-counted", "ledger-out-of-form-not-counted",
     "key-inside-an-entry-not-seen", "object-in-place-of-a-text-not-seen", "answers-out-of-form-pass-the-gate",
+    "list-in-place-of-a-text-not-seen", "text-in-place-of-a-list-not-seen", "ledger-lists-out-of-form",
+    "prompt-name-between-marks-not-seen", "prompt-name-with-escaped-underscores-not-seen", "planning-between-marks-not-seen",
+    "line-without-words-counted", "mark-hides-a-future-token", "tag-hides-a-future-token",
+    "mark-hides-a-hidden-marker", "fact-put-together-from-two-fields", "thinking-in-a-broken-object-not-seen",
 }
 
 

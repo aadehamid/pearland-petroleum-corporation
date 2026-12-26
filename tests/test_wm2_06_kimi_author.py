@@ -8,6 +8,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -516,6 +517,25 @@ class AnswerCheckTests(Case):
             doc["validation_guards"]["required_fact_keys"] = [key]
             self.assertEqual(f"the fact {key} is not cited as given" not in ka.narrative_problems(doc, narrative(bullet_points=points)), sound, points)
         self.assertEqual(ka.narrative_problems(doc, narrative(bullet_points=["The margin is negative", "8.4 ppm sulfur"])), [])
+        doc["knowledge_state"]["structured_facts"].update(route="TK-301 | TERM-01", cell="| 8.4 |")
+        for key, points, sound in (("route", ["Check TK-301", "TERM-01 is open"], False), ("route", ["Take TK-301 | TERM-01.", "Hold."], True),
+                                   ("cell", ["8.4", "Hold."], False), ("cell", ["Read | 8.4 | there.", "Hold."], True)):
+            doc["validation_guards"]["required_fact_keys"] = [key]
+            self.assertEqual(f"the fact {key} is not cited as given" not in ka.narrative_problems(doc, narrative(bullet_points=points)), sound, points)
+
+    def test_no_mark_hides_a_future_token(self) -> None:
+        for token, text in (("Actual Realized Margin", "The **Actual** Realized Margin improved."), ("restated release", "The *restated* release arrived."),
+                            ("max_distillate", "Switch to **max**-distillate mode."), ("QUALITY_HOLD", "The lot is in *quality* hold."), ("QUALITY_HOLD", "It is in QUALITY\\_HOLD."),
+                            ("99.2% OTIF", "We reached 99.2 % `OTIF`."), ("max_distillate", "Use max<b>_dis</b>tillate."), ("Actual Realized Margin", "Actual (Realized) \"Margin\"")):
+            doc = brief()
+            doc["validation_guards"]["forbidden_future_tokens"] = ["LATER", token]
+            self.assertIn("it holds future token 2", an.leaks(text, doc), text)
+            self.assertIn("it holds future token 2", ka.narrative_problems(doc, narrative(bullet_points=[text, "Hold."])), text)
+            doc["knowledge_state"]["stale_or_disputed_note"] = text
+            self.assertIn("it holds future token 2", an.brief_problems(doc), text)
+            self.assertEqual(an.leaks("The actual margin is on hold | realized margin, max 99.3 distillate.", doc), [], token)
+        for text in ("The hidden\\_truth is out.", "See **hidden**_truth.", "In pearland\u2011petroleum\u2013hidden."):
+            self.assertIn(an.HIDDEN_MARKER, an.leaks(text, brief()), text)
 
     def test_another_form_of_a_number_does_not_pass(self) -> None:
         for text in ("Sulfur is -8.4 ppm.", "Sulfur is minus 8.4 ppm.", "Sulfur is .5 ppm.", "Sulfur is 8.4e1 ppm.", "Read 8.4,71.6 there.",
@@ -640,7 +660,7 @@ class AnswerCheckTests(Case):
             doc = brief()
             doc["knowledge_state"].update(change)
             leaks.append(doc)
-        for rules in ({"required_fact_keys": ["on_hold"]}, {"required_fact_keys": ["tags"]}, {"forbidden_future_tokens": [""]}, {"forbidden_future_tokens": [77]},
+        for rules in ({"required_fact_keys": ["on_hold"]}, {"required_fact_keys": ["tags"]}, {"forbidden_future_tokens": [""]}, {"forbidden_future_tokens": ["*|*"]}, {"forbidden_future_tokens": [77]},
                       {"forbidden_future_numbers": ["soon"]}, {"forbidden_future_numbers": [float("nan")]}):
             doc = brief()
             doc["knowledge_state"]["structured_facts"].update(on_hold=True, tags=["a"])
@@ -691,8 +711,22 @@ class AnswerCheckTests(Case):
             self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[thought, "Hold."])}), f"First. {thought}\nNext."), thought)
         self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative()}), "Keep the lot on hold.\nI should be brief."),
                          "a short draft of the document itself is no thinking")
-        for text in ("The as_of_cutoff_utc is near.", "See facts_to_cite.", "<think>hold</think>"):
+        for text in ("The as_of_cutoff_utc is near.", "See facts_to_cite.", "<think>hold</think>", "See _facts_to_cite_.", "See __structured_facts__ here.",
+                     "The *_as_of_cutoff_utc_* is near.", "See facts\\_to\\_cite.", "See `artifact_id`."):
             self.assertIn(ka.THINKING, ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
+        for thought, text in (("_I should hold the lot._", "Next, _I should hold the lot._"), ("I **should** hold the lot.", "I should hold the lot."),
+                              ("Return _json_ for the lot.", "Return json for the lot."), (short, "I should *not* name the retest.")):
+            self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[text, "Hold."])}), thought), text)
+        self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative()}), "-" * 70 + "\n" + "| " * 40), "a line without words is no thinking")
+
+    def test_thinking_text_is_found_in_an_answer_that_is_no_whole_object(self) -> None:
+        thought = 'The analyst says "hold the lot" and does not know the retest result at this time.'
+        whole = json.dumps({"ART-01": narrative(bullet_points=[thought, "Hold."])})
+        for text in (f"Sure,\n{whole}", whole[:-30], f"{whole}\nDone.", whole[:whole.index("Hold.")]):
+            self.assertTrue(ka.reasoning_leaks(text, thought), text[-60:])
+            self.assertFalse(ka.reasoning_leaks(text, ""), text[-60:])
+        for text in ('Sure,\n{"ART-01": {"summary": "\\u003cthink\\u003e"}}', '{"ART-01": {"summary": "See \\u0066acts_to_cite'):
+            self.assertTrue(ka.reasoning_leaks(text, ""), text)
 
 
     def test_a_field_that_nobody_asked_for_is_refused(self) -> None:
@@ -715,6 +749,8 @@ class AnswerCheckTests(Case):
                                ({"dialogue_or_thread": [{**turn, "note": "Two."}]}, False), ({"dialogue_or_thread": turn}, False), ({"dialogue_or_thread": ["Two."]}, False),
                                ({"dialogue_or_thread": "Two."}, False), ({"dialogue_or_thread": [{**turn, "text": {"summary": "Two."}}]}, False),
                                ({"summary": {"summary": "Two."}}, False), ({"bullet_points": [{"text": "Two."}]}, False), ({"bullet_points": [["Two."]]}, False),
+                               ({"summary": ["Two.", "Hold."]}, False), ({"dialogue_or_thread": [{**turn, "text": ["Two.", "Hold."]}]}, False),
+                               ({"dialogue_or_thread": [{**turn, "offset_min": [0]}]}, False), ({"bullet_points": "Two."}, False), ({"bullet_points": []}, True),
                                ({"reasoning": {"summary": "Two."}}, False), ({"note": None}, False)):
             self.assertEqual(an.in_form({"ART-01": narrative(**change)}, form), inside, change)
         for answer, inside in (({}, True), ({"ART-01": {}}, True), ({"ART-99": narrative()}, False), ({"ART-01": "Two."}, False), ({"ART-01": [narrative()]}, False),
@@ -950,7 +986,8 @@ class HiddenLedgerTests(Case):
         self.assertEqual((report.reasoning_leaks, report.problems, len(list(root.rglob("*.json")))), (1, {}, 1))
         row = self.answer()["decisions_hidden"][0]
         beside = [json.dumps(change) for change in ({"thought": "Two.", **self.answer()}, self.answer(decisions_hidden=[{**row, "reasoning": {"summary": "Two."}}]),
-                                                    self.answer(decisions_hidden=row))]
+                                                    self.answer(decisions_hidden=row), self.answer(decisions_hidden=[{**row, "canonical_rationale": ["Two.", "r"]}]),
+                                                    self.answer(contradictions_hidden=[{**self.answer()["contradictions_hidden"][0], "artifact_ids": "Two."}]))]
         for number, text in enumerate(("I should give the outcome.\n" + json.dumps(self.answer()), "[1]", *beside)):
             self.root = self.root / f"beside{number}"
             report, script, _ = self.ask(answered(text, g.Usage(1, 0, 1)), self.answer())
@@ -1060,15 +1097,32 @@ class CacheTests(Case):
             tree.rmdir() if name == ".git" else tree.unlink()
         self.assertEqual(ka.default_cache_dir({"PPC_KIMI_CACHE_DIR": "/x/y"}), Path("/x/y"))
 
+    def link(self, path: Path, target: Path, real: bool) -> None:
+        """Put a link at a path. Windows lets only some accounts make one, so a stand-in takes its place there and once on every machine."""
+        try:
+            if not real:
+                raise OSError
+            return path.symlink_to(target, target_is_directory=target.is_dir())
+        except OSError:
+            shutil.copytree(target, path) if target.is_dir() else shutil.copy(target, path)
+        for name, answer in (("is_symlink", True), ("resolve", target)):
+            asked = getattr(Path, name)
+            stand_in = mock.patch.object(Path, name, lambda own, *rest, asked=asked, answer=answer, **more: answer if own == path else asked(own, *rest, **more))
+            stand_in.start()
+            self.addCleanup(stand_in.stop)
+
     def test_a_link_does_not_lead_the_cache_elsewhere(self) -> None:
+        self.no_link_leads_elsewhere(real=True)
+
+    def test_a_stand_in_for_a_link_does_not_lead_the_cache_elsewhere(self) -> None:
+        self.no_link_leads_elsewhere(real=False)
+
+    def no_link_leads_elsewhere(self, real: bool) -> None:
         author = self.author(Script(good))
         target = self.root / "elsewhere"
         target.mkdir()
         author.store.root.mkdir()
-        try:
-            (author.store.root / "by_doc").symlink_to(target, target_is_directory=True)
-        except OSError:
-            self.skipTest("this machine lets no test make a link")
+        self.link(author.store.root / "by_doc", target, real)
         for use in (lambda: author.store.write("ART-01", author.header(brief(), "k3.1-pro"), narrative(), "2026-12-25T00:00:00Z"),
                     lambda: ka.CacheStore(author.store.root), lambda: author.store.read("ART-01", "ab" * 32), lambda: sync.publish(author.store, Bucket(), "pearland-petroleum-corp")):
             with self.assertRaisesRegex(ka.AuthoringError, "is no link"):
@@ -1076,14 +1130,17 @@ class CacheTests(Case):
         self.assertEqual(list(target.iterdir()), [])
 
     def test_an_entry_that_is_a_link_is_neither_read_nor_sent(self) -> None:
+        self.linked_entry_is_neither_read_nor_sent(real=True)
+
+    def test_an_entry_that_stands_in_for_a_link_is_neither_read_nor_sent(self) -> None:
+        self.linked_entry_is_neither_read_nor_sent(real=False)
+
+    def linked_entry_is_neither_read_nor_sent(self, real: bool) -> None:
         author = self.author(Script(good))
         author.run([brief()])
         path = next((author.store.root / "by_doc").iterdir())
         moved = path.rename(self.root / "moved.json")
-        try:
-            path.symlink_to(moved)
-        except OSError:
-            self.skipTest("this machine lets no test make a link")
+        self.link(path, moved, real)
         self.assertEqual(author.cached(brief())[0], g.MISS)
         bucket = Bucket()
         with self.assertRaisesRegex(ka.AuthoringError, "is no link"):
