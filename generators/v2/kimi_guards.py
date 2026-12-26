@@ -16,6 +16,8 @@ from typing import Any, Mapping
 
 AUTHOR_ALIAS = "kimi-code/k3.1-pro"
 AUTHOR_EFFORT = "high"
+# The names the CLI records for the author: its alias, and the name the service uses.
+AUTHOR_NAMES = (AUTHOR_ALIAS, "k3.1-pro")
 # Aliases a run may never name, each with the reason ADR-0095 or issue 236 gives.
 BLOCKED_ALIASES: Mapping[str, str] = {
     "kimi-code/k3": "a retiring model",
@@ -38,6 +40,7 @@ CALL_TIMEOUT_SECONDS = 420
 BACKOFF_SECONDS = (15, 30, 60, 120)
 CHARS_PER_TOKEN_TENTHS = 32
 ASSUMED_THINKING_TOKENS = 9_000
+CLI_PROMPT_TOKENS = 2_000  # reserve for what the CLI adds to a prompt; an assumption the pilot measures
 
 PROVENANCE_FIELDS = (
     "requested_model_alias", "resolved_model_id", "fallback_used", "fallback_reason",
@@ -60,6 +63,11 @@ def require_author(alias: Any) -> str:
         return alias
     reason = BLOCKED_ALIASES.get(alias, "not the author") if type(alias) is str else "no text"
     raise ModelRefused(f"{alias!r} is {reason}. ADR-0102 names {AUTHOR_ALIAS} and no fallback.")
+
+
+def is_author_model(name: Any) -> bool:
+    """Tell whether a model name the CLI recorded is the author. A name that was not recorded is not."""
+    return type(name) is str and name in AUTHOR_NAMES
 
 
 @dataclass(frozen=True)
@@ -114,6 +122,12 @@ def tokens_of(characters: int) -> int:
 def estimated_usage(prompt_characters: int, output_characters: int) -> Usage:
     """Return the conservative estimate used when the CLI reports no tokens."""
     return Usage(tokens_of(prompt_characters), 0, tokens_of(output_characters) + ASSUMED_THINKING_TOKENS, False)
+
+
+def output_limit(prompt_characters: int) -> int:
+    """Return the most output tokens a call may use, so that it stays inside its chunk allowance."""
+    given = tokens_of(prompt_characters) + CLI_PROMPT_TOKENS
+    return max(0, min(CHUNK_TOKENS - given, (CHUNK_NANOS - given * PRICE_INPUT) // PRICE_OUTPUT))
 
 
 def may_start_call(spent: Usage, calls_in_flight: int, elapsed_seconds: float, caps: Caps) -> bool:
@@ -203,6 +217,8 @@ def provenance_problems(record: Any) -> list[str]:
         found.append("requested_model_alias is not the author")
     if record["resolved_model_id"] is not None and not _text(record["resolved_model_id"]):
         found.append("resolved_model_id is neither text nor null")
+    elif record["resolved_model_id"] is not None and not is_author_model(record["resolved_model_id"]):
+        found.append("another model answered")
     if record["fallback_used"] is not False or record["fallback_reason"] is not None:
         found.append("a fallback was used, and none is named")
     for name in ("cli_version", "prompt_template_version"):

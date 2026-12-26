@@ -92,7 +92,10 @@ def _live_model(run: RunReport) -> Gate:
         failed.append("a document has another author, or no document was written")
     if any(item.get("fallback_used") is not False for item in run.provenance.values()):
         failed.append("a fallback model was used")
-    if any(not item.get("resolved_model_id") for item in run.provenance.values()):
+    answered = [item.get("resolved_model_id") for item in run.provenance.values()]
+    if any(name and not guards.is_author_model(name) for name in answered):
+        failed.append("another model answered")
+    if not all(answered):
         unknown.append("the CLI did not say which model answered")
     return _gate("live_model", failed, unknown)
 

@@ -126,6 +126,12 @@ class CapTests(Case):
                          (3, 35_000, 150_000_000, 20_000, 80_000_000))
         self.assertEqual((g.MAX_WORKERS, g.WAVE_CHUNKS, g.MAX_CONTENT_ATTEMPTS, g.CALL_TIMEOUT_SECONDS), (4, 40, 3, 420))
 
+    def test_the_output_of_a_call_is_capped_inside_its_allowance(self) -> None:
+        self.assertEqual([g.output_limit(n) for n in (0, 12_800, 1_000_000)], [14_600, 13_800, 0])
+        for characters in range(0, 110_000, 97):
+            used = g.Usage(g.tokens_of(characters) + 2_000, 0, g.output_limit(characters))
+            self.assertTrue(used.output_tokens == 0 or (used.tokens <= 35_000 and used.nanos <= 150_000_000), characters)
+
     def test_the_price_and_the_estimate(self) -> None:
         self.assertEqual(g.Usage(1_000_000, 1_000_000, 1_000_000).nanos, 12_200_000_000)
         self.assertEqual([g.tokens_of(n) for n in (0, 1, 32, 33, 3200)], [0, 1, 10, 11, 1000])
@@ -246,6 +252,14 @@ class RetryTests(Case):
         script = Script(failure(g.FATAL, "401 unauthorized"))
         report = self.author(script).run([brief()])
         self.assertEqual((report.status, len(script.prompts), self.waits), (ka.REFUSED, 1, []))
+
+    def test_a_transport_that_raises_is_charged_a_whole_allowance(self) -> None:
+        def broken(prompt: str) -> ka.CallResult:
+            raise OSError("the disk is full")
+        author = self.author(Script(broken))
+        with self.assertRaises(OSError):
+            author.run([brief()])
+        self.assertEqual(author.ledger.spent, g.CUT_OFF_CALL)
 
     def test_a_timeout_is_paid_for(self) -> None:
         script = Script(failure(g.TRANSIENT, "the call took too long"), good)
@@ -393,7 +407,7 @@ class SessionTests(Case):
 
     @staticmethod
     def record(**usage) -> dict:
-        return {"type": "usage.record", "usage": {"inputOther": 100, "output": 7, "inputCacheRead": 40, "inputCacheCreation": 0, **usage}}
+        return {"type": "usage.record", "model": g.AUTHOR_ALIAS, "usage": {"inputOther": 100, "output": 7, "inputCacheRead": 40, "inputCacheCreation": 0, **usage}}
 
     def test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted(self) -> None:
         loop = {"type": "context.append_loop_event", "event": {"model": "k3.1-pro", "usage": {"inputOther": 100, "output": 7},
@@ -406,6 +420,13 @@ class SessionTests(Case):
         self.assertEqual([path.name for path in (self.root / "home/sessions").iterdir()], ["wd_somebody-else_0123"])
         self.assertTrue((other / "wire.jsonl").is_file(), "another session was touched")
 
+    def test_the_model_is_read_from_the_usage_record_too(self) -> None:
+        self.session(self.record())
+        self.assertEqual(ka.take_session(self.root / "home", self.NAME)["resolved_model_id"], g.AUTHOR_ALIAS)
+        self.session({**self.record(), "model": "kimi-code/kimi-for-coding"}, self.record())
+        self.assertEqual(ka.take_session(self.root / "home", self.NAME)["resolved_model_id"], "kimi-code/kimi-for-coding",
+                         "one record of another model is not hidden by a later one")
+
     def test_one_unreadable_record_makes_the_tokens_unknown(self) -> None:
         self.session(self.record(), self.record(output="7"))
         self.assertIsNone(ka.take_session(self.root / "home", self.NAME)["usage"])
@@ -416,15 +437,55 @@ class SessionTests(Case):
             with self.assertRaises(ka.AuthoringError):
                 ka.take_session(self.root, name)
 
-    def test_a_call_at_another_effort_is_refused_and_still_counted(self) -> None:
+    def live(self, *events, code: int = 0, err: str = "", **extra) -> ka.RunReport:
+        """Run one brief through the live transport, with a program that leaves the given session events.
+
+        ``self.results`` keeps what the transport returned.
+        """
+        self.results = []
         def run(command, **options):
-            self.session({"type": "profile.bind", "thinkingEffort": "max"}, self.record(), name=Path(options["cwd"]).name)
-            return subprocess.CompletedProcess(command, 0, stream("ANSWER"), "")
+            if events:
+                self.session(*events, name=Path(options["cwd"]).name)
+            return subprocess.CompletedProcess(command, code, stream({"ART-01": narrative()}, **extra), err)
+        def kept(prompt: str, seconds: int) -> ka.CallResult:
+            self.results.append(call(prompt, seconds))
+            got = self.results[-1]
+            self.assertTrue(got.failure or got.resolved_model_id in g.AUTHOR_NAMES, "an answer of another model was let through")
+            return got
         environ = {"KIMI_CODE_HOME": str(self.root / "home")}
         with mock.patch.object(ka, "_find_cli", return_value="kimi"), mock.patch.object(subprocess, "run", run):
-            report = self.author(ka.live_transport(allow_live=True, environ=environ)).run([brief()])
+            call = ka.live_transport(allow_live=True, environ=environ)
+            report = self.author(kept).run([brief()])
+        self.assertEqual(list((self.root / "home").glob("sessions/*")), [], "a session was left behind")
+        return report
+
+    def test_a_call_at_another_effort_is_refused_and_still_counted(self) -> None:
+        report = self.live({"type": "profile.bind", "thinkingEffort": "max"}, self.record())
         self.assertEqual((report.status, report.spent, report.narratives), (ka.REFUSED, g.Usage(100, 40, 7), {}))
-        self.assertEqual(list((self.root / "home/sessions").iterdir()), [])
+
+    def test_an_answer_of_another_model_is_refused_and_still_counted(self) -> None:
+        bound = {"type": "profile.bind", "thinkingEffort": "high"}
+        report = self.live(bound, self.record())
+        self.assertEqual((report.status, report.provenance["ART-01"]["resolved_model_id"]), (ka.COMPLETE, g.AUTHOR_ALIAS))
+        for number, name in enumerate(("kimi-code/kimi-for-coding", "k3.1-pro-highspeed", "K3.1-PRO")):
+            self.root = self.root / str(number)
+            report = self.live(bound, {**self.record(), "model": name})
+            self.assertEqual((report.status, report.spent, report.narratives), (ka.REFUSED, g.Usage(100, 40, 7), {}), name)
+        self.root = self.root / "stream"
+        report = self.live(bound, self.record(), model="kimi-for-coding")
+        self.assertEqual((report.status, report.narratives), (ka.REFUSED, {}), "the answer itself names another model")
+
+    def test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge(self) -> None:
+        for number, events in enumerate(((), (self.record(),), ({"type": "profile.bind", "thinkingEffort": "high"},))):
+            self.root = self.root / str(number)
+            report = self.live(*events)
+            self.assertEqual((report.status, report.narratives), (ka.REFUSED, {}), events)
+            self.assertEqual(report.spent, g.Usage(100, 40, 7) if number == 1 else g.CUT_OFF_CALL, events)
+
+    def test_a_failed_call_that_was_thinking_is_charged(self) -> None:
+        thought = {"type": "context.append_loop_event", "event": {"parts": [{"think": "the quota of the unit"}]}}
+        report = self.live(thought, code=1, err="quota exceeded")
+        self.assertEqual((report.status, report.spent), (ka.RESUME_LATER, g.CUT_OFF_CALL))
 
 
 class HiddenLedgerTests(Case):
@@ -620,7 +681,7 @@ class LiveCallTests(Case):
                 ka.live_transport(allow_live=True, model="kimi-code/k3", environ={})
 
     def test_the_command_has_no_tools_no_skills_and_a_fixed_effort(self) -> None:
-        seen = {}
+        seen, home = {}, self.root / "home"
         def run(command, **options):
             seen.update(command=command, options=options)
             folder = Path(command[command.index("--file") + 1]).parent
@@ -628,16 +689,22 @@ class LiveCallTests(Case):
             seen["prompt"] = (folder / "prompt.txt").read_text()
             seen["agent"] = (folder / "author.md").read_text()
             seen["skills"] = os.listdir(command[command.index("--skills-dir") + 1])
+            folder = home / "sessions" / f"wd_{Path(options['cwd']).name}_01" / "s"
+            folder.mkdir(parents=True)
+            (folder / "wire.jsonl").write_text(json.dumps({"type": "profile.bind", "thinkingEffort": "high"}) + "\n"
+                                               + json.dumps(SessionTests.record()))
             return subprocess.CompletedProcess(command, 0, stream("ANSWER"), "")
-        environ = {"PATH": "/bin", "KIMI_MODEL_NAME": "other", "KIMI_MODEL_THINKING_EFFORT": "max", "KIMI_CODE_INFINITE_RETRY": "1"}
+        environ = {"PATH": "/bin", "KIMI_CODE_HOME": str(home), "KIMI_MODEL_NAME": "other", "KIMI_MODEL_THINKING_EFFORT": "max", "KIMI_CODE_INFINITE_RETRY": "1"}
         with mock.patch.object(ka, "_find_cli", return_value="kimi"), mock.patch.object(subprocess, "run", run):
             got = ka.live_transport(allow_live=True, environ=environ)("the prompt", 77)
+        self.assertEqual((got.failure, got.usage), ("", g.Usage(100, 40, 7)))
         self.assertEqual((got.text, seen["prompt"], seen["skills"], seen["options"]["timeout"]), ("ANSWER", "the prompt", [], 77))
         self.assertNotIn("the prompt", seen["command"])
         self.assertEqual(seen["command"][seen["command"].index("-m") + 1], g.AUTHOR_ALIAS)
         self.assertIn("\ntools: []\n", seen["agent"])
         self.assertEqual({name: value for name, value in seen["options"]["env"].items() if name.startswith("KIMI")},
-                         {"KIMI_MODEL_THINKING_EFFORT": "high", "KIMI_LOOP_MAX_ATTEMPTS_PER_STEP": "1",
+                         {"KIMI_CODE_HOME": str(home), "KIMI_MODEL_MAX_COMPLETION_TOKENS": str(g.output_limit(len("the prompt"))),
+                          "KIMI_MODEL_THINKING_EFFORT": "high", "KIMI_LOOP_MAX_ATTEMPTS_PER_STEP": "1",
                           "KIMI_LOOP_MAX_STEPS_PER_TURN": "1", "KIMI_DISABLE_TELEMETRY": "1"})
         self.assertFalse(seen["folder"].exists(), "the folder of the call was left behind")
 
@@ -647,10 +714,20 @@ class LiveCallTests(Case):
         def late(command, **options):
             raise subprocess.TimeoutExpired(command, 1)
         with mock.patch.object(ka, "_find_cli", return_value="kimi"):
-            call = ka.live_transport(allow_live=True, environ={})
+            call = ka.live_transport(allow_live=True, environ={"KIMI_CODE_HOME": str(self.root / "home")})
             for run, kind in ((result(1, "HTTP 429"), g.RATE_LIMITED), (result(1, "quota used up"), g.WINDOW_EXHAUSTED), (late, g.TRANSIENT)):
                 with mock.patch.object(subprocess, "run", run):
-                    self.assertEqual(call("x", 1).failure, kind)
+                    got = call("x", 1)
+                    self.assertEqual((got.failure, got.usage), (kind, g.CUT_OFF_CALL if run is late else None))
+
+    def test_a_long_prompt_is_not_sent(self) -> None:
+        script = Script(good)
+        long = brief()
+        long["knowledge_state"]["table_rows"] = [{"note": "word " * 25_000}]
+        report = self.author(script).run([long])
+        self.assertEqual((report.status, script.prompts, report.spent.tokens), (ka.INCOMPLETE, [], 0))
+        with self.assertRaisesRegex(ka.AuthoringError, "no room"):
+            ka.cli_environment({}, 0)
 
 
 if __name__ == "__main__":

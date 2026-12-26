@@ -285,7 +285,9 @@ def take_session(home: Path, work_name: str) -> dict[str, Any]:
         raise AuthoringError("Only the session of a call of this module may be read and deleted")
     usages: list[Usage | None] = []
     thoughts: list[str] = []
-    effort = model = None
+    efforts: list[str] = []
+    asked: list[str] = []  # the alias of each usage record
+    answered: list[str] = []  # the name the service gave, when the CLI recorded one
     for folder in sorted((home / "sessions").glob(f"wd_{work_name}_*")):
         for path in sorted(folder.rglob("wire.jsonl")):
             for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -297,14 +299,25 @@ def take_session(home: Path, work_name: str) -> dict[str, Any]:
                     continue
                 if event.get("type") == "usage.record":
                     usages.append(_usage_of(event))
-                elif event.get("type") == "profile.bind" and type(event.get("thinkingEffort")) is str:
-                    effort = event["thinkingEffort"]
+                    asked += _name(event.get("model"))
+                elif event.get("type") == "profile.bind":
+                    efforts += _name(event.get("thinkingEffort"))
                 elif event.get("type") == "context.append_loop_event" and isinstance(event.get("event"), dict):
                     inner = event["event"]
-                    model = inner["model"] if type(inner.get("model")) is str and inner["model"].strip() else model
+                    answered += _name(inner.get("model"))
                     thoughts += [part["think"] for part in _parts(inner) if isinstance(part.get("think"), str)]
         shutil.rmtree(folder)
-    return {"usage": _total(usages), "effort": effort, "resolved_model_id": model, "reasoning": "\n".join(thoughts)}
+    return {"usage": _total(usages), "effort": _odd_one(efforts, lambda name: name == guards.AUTHOR_EFFORT),
+            "resolved_model_id": _odd_one(asked + answered, guards.is_author_model), "reasoning": "\n".join(thoughts)}
+
+
+def _name(value: Any) -> list[str]:
+    return [value.strip()] if isinstance(value, str) and value.strip() else []
+
+
+def _odd_one(names: Sequence[str], expected: Callable[[str], bool]) -> str | None:
+    """Return the first name that is not the expected one, else the last name, else None."""
+    return next((name for name in names if not expected(name)), names[-1] if names else None)
 
 
 def _parts(value: Any) -> Iterable[Mapping[str, Any]]:
@@ -335,12 +348,18 @@ def cli_version() -> str:
     return done.stdout.strip()
 
 
-def cli_environment(base: Mapping[str, str]) -> dict[str, str]:
-    """Fix the effort and stop the CLI from retrying by itself, so each call this module counts is one call."""
+def cli_environment(base: Mapping[str, str], output_tokens: int) -> dict[str, str]:
+    """Fix the effort, cap the output and stop the CLI from retrying by itself, so each counted call is one call.
+
+    The CLI reads an output cap of 0 as no cap, so 0 is refused.
+    """
+    if output_tokens < 1:
+        raise AuthoringError("The prompt leaves no room for an answer")
     kept = {name: value for name, value in base.items() if not name.startswith(("KIMI_MODEL_", "KIMI_LOOP_"))
             and name != "KIMI_CODE_INFINITE_RETRY"}
     return {**kept, "KIMI_MODEL_THINKING_EFFORT": guards.AUTHOR_EFFORT, "KIMI_LOOP_MAX_ATTEMPTS_PER_STEP": "1",
-            "KIMI_LOOP_MAX_STEPS_PER_TURN": "1", "KIMI_DISABLE_TELEMETRY": "1"}
+            "KIMI_LOOP_MAX_STEPS_PER_TURN": "1", "KIMI_MODEL_MAX_COMPLETION_TOKENS": str(output_tokens),
+            "KIMI_DISABLE_TELEMETRY": "1"}
 
 
 def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS,
@@ -364,9 +383,18 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
         found = {name: value for name, value in session.items() if value}
         if result.reasoning and "reasoning" in found:
             found["reasoning"] = result.reasoning + "\n" + found["reasoning"]
+        if result.resolved_model_id and not guards.is_author_model(result.resolved_model_id):
+            found["resolved_model_id"] = result.resolved_model_id
         result = replace(result, **found)
-        if result.effort not in (None, guards.AUTHOR_EFFORT):
-            return replace(result, failure=guards.FATAL, message=f"the call ran at the effort {result.effort}")
+        refused = ""
+        if result.effort != guards.AUTHOR_EFFORT and (result.effort or not result.failure):
+            refused = f"the call ran at the effort {result.effort or 'the CLI did not record'}"
+        elif not guards.is_author_model(result.resolved_model_id) and (result.resolved_model_id or not result.failure):
+            refused = f"the call was answered by {result.resolved_model_id or 'a model the CLI did not record'}"
+        if refused:
+            result = replace(result, failure=guards.FATAL, message=refused)
+        if result.usage is None and (refused or result.reasoning):  # the model ran, and nobody knows for how long
+            result = replace(result, usage=guards.CUT_OFF_CALL)
         return result
 
     def start(prompt: str, timeout_seconds: int, work_name: str) -> CallResult:
@@ -380,11 +408,11 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
             command = [program, "-p", "--file", str(root / "prompt.txt"), "-m", model, "--output-format", "stream-json",
                        "--skills-dir", str(root / "skills"), "--agent-file", str(root / "author.md")]
             try:
-                done = subprocess.run(command, cwd=root / work_name, env=cli_environment(environ), stdin=subprocess.DEVNULL,
+                done = subprocess.run(command, cwd=root / work_name, env=cli_environment(environ, guards.output_limit(len(prompt))), stdin=subprocess.DEVNULL,
                                       capture_output=True, text=True, encoding="utf-8", errors="replace",
                                       timeout=timeout_seconds, check=False)
             except subprocess.TimeoutExpired:
-                return CallResult(failure=guards.TRANSIENT, message="the call took too long")
+                return CallResult(failure=guards.TRANSIENT, message="the call took too long", usage=guards.CUT_OFF_CALL)
         if done.returncode != 0:
             message = (done.stderr or done.stdout)[-2000:]
             return CallResult(failure=guards.failure_class(message, False), message=message)
@@ -573,6 +601,9 @@ class Caller:
     def call(self, prompt: str, report: ChunkReport) -> CallResult | None:
         """Make one call and wait out transient failures. They never change the prompt."""
         failures = 0
+        if guards.output_limit(len(prompt)) < guards.ASSUMED_THINKING_TOKENS:
+            report.stopped = "the prompt leaves too little room for an answer"
+            return None
         while True:
             if self.stopped:
                 report.stopped = f"the run stopped ({self.stopped})"
@@ -580,16 +611,15 @@ class Caller:
             if not self.ledger.open_call():
                 self.halt(CAP_REACHED)
                 continue
-            usage = Usage()
+            usage = guards.CUT_OFF_CALL  # what the call costs if the transport raises
             try:
                 timeout = max(1, min(guards.CALL_TIMEOUT_SECONDS, int(self.ledger.seconds_left())))
-                usage = guards.estimated_usage(len(prompt), 0)  # what the call costs if the transport raises
                 result = self.transport(prompt, timeout)
                 if result.usage is not None:
                     usage = result.usage
                 elif result.failure in (guards.RATE_LIMITED, guards.WINDOW_EXHAUSTED, guards.FATAL):
                     usage = Usage()  # the service refused the call before the model ran
-                elif not result.failure:
+                else:
                     usage = guards.estimated_usage(len(prompt), len(result.text))
             finally:
                 self.ledger.close_call(usage)
@@ -609,11 +639,11 @@ class Caller:
             failures += 1
             report.transient_failures += 1
             wait = guards.backoff_seconds(failures, guards.retry_after_seconds(result.message), self._jitter())
+            if wait is None and result.failure == guards.RATE_LIMITED:
+                self.halt(RESUME_LATER)
+                continue
             if wait is None or guards.chunk_state(report.spent) == "STOP":
-                if result.failure == guards.RATE_LIMITED:
-                    self.halt(RESUME_LATER)
-                    continue
-                report.stopped = "transient failures used up the retries"
+                report.stopped = "transient failures used up the retries" if wait is None else "the chunk used its allowance"
                 return None
             if wait >= self.ledger.seconds_left():
                 self.halt(RESUME_LATER if result.failure == guards.RATE_LIMITED else CAP_REACHED)

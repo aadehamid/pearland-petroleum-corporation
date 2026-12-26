@@ -23,6 +23,7 @@ from generators.v2.kimi_guards import (
     cache_verdict,
     chunk_state,
     may_start_call,
+    output_limit,
     provenance_problems,
     require_author,
     scaled_up,
@@ -40,6 +41,16 @@ _OTHER = {
     "cli_version": "2.12.0", "effective_effort": "max", "prompt_template_version": "v2", "facts_sha256": "b" * 64,
 }
 _NAMES = ("kimi-code/k3.1-pro", *sorted(BLOCKED_ALIASES), "kimi-code/kimi-for-coding", "KIMI-CODE/K3.1-PRO", "")
+
+
+def prop_the_output_cap_keeps_the_allowance(characters: int) -> int:
+    """
+    pre: characters >= 0
+    post: _ >= 0
+    post: _ == 0 or (characters * 10 + 31) // 32 + 2000 + _ <= 35000
+    post: _ == 0 or ((characters * 10 + 31) // 32 + 2000) * 2000 + _ * 10000 <= 150000000
+    """
+    return output_limit(characters)
 
 
 def prop_a_call_starts_only_inside_the_token_cap(given: int, cached: int, output: int, flying: int) -> bool:
