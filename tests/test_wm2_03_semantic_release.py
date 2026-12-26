@@ -1087,7 +1087,7 @@ class AdapterPinTests(unittest.TestCase):
 
 
 class CrosswalkTests(unittest.TestCase):
-    """Crosswalk Assertions resolve a native identifier only when exactly one accepted assertion in force names one reference."""
+    """A native identifier resolves only when its accepted identity assertions in force all name one reference and no conflict is in force."""
 
     SEED = xw.load_seed()
     AT = clocks.utc_z_to_micros("2026-06-14T15:00:00.000000Z")

@@ -700,7 +700,7 @@ ppcs:Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt a sh:NodeShape ;
     rdfs:label "Gate 5: the stored answer is the answer the assertions give"@en ;
     sh:targetClass ppcb:IdentityResolution ;
     sh:sparql [
-        sh:message "The answer is UNRESOLVED although exactly one accepted identity assertion in force names one reference." ;
+        sh:message "The answer is UNRESOLVED although the accepted identity assertions in force all name the same reference and no conflict is in force." ;
         sh:prefixes ppcs: ;
         sh:select """
 

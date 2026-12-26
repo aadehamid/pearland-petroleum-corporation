@@ -1,8 +1,9 @@
 # World Model v2 Crosswalk Assertion seeds (ADR-0097, ADR-0056, WM2-03).
 # The Identity Steward of the simulation reviews this file in Git. Each row is one dated statement that a native
 # identifier of a source system stands for a canonical PPC reference. Nothing here merges two things:
-# integration/v2/crosswalks.py resolves a native identifier only when exactly one ACCEPTED identity assertion in
-# force names one canonical reference, and answers UNRESOLVED otherwise. owl:sameAs is not a mapping relation.
+# integration/v2/crosswalks.py resolves a native identifier only when it has an ACCEPTED identity assertion in force,
+# all of those name the same canonical reference and no CONFLICT is in force, and answers UNRESOLVED otherwise.
+# owl:sameAs is not a mapping relation.
 # Every row is SYNTHETIC. The decision references name decisions of the simulated steward, not of the owner.
 schema_version: 2.0.0
 crosswalk_release_id: xw-2026-12-25.1

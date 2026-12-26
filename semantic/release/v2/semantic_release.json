@@ -141,7 +141,7 @@
   "inputs": {
     "crosswalk_seed": {
       "path": "semantic/crosswalks/v2/crosswalk_assertions.yaml",
-      "sha256": "f5cc367bc1a47c4d03de24df6f46ee96de3b5729e7eeace38e27747ef7b70f3a"
+      "sha256": "19bbc2e40dee834f5025f354397e458fe31797078a63ef7fc567589039df4828"
     },
     "cypher_queries": {
       "access_decisions": "8172117f4a207a4488552a10f9f73c926cfca347be2c75b22ac60470e2102650",
@@ -172,7 +172,7 @@
     },
     "shapes": {
       "path": "semantic/shapes/v2/ppc_bridge.shacl.ttl",
-      "sha256": "7462125705700bf4a2e8a08b7a7034117ae44fab2502920f26a853d5d84a320a"
+      "sha256": "a2360b682339308f0b57fa1d5b3d2f1a73d540b4bd3c150e8126d82269123e89"
     },
     "sparql_queries": {
       "access_decisions": "7b5c08d56ef66c81c3e5dad920b23fc968e03864709635afd25190fdc645f9ac",
