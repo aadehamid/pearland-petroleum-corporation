@@ -46,7 +46,6 @@ REQUIRED = NAMED_BY_THE_ISSUE | {
     "receipt-written-after-the-run-is-let-go",
     "small-number-read-as-a-tag", "digit-that-nobody-reads", "part-of-a-number-cited", "sign-word-with-two-spaces-ignored",
     "end-of-a-tag-dropped", "unit-with-a-letter-not-a-tag", "field-nobody-asked-for-accepted",
-   
     "refusal-hidden-by-the-fifth-failure", "reason-on-the-other-output-ignored", "answer-read-as-a-reason",
     "minus-before-a-word-dropped", "sign-after-an-underscore-dropped", "part-of-a-second-dropped",
     "other-dash-hides-a-token", "invisible-character-accepted",
