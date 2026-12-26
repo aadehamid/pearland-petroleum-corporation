@@ -1,5 +1,5 @@
 check: WM2-KIMI-01/author-tests
-revision: 2c3b68028f9f2534f985d824a696b2b28f18e7de
+revision: e8b376d90706d593863a02dbde3a5aa898346543
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
@@ -156,7 +156,7 @@ test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_
 test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 147 tests in 298.677s
+Ran 147 tests in 312.866s
 
 OK
 

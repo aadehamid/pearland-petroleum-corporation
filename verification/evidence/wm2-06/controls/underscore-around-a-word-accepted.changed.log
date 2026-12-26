@@ -23,6 +23,6 @@ First extra element 0:
 + ['a digit or a punctuation mark in it is not plain, or it has markup'] : The _lot_ is on hold.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.003s
 
 FAILED (failures=1)

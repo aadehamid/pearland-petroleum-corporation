@@ -19,6 +19,6 @@ Items in the second set but not the first:
 Decimal('-8') : minus  8
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

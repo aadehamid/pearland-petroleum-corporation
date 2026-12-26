@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_receipt_tells_why_an_answer_was_asked_for_again (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_why_an_answer_was_asked_for_again) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.079s
+Ran 1 test in 0.084s
 
 OK

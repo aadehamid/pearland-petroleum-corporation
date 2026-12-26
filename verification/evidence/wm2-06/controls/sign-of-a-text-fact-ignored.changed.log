@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: True != False : ('-5.0 C', 'It is 5.0 C.')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

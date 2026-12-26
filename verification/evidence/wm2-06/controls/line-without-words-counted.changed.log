@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: ['a copied line of 83 characters, without a word of planning, without a quotation mark'] is not false : a few words between marks are no thinking
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.013s
 
 FAILED (failures=1)

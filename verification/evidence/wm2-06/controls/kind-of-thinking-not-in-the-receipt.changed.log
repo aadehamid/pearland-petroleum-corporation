@@ -24,6 +24,6 @@ First extra element 0:
 +  'mark'] : a document
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.083s
+Ran 1 test in 0.085s
 
 FAILED (failures=1)

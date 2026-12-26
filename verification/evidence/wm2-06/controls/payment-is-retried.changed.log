@@ -19,6 +19,6 @@ AssertionError: 'WINDOW_EXHAUSTED' != 'FATAL'
  : HTTP 402: quota
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

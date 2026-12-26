@@ -19,6 +19,6 @@ AssertionError: 'WINDOW_EXHAUSTED' != 'TRANSIENT'
  : ('{"role": "assistant", "content": "The lot waits 429 hours in usage window 401."}\n', 'socket closed')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.005s
 
 FAILED (failures=1)

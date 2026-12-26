@@ -22,6 +22,6 @@ AssertionError: {'extrapolation': 'FAIL'} != {'extrapolation': 'NOT_ESTABLISHED'
  : -1.0
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.071s
+Ran 1 test in 0.079s
 
 FAILED (failures=1)

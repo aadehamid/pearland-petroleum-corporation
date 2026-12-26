@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_minus_before_a_word_stays_a_word (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_minus_before_a_word_stays_a_word) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.003s
 
 OK

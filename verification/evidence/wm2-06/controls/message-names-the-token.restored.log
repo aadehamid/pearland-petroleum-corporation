@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_what_came_after_the_cutoff_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_what_came_after_the_cutoff_is_refused) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.006s
 
 OK

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_words_outside_a_closed_quotation_are_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_words_outside_a_closed_quotation_are_thinking) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.003s
 
 OK

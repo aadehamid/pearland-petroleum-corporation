@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 'the answer holds thinking text' not found in ['a digit or a punctuation mark in it is not plain, or it has markup'] : See _facts_to_cite_.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.006s
 
 FAILED (failures=1)

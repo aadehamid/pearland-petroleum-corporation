@@ -17,6 +17,6 @@ AssertionError: Items in the second set but not the first:
 '5a' : Unit 5A
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

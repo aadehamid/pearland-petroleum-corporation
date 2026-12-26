@@ -19,6 +19,6 @@ Items in the second set but not the first:
 'fi_5101_val' : FI_5101_val
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

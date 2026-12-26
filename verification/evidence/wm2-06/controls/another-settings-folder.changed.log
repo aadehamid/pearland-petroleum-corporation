@@ -19,15 +19,15 @@ First differing element 1:
 None
 PosixPath('/private/var/folders/my/ch_k93[51 chars]ode')
 
-  [PosixPath('<tmp>/tmpfa1kerq7/home'),
+  [PosixPath('<tmp>/tmp_j9uompp/home'),
 -  None,
 -  '',
 -  'user/.kimi-code']
-+  PosixPath('<tmp>/tmpfa1kerq7/user/.kimi-code'),
-+  PosixPath('<tmp>/tmpfa1kerq7/user/.kimi-code'),
-+  PosixPath('<tmp>/tmpfa1kerq7/user/.kimi-code')]
++  PosixPath('<tmp>/tmp_j9uompp/user/.kimi-code'),
++  PosixPath('<tmp>/tmp_j9uompp/user/.kimi-code'),
++  PosixPath('<tmp>/tmp_j9uompp/user/.kimi-code')]
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.006s
 
 FAILED (failures=1)
