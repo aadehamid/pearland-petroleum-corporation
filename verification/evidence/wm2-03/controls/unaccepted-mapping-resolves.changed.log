@@ -19,6 +19,6 @@ AssertionError: 'ppc:unit/5A' != 'UNRESOLVED'
  : a mapping with the status 'PROPOSED' resolves
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

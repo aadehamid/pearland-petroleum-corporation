@@ -28,6 +28,6 @@ First extra element 3:
 Diff is 1389 characters long. Set self.maxDiff to None to see it. : a record that took another class
 
 ----------------------------------------------------------------------
-Ran 1 test in 7.981s
+Ran 1 test in 7.849s
 
 FAILED (failures=1)

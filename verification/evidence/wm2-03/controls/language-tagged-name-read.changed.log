@@ -21,6 +21,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : a name with a language tag is taken for the name
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.042s
+Ran 1 test in 0.043s
 
 FAILED (failures=1)

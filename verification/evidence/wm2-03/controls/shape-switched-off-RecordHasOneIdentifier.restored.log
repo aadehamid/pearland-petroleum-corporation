@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__a_record_has_a_class_of_another_namespace (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_record_has_a_class_of_another_namespace) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.077s
+Ran 1 test in 3.010s
 
 OK

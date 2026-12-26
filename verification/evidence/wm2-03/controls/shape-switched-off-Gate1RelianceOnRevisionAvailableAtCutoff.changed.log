@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate1RelianceOnRevisionAvailableAtCutoff'] : pyshacl on: the decision relies on a revision delivered after its cutoff
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.145s
+Ran 1 test in 3.005s
 
 FAILED (failures=1)

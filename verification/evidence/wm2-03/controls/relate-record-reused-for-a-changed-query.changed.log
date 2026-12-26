@@ -18,6 +18,6 @@ AssertionError: {} != {'lot_states': ['the record was made from another text of 
 + {'lot_states': ['the record was made from another text of this query']}
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.098s
+Ran 1 test in 3.096s
 
 FAILED (failures=1)

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_record_the_shapes_accept_under_another_class_stops_the_release (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_the_shapes_accept_under_another_class_stops_the_release) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 17.914s
+Ran 1 test in 18.225s
 
 OK

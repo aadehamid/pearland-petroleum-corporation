@@ -32,6 +32,6 @@ First extra element 2:
 +  'OneValueOneDatatypeOneSpelling'] : pyshacl on: a grant names its person in small letters
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.980s
+Ran 1 test in 3.190s
 
 FAILED (failures=1)

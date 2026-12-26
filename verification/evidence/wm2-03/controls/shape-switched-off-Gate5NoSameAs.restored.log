@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__owl_sameas_links_two_records (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__owl_sameas_links_two_records) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.001s
+Ran 1 test in 3.020s
 
 OK

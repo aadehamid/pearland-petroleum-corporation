@@ -31,6 +31,6 @@ First extra element 1:
 -  'Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt'] : pyshacl on: a conflicting assertion names no reference
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.711s
+Ran 1 test in 3.348s
 
 FAILED (failures=1)

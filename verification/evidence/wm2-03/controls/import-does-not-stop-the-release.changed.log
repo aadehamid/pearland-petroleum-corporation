@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 'owl:imports: ontology: https://ppc.local/ontology/bridge imports https://w3id.org/ds-bp/ontology/' not found in ['manifest: blanket_owl_imports: False was expected'] : an import in the ontology does not stop the release
 
 ----------------------------------------------------------------------
-Ran 1 test in 6.155s
+Ran 1 test in 6.194s
 
 FAILED (failures=1)

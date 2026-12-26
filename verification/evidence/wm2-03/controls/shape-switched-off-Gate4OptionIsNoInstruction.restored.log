@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__an_option_is_typed_as_an_instruction (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_option_is_typed_as_an_instruction) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.038s
+Ran 1 test in 3.052s
 
 OK

@@ -18,6 +18,6 @@ record_classes: 8 rows returned and 7 expected
 record_classes: unexpected row: (OPT-0001 [string], Instruction [string])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.047s
+Ran 1 test in 0.046s
 
 FAILED (failures=1)

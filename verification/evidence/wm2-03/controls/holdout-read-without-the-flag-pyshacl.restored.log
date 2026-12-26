@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__r25_holdout_data_is_readable_without_the_flag (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__r25_holdout_data_is_readable_without_the_flag) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.233s
+Ran 1 test in 3.068s
 
 OK

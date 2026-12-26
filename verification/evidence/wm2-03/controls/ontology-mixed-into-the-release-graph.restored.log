@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_release_graph_holds_the_class_closure_and_infers_nothing_else (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.068s
+Ran 1 test in 0.066s
 
 OK

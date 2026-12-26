@@ -26,6 +26,6 @@ First extra element 1:
 + ['Gate6StoredAnswerIsTheAnswerOfTheGrants', 'RecordIdentifierNamesOneRecord'] : pyshacl on: two Datasets share one identifier
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.116s
+Ran 1 test in 2.967s
 
 FAILED (failures=1)

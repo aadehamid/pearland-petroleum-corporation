@@ -1,6 +1,6 @@
 check: WM2-ONT-01/negative-controls
-revision: 2fba3b972e6ab7c83e506480e4c0da6d0c5314a9
-command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-r39nlyo2/controls --live
+revision: 36fe0d9478c140790d4e386b48a9b7d1b73ab9c3
+command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-3sy0_n3i/controls --live
 relate --version: Relate v1.4.0
 exit code: 0
 --- stdout ---

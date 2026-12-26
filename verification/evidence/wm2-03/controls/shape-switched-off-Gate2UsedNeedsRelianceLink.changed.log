@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate2UsedNeedsRelianceLink'] : pyshacl on: prov:used is stated for a revision the decider could read and did not rely on
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.142s
+Ran 1 test in 3.158s
 
 FAILED (failures=1)

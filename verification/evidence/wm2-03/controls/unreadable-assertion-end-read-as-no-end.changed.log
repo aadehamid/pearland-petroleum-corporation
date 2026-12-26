@@ -21,6 +21,6 @@ AssertionError: 'ppc:unit/5A' != 'UNRESOLVED'
  : an assertion whose validUntilUtc cannot be read resolves
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.074s
+Ran 1 test in 0.077s
 
 FAILED (failures=1)
