@@ -793,6 +793,65 @@ prop_period_outside_the_world_boundary = "b35ee6f9f62704e00a1560aaf5d0bb10568468
 prop_repeated_hour_has_two_buckets_boundary = "f70664d8d3afb7643f33a8b3bd97ba55558ae388851e0b0c41c732b8c07c9e55"
 prop_shift_changes_at_06_and_18 = "64208c1cd17125637268c22967c084adef857f42e8ff6202e05731eb6af1f6fb"
 
+[check_wm2_runtime]
+timeout = 60
+helpers_sha256 = "3d2360c1fb9af4f3c84fc5c4603ade4471209bb3958c6c50eba565d23f721be2"
+allow_inconclusive = []
+
+[check_wm2_runtime.functions]
+prop_a_command_comes_only_from_its_source_domains_boundary = ["(route: int, source: int) -> bool", "pre: 0 <= route <= 8 and 0 <= source <= 8", "post: _ == (source in _ROUTES[route][1])"]
+prop_a_command_goes_only_to_its_target_domain_boundary = ["(route: int, target: int) -> bool", "pre: 0 <= route <= 8 and 0 <= target <= 8", "post: _ == (target == _ROUTES[route][2])"]
+prop_a_gate_takes_only_its_own_kind_of_record_boundary = ["(route: int, gate: int) -> bool", "pre: 0 <= route <= 8 and 0 <= gate <= 3", "post: _ == (gate == _ROUTES[route][3])"]
+prop_a_half_goes_to_the_even_cent = ["(whole: int) -> int", "pre: -400 <= whole <= 400", "post: _ % 2 == 0", "post: _ == whole or _ == whole + 1"]
+prop_a_lane_serves_its_class_and_more_urgent_work_boundary = ["(lane: int, work: int) -> bool", "pre: 0 <= lane <= 5 and 0 <= work <= 5", "post: _ == (work <= lane)"]
+prop_a_scenario_window_is_half_open = ["(at: int, start_minute: int, minutes: int) -> str", "pre: 0 <= start_minute <= 100000 and 1 <= minutes <= 100000", "post: _ == (\"C\" if start_minute * 60000000 <= at < (start_minute + minutes) * 60000000 else \"R\")"]
+prop_credit_limit_boundary = ["(offset: int, has_limit: bool) -> str", "pre: -3 <= offset <= 3", "post: _ == (\"ALLOW\" if has_limit and offset <= 0 else \"DENY\")"]
+prop_credit_override_boundary = ["(ceiling_offset: int, minutes_from_start: int, same_customer: bool) -> str", "pre: -2 <= ceiling_offset <= 2 and -2 <= minutes_from_start <= 62", "post: _ == (\"ALLOW_BY_OVERRIDE\" if same_customer and ceiling_offset >= 0 and 0 <= minutes_from_start < 60 else \"DENY\")"]
+prop_each_kind_of_state_has_one_writer_boundary = ["(kind: int, domain: int) -> bool", "pre: 0 <= kind <= 35 and 0 <= domain <= 8", "post: _ == (domain == _WRITER[kind][1])"]
+prop_energy_tolerance_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 4", "post: __return__"]
+prop_half_even_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 17", "post: __return__"]
+prop_mass_tolerance_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 11", "post: __return__"]
+prop_only_the_four_urgent_classes_interrupt_boundary = ["(arriving: int, working: int) -> bool", "pre: 0 <= arriving <= 5 and 0 <= working <= 5", "post: _ == (arriving <= 3 and working >= 4)"]
+prop_only_the_wait_past_the_free_time_is_chargeable = ["(waited: int, free: int) -> int", "pre: waited >= 0 and free >= 0", "post: _ >= 0", "post: _ == (waited - free if waited > free else 0)"]
+prop_patience_ends_at_its_last_instant = ["(now: int, enqueued: int, has_patience: bool, patience: int) -> bool", "post: _ == (has_patience and now - enqueued >= patience)"]
+prop_periods_close_in_order_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 6", "post: __return__"]
+prop_rounding_moves_an_amount_by_half_a_cent_at_most = ["(numerator: int, denominator: int) -> int", "pre: 1 <= denominator <= 9 and -60 <= numerator <= 60", "post: -denominator <= 2 * (_ * denominator - numerator) <= denominator"]
+prop_the_clock_stops_at_the_earliest_boundary_after_now = ["(now: int, target: int, has_a: bool, a: int, has_b: bool, b: int) -> int", "pre: now < target", "post: now < _ <= target", "post: _ == target or (has_a and _ == a) or (has_b and _ == b)", "post: not (has_a and now < a < _)", "post: not (has_b and now < b < _)"]
+prop_the_envelope_has_exactly_its_fields_boundary = ["(route: int, field: int) -> bool", "pre: 0 <= route <= 8 and 0 <= field <= 8", "post: __return__"]
+prop_the_ledger_moves_by_zero_cents_boundary = ["(before: int, after: int) -> bool", "pre: -2 <= before <= 2 and -2 <= after <= 2", "post: _ == (before != 0 or after != 0)"]
+prop_the_next_grid_point_is_the_first_one_after_now = ["(at: int, one_minute: bool) -> int", "post: at < _", "post: _ - at <= (60000000 if one_minute else 3600000000)", "post: _ % (60000000 if one_minute else 3600000000) == 0"]
+prop_the_queue_order_is_priority_then_time_then_arrival = ["(p1: int, t1: int, n1: int, p2: int, t2: int, n2: int) -> bool", "post: _ == (p1 < p2 or (p1 == p2 and (t1 < t2 or (t1 == t2 and n1 < n2))))"]
+prop_the_start_window_is_half_open = ["(now: int, earliest: int, has_end: bool, end: int) -> bool", "post: _ == (earliest <= now and (not has_end or now < end))"]
+prop_unknown_cost_blocks_the_close_boundary = ["(hold: int, imbalance: int) -> str", "pre: 0 <= hold <= 3 and -2 <= imbalance <= 2", "post: _ == (\"CLOSED\" if hold in (0, 3) and imbalance == 0 else \"BLOCKED\")"]
+prop_whole_cents_are_not_changed = ["(cents: int) -> int", "post: _ == cents"]
+
+[check_wm2_runtime.body_hashes]
+prop_a_command_comes_only_from_its_source_domains_boundary = "d0c30f2aa011dc6eb067e00ba57a9cd65f7061a8826a2b172cc10d5496b43911"
+prop_a_command_goes_only_to_its_target_domain_boundary = "4c7c1eae014cfdaac55aeec1ec3b101c884cababe02b8b29ed7a38b546d73c11"
+prop_a_gate_takes_only_its_own_kind_of_record_boundary = "9db8cb5cc8564b6b7ca2170eab0e4fccaf95da025d756a218ef9f28d6f08f31a"
+prop_a_half_goes_to_the_even_cent = "cc0acf3a46f1708e4876c92e9f513ce01b786a1e6aa23c849a64d1e09bd5f16f"
+prop_a_lane_serves_its_class_and_more_urgent_work_boundary = "478bd5a2d9e87f3e6e6108cc15b0e2db349439fe28014295fcc6214e28a7dc25"
+prop_a_scenario_window_is_half_open = "8e87f77a97d8f2eba6716d1281e81c13f0e4ce9f3f1c47a64a82681502ef60b0"
+prop_credit_limit_boundary = "a04523d9300b4917bf0e08a2054e2c2265434ee44383f5921c1c8fa0f709131a"
+prop_credit_override_boundary = "c179ebc9d23885fa9674aa2d6be14e64ee13b9e58bd59c84b031cdc142a726f9"
+prop_each_kind_of_state_has_one_writer_boundary = "2415a2093f3452a7d441196bb28a2f1829a1a853304c82ab1904420bb3e60508"
+prop_energy_tolerance_boundary = "186ac86adbf4c593f41606e330039bf7536d813ef72e3cac0ce4697f08b21563"
+prop_half_even_boundary = "f80ab1fb129b370a1457d6abd60545bb491a0e1d81c72f9ee1ee1cfc89ada21c"
+prop_mass_tolerance_boundary = "c3f15bdb445b2396da2352cb11add3e39f649b5072d6fe47389de94d0cb4c9be"
+prop_only_the_four_urgent_classes_interrupt_boundary = "aacb37e417a010b4bc488201f3e857fcddb61be5efde5f7bdcbdda24d0d28eda"
+prop_only_the_wait_past_the_free_time_is_chargeable = "909c530ef0f4ebdc2265cc24d398a2e6e004cc243c7933e39a4ebead548991cb"
+prop_patience_ends_at_its_last_instant = "93936fcd47a0604e6778380a6c83ffe32813aa72ed44141dd3b169e7c4ea83dd"
+prop_periods_close_in_order_boundary = "bc35df657dc35a0a0a39a45e29c75225514165602de8372a89b24b87a94b3a06"
+prop_rounding_moves_an_amount_by_half_a_cent_at_most = "7ea04e8de5a7b6d701e58ebbac112ccf2d10528270151ef19e3ad6f68fd5de61"
+prop_the_clock_stops_at_the_earliest_boundary_after_now = "411db276e618c5910400bbcbb6822ad6f356faaf513d3daac0787a721f6d5f82"
+prop_the_envelope_has_exactly_its_fields_boundary = "b6bb0938bb43088ed22f86e70bcc6c139184b34c8d5fa971050083cb012cda5c"
+prop_the_ledger_moves_by_zero_cents_boundary = "6e073a7f19c05b5a807d37d1ee2ae447275416f22299ddceca22ae6a331f600b"
+prop_the_next_grid_point_is_the_first_one_after_now = "c29c8b228d0707949ccc36d1afd8157649120219dcde84eb852cc4510679c512"
+prop_the_queue_order_is_priority_then_time_then_arrival = "5098e3d14eeb97d09aadfdbdc64eb2bf4c49d187f576f8fdb7f1c9e8c872b044"
+prop_the_start_window_is_half_open = "ee984ad5bb773d6ba67c295a8c56af14ea27b81758b9f64c1589cd1019976d0e"
+prop_unknown_cost_blocks_the_close_boundary = "9cf24866fc51f1a8536dd894507cb851b4aa7cdd185007aedbdf1298ff7a7b37"
+prop_whole_cents_are_not_changed = "2fc2ea92a4e518acb53325697583c60891b3432338139b7aa9ecc5b9077cb54a"
+
 [check_wm2_kimi]
 timeout = 60
 helpers_sha256 = "ed3d0b5bd218a5b5f4a2099e66e3cfd64e96881ac36b22525b7f589fefbd87bd"

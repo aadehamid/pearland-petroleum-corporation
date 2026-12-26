@@ -1,0 +1,28 @@
+control: ledger-moves-by-a-cent-at-a-handoff
+claim: The ledger moves by zero cents at a change of tier
+file: integration/v2/fidelity_tiers.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing (tests.test_wm2_04_runtime.FidelityTierTests.test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing) ... FAIL
+
+======================================================================
+FAIL: test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing (tests.test_wm2_04_runtime.FidelityTierTests.test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 923, in test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing
+    self.assertEqual(handoff(**change)["violations"], ["gl_cents"], change)
+AssertionError: Lists differ: [] != ['gl_cents']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'gl_cents'
+
+- []
++ ['gl_cents'] : {'gl_imbalance_before_cents': 1, 'gl_imbalance_after_cents': 0}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

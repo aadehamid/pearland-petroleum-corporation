@@ -1,0 +1,22 @@
+control: half-restored-branch-goes-on
+claim: A companion that cannot be restored stops the Branch
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_a_companion_that_cannot_be_restored_stops_the_branch
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_companion_that_cannot_be_restored_stops_the_branch (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_companion_that_cannot_be_restored_stops_the_branch) ... FAIL
+
+======================================================================
+FAIL: test_a_companion_that_cannot_be_restored_stops_the_branch (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_companion_that_cannot_be_restored_stops_the_branch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 247, in test_a_companion_that_cannot_be_restored_stops_the_branch
+    with self.assertRaisesRegex(sa.RollbackFailure, "differ from their bytes before the command",
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RollbackFailure not raised : a companion that was not restored let the Branch go on
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

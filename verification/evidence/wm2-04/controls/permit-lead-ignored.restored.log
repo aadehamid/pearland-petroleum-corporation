@@ -1,0 +1,13 @@
+control: permit-lead-ignored
+claim: Maintenance waits for its permit lead
+file: integration/v2/resource_queue.py
+stage: restored
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft (tests.test_wm2_04_runtime.ResourceQueueTests.test_maintenance_waits_for_its_permit_lead_and_for_the_daily_cap_of_its_craft) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.043s
+
+OK

@@ -1,0 +1,28 @@
+control: request-no-step-reads-is-not-reported
+claim: The record says when a request that has not left is missing from the requests a step reads
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing) ... FAIL
+
+======================================================================
+FAIL: test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 387, in test_a_step_reads_every_request_that_has_not_left_and_the_record_says_when_one_is_missing
+    self.assertEqual(q.accounting_problems(), ["a request that has not left is missing from the requests a step reads"],
+AssertionError: Lists differ: [] != ['a request that has not left is missing from the requests a step reads']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'a request that has not left is missing from the requests a step reads'
+
+- []
++ ['a request that has not left is missing from the requests a step reads'] : a request no step reads any more was not reported
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

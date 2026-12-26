@@ -1,0 +1,13 @@
+control: fork-shares-the-workforce-slice
+claim: A fork has its own copy of the workforce slice
+file: generators/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.017s
+
+OK

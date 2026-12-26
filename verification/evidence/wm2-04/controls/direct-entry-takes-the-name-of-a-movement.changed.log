@@ -1,0 +1,22 @@
+control: direct-entry-takes-the-name-of-a-movement
+claim: A direct entry does not take the identifier or the key of a movement's entry
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.AmountTests.test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace (tests.test_wm2_04_subledger.AmountTests.test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace) ... FAIL
+
+======================================================================
+FAIL: test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace (tests.test_wm2_04_subledger.AmountTests.test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 273, in test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace
+    with self.assertRaisesRegex(sl.SubledgerError, "belongs to the entry of a movement", msg="a direct entry took the name of a movement"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SubledgerError not raised : a direct entry took the name of a movement
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

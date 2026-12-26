@@ -1,0 +1,22 @@
+control: handoff-record-not-enforced
+claim: A handoff that did not hold stops the run
+file: generators/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_jump_at_a_change_of_tier_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run) ... FAIL
+
+======================================================================
+FAIL: test_a_jump_at_a_change_of_tier_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1090, in test_a_jump_at_a_change_of_tier_stops_the_run
+    with self.assertRaisesRegex(ft.TierHandoffViolation, "mass_kg:TK-301", msg="a tank jumped at the change of tier and the run went on"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: TierHandoffViolation not raised : a tank jumped at the change of tier and the run went on
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+FAILED (failures=1)

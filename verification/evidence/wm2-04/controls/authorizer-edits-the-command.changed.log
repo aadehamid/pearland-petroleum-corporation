@@ -1,0 +1,32 @@
+control: authorizer-edits-the-command
+claim: An authorizer gets its own copy of the command
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_an_authorizer_that_writes_is_undone_and_its_command_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_authorizer_that_writes_is_undone_and_its_command_is_refused (tests.test_wm2_04_runtime.StateAuthorityTests.test_an_authorizer_that_writes_is_undone_and_its_command_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_an_authorizer_that_writes_is_undone_and_its_command_is_refused (tests.test_wm2_04_runtime.StateAuthorityTests.test_an_authorizer_that_writes_is_undone_and_its_command_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 302, in test_an_authorizer_that_writes_is_undone_and_its_command_is_refused
+    self.assertEqual((bus.dispatch(gated)["status"], seen), (sa.APPLIED, ["LOT-1"]), "an authorizer changed the command the handler got")
+AssertionError: Tuples differ: ('APPLIED', ['LOT-2']) != ('APPLIED', ['LOT-1'])
+
+First differing element 1:
+['LOT-2']
+['LOT-1']
+
+- ('APPLIED', ['LOT-2'])
+?                   ^
+
++ ('APPLIED', ['LOT-1'])
+?                   ^
+ : an authorizer changed the command the handler got
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

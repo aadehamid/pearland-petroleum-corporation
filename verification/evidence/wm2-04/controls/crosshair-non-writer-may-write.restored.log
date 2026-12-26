@@ -1,0 +1,74 @@
+control: crosshair-non-writer-may-write
+claim: Each kind of state has one writer
+file: integration/v2/state_authority.py
+stage: restored
+detector: CrossHair check_wm2_runtime prop_each_kind_of_state_has_one_writer_boundary
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_runtime.py:123: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:132: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:133: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:140: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:148: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:156: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:165: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:174: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:183: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:200: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:208: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:216: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:224: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:234: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:249: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:257: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:265: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:273: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:274: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:281: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:288: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:299: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:300: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:301: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:302: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:309: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:310: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:311: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:319: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:327: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:335: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:344: info: Confirmed over all paths.
+
+--- verification.crosshair.report --stdin ---
+<copy>/verification/crosshair/check_wm2_runtime.py:123: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:132: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:133: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:140: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:148: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:156: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:165: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:174: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:183: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:200: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:208: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:216: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:224: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:234: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:249: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:257: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:265: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:273: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:274: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:281: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:288: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:299: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:300: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:301: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:302: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:309: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:310: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:311: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:319: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:327: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:335: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_runtime.py:344: info: Confirmed over all paths.
+CrossHair: 32 confirmed, 0 inconclusive

@@ -1,0 +1,13 @@
+control: tank-moves-while-the-total-holds
+claim: Each tank is held to the mass tolerance at a change of tier
+file: integration/v2/fidelity_tiers.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_jump_at_a_change_of_tier_stops_the_run (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_jump_at_a_change_of_tier_stops_the_run) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK

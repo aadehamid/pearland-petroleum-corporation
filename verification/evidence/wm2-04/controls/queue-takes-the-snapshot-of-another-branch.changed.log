@@ -1,0 +1,22 @@
+control: queue-takes-the-snapshot-of-another-branch
+claim: A resource queue goes back only to a snapshot of its own Branch
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_fork_takes_no_part_of_another_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch) ... FAIL
+
+======================================================================
+FAIL: test_a_fork_takes_no_part_of_another_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_takes_no_part_of_another_branch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1735, in test_a_fork_takes_no_part_of_another_branch
+    with self.assertRaisesRegex(ValueError, "another Branch", msg="a queue took the snapshot of another Branch"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : a queue took the snapshot of another Branch
+
+----------------------------------------------------------------------
+Ran 1 test in 0.077s
+
+FAILED (failures=1)

@@ -1,0 +1,13 @@
+control: edited-payload-keeps-the-chain
+claim: A row whose payload was edited breaks the chain
+file: integration/v2/finance_outbox.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_an_edited_or_missing_row_breaks_the_chain
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_edited_or_missing_row_breaks_the_chain (tests.test_wm2_04_runtime.FinanceOutboxTests.test_an_edited_or_missing_row_breaks_the_chain) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK

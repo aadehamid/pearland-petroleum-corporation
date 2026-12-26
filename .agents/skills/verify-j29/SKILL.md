@@ -41,7 +41,7 @@ uv run --no-project --python 3.12 --with deltalake --with duckdb --with hypothes
 PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python -m crosshair check --report_all --per_condition_timeout=30 verification.crosshair.check_j29_delivery
 
-# 3. Quint / Apalache model check and counterexample mutants (10 specs, 29 mutants)
+# 3. Quint / Apalache model check and counterexample mutants (11 specs, 45 mutants)
 scripts/check_quint.sh
 
 # 4. Saved oracle integrity and J34 model conformance

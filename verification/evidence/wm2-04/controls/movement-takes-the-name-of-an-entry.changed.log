@@ -1,0 +1,22 @@
+control: movement-takes-the-name-of-an-entry
+claim: A movement whose entry identifier is taken is refused before it is recorded
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.AmountTests.test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace (tests.test_wm2_04_subledger.AmountTests.test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace) ... FAIL
+
+======================================================================
+FAIL: test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace (tests.test_wm2_04_subledger.AmountTests.test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 265, in test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace
+    with self.assertRaisesRegex(sl.SubledgerError, "identifier of the movement's entry is taken",
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SubledgerError not raised : a movement was recorded whose entry can never post
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

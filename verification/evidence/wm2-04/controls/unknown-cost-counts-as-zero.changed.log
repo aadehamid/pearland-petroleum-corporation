@@ -1,0 +1,28 @@
+control: unknown-cost-counts-as-zero
+claim: A receipt without a cost is not valued, and an unknown cost is never 0
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.HandLedgerTests.test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close (tests.test_wm2_04_subledger.HandLedgerTests.test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close) ... FAIL
+
+======================================================================
+FAIL: test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close (tests.test_wm2_04_subledger.HandLedgerTests.test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 112, in test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close
+    self.assertEqual((g2["cost_status"], g2["entries"], g2["hold_id"]), ("UNKNOWN_COST", [], "HOLD-G2"),
+AssertionError: Tuples differ: ('VALUED', [], None) != ('UNKNOWN_COST', [], 'HOLD-G2')
+
+First differing element 0:
+'VALUED'
+'UNKNOWN_COST'
+
+- ('VALUED', [], None)
++ ('UNKNOWN_COST', [], 'HOLD-G2') : a receipt without a cost was valued, as if an unknown cost were 0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.020s
+
+FAILED (failures=1)

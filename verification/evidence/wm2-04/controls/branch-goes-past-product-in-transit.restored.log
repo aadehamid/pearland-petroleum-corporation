@@ -1,0 +1,13 @@
+control: branch-goes-past-product-in-transit
+claim: The Branch does not go past an arrival that is not settled
+file: generators/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_paired_transfer_state_and_the_kernel_have_one_clock
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_paired_transfer_state_and_the_kernel_have_one_clock (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_paired_transfer_state_and_the_kernel_have_one_clock) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.024s
+
+OK

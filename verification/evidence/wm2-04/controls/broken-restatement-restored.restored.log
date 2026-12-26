@@ -1,0 +1,13 @@
+control: broken-restatement-restored
+claim: A checkpoint whose queued inputs break a restatement is not restored
+file: generators/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.044s
+
+OK

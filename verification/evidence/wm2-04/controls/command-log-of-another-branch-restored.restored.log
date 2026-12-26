@@ -1,0 +1,13 @@
+control: command-log-of-another-branch-restored
+claim: A command log is restored only on its own Branch
+file: integration/v2/state_authority.py
+stage: restored
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_the_command_log_is_restored_only_from_its_own_canonical_bytes
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_command_log_is_restored_only_from_its_own_canonical_bytes (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_command_log_is_restored_only_from_its_own_canonical_bytes) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

@@ -1,0 +1,37 @@
+control: interrupted-work-misses-its-window
+claim: The window ends with the first start
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_interrupted_work_goes_on_past_its_patience_and_its_window
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_interrupted_work_goes_on_past_its_patience_and_its_window (tests.test_wm2_04_runtime.ResourceQueueTests.test_interrupted_work_goes_on_past_its_patience_and_its_window) ... FAIL
+
+======================================================================
+FAIL: test_interrupted_work_goes_on_past_its_patience_and_its_window (tests.test_wm2_04_runtime.ResourceQueueTests.test_interrupted_work_goes_on_past_its_patience_and_its_window)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 460, in test_interrupted_work_goes_on_past_its_patience_and_its_window
+    self.assertEqual(names(each.events_of("S1")), [
+AssertionError: Lists differ: [('EN[106 chars]00'), ('MISSED_WINDOW', 'S1', '18:00')] != [('EN[106 chars]00'), ('STARTED', 'S1', '18:00'), ('COMPLETED', 'S1', '21:00')]
+
+First differing element 4:
+('MISSED_WINDOW', 'S1', '18:00')
+('STARTED', 'S1', '18:00')
+
+Second list contains 1 additional elements.
+First extra element 5:
+('COMPLETED', 'S1', '21:00')
+
+  [('ENQUEUED', 'S1', '16:00'),
+   ('STARTED', 'S1', '16:00'),
+   ('PREEMPTED', 'S1', '17:00'),
+   ('REQUEUED', 'S1', '17:00'),
+-  ('MISSED_WINDOW', 'S1', '18:00')]
++  ('STARTED', 'S1', '18:00'),
++  ('COMPLETED', 'S1', '21:00')] : work that had started left by its window
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

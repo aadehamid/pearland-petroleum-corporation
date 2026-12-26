@@ -1,0 +1,22 @@
+control: tail-of-another-content-accepted
+claim: A restored outbox row that differs from the recorded one raises RECOVERY_GAP
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_restored_database_without_the_recorded_tail_raises_recovery_gap (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap) ... FAIL
+
+======================================================================
+FAIL: test_a_restored_database_without_the_recorded_tail_raises_recovery_gap (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 768, in test_a_restored_database_without_the_recorded_tail_raises_recovery_gap
+    with self.assertRaisesRegex(fo.RecoveryGap, "is not the row the checkpoint recorded",
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RecoveryGap not raised : a tail row of other content was accepted
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)

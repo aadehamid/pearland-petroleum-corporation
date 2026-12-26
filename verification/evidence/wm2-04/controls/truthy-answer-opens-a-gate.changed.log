@@ -1,0 +1,24 @@
+control: truthy-answer-opens-a-gate
+claim: Only the answer True of the authorizer opens a gate
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_a_gated_command_applies_only_when_its_authorizer_says_true
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_gated_command_applies_only_when_its_authorizer_says_true (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_gated_command_applies_only_when_its_authorizer_says_true) ... FAIL
+
+======================================================================
+FAIL: test_a_gated_command_applies_only_when_its_authorizer_says_true (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_gated_command_applies_only_when_its_authorizer_says_true)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 262, in test_a_gated_command_applies_only_when_its_authorizer_says_true
+    self.assertEqual(bus.dispatch(gated)["status"], sa.REJECTED, f"the authorizer answered {answer!r}")
+AssertionError: 'APPLIED' != 'REJECTED'
+- APPLIED
++ REJECTED
+ : the authorizer answered 1
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

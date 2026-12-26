@@ -39,8 +39,8 @@ echo
 echo "== check guard and pre-push hook =="
 (cd scripts && python3 -m unittest test_tree_state test_pre_push_hook test_check_env)
 python3 -m unittest tests/test_verification_reports.py
-uv run --no-project --with pyyaml --with numpy --with scipy --with deltalake --with duckdb --with pyarrow \
-  python3 -m unittest tests/test_j34_model_conformance.py
+uv run --no-project --with pyyaml --with numpy --with scipy --with deltalake --with duckdb --with pyarrow --with jsonschema --with referencing \
+  --with tzdata python3 -m unittest tests/test_j34_model_conformance.py
 python3 -m unittest tests/test_j36_empirical_readiness.py
 uv run --no-project --with jsonschema --with pyyaml python3 -m unittest tests/test_j36_empirical_readiness.py
 
@@ -121,11 +121,18 @@ uv run --no-project --python 3.12 --with jsonschema --with referencing --with py
   python3 -m scripts.verify_tests v2-authority
 
 echo
+echo "== World Model v2 Branch runtime: single writers, resource queue, subledger, outbox, tiers and negative controls (issue 267) =="
+uv run --no-project --python 3.12 --with jsonschema --with referencing --with pyyaml --with hypothesis --with tzdata --with numpy \
+  --with scipy --with casadi --with deltalake --with duckdb --with pyarrow --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python3 -m scripts.verify_tests v2-runtime
+
+echo
 echo "== World Model v2 Kimi author, budget guards, cache, pilot gates and negative controls (issue 269, offline) =="
 uv run --no-project --python 3.12 --with pyyaml --with numpy --with scipy --with pyomo --with highspy \
   --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python3 -m scripts.verify_tests v2-kimi
 
+echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
 uv run --no-project --with pyyaml python3 -m scripts.verify_tests policy
 

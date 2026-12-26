@@ -65,7 +65,8 @@
             ],
             "requirements": [
               "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
-              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md"
+              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md",
+              "docs/adr/0104-wm2-cost-cap-of-the-full-kimi-run.md"
             ],
             "domain": [
               "fixtures/golden/equinor_crude_assays_vintage.json",
@@ -105,7 +106,8 @@
             "requirements": [
               "docs/adr/0090-crosshair-symbolic-checks-for-pure-contracts.md",
               "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
-              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md"
+              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md",
+              "docs/adr/0104-wm2-cost-cap-of-the-full-kimi-run.md"
             ]
           }
         },
@@ -165,7 +167,8 @@
             ],
             "requirements": [
               "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
-              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md"
+              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md",
+              "docs/adr/0104-wm2-cost-cap-of-the-full-kimi-run.md"
             ],
             "domain": [
               "fixtures/golden/equinor_crude_assays_vintage.json",
@@ -183,7 +186,7 @@
           "scope": "The one pilot of 12 documents and one hidden ledger, capped at 300,000 tokens, 1.00 US dollar and 15 minutes, judged by six gates.",
           "assumptions": [
             "Not run in this change. It waits for the 12 briefs of issue 268, and issue 269 stays open until its receipt is recorded.",
-            "Until it passes, whether the full corpus fits under 22.00 US dollars is not established and no bulk run may start."
+            "Until it passes, whether the full corpus fits under 46.00 US dollars of API-equivalent usage is not established and no bulk run may start."
           ],
           "control_required": false,
           "inputs": {
@@ -221,7 +224,8 @@
             ],
             "requirements": [
               "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
-              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md"
+              "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md",
+              "docs/adr/0104-wm2-cost-cap-of-the-full-kimi-run.md"
             ],
             "domain": [
               "fixtures/golden/equinor_crude_assays_vintage.json",

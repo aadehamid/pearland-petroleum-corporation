@@ -1,0 +1,28 @@
+control: pending-state-changes-at-a-handoff
+claim: The pending state is the same before and after a change of tier
+file: integration/v2/fidelity_tiers.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing (tests.test_wm2_04_runtime.FidelityTierTests.test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing) ... FAIL
+
+======================================================================
+FAIL: test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing (tests.test_wm2_04_runtime.FidelityTierTests.test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 925, in test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing
+    self.assertEqual(handoff(**change)["violations"], ["pending_state"], change)
+AssertionError: Lists differ: [] != ['pending_state']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'pending_state'
+
+- []
++ ['pending_state'] : {'pending_after_sha256': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

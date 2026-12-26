@@ -1,0 +1,13 @@
+control: scenario-window-closed-interval
+claim: Tier C runs inside a half-open scenario window
+file: integration/v2/fidelity_tiers.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside (tests.test_wm2_04_runtime.FidelityTierTests.test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

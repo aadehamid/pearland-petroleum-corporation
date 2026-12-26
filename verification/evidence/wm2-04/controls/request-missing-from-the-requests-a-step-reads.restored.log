@@ -1,0 +1,13 @@
+control: request-missing-from-the-requests-a-step-reads
+claim: A request that has not left is among the requests a step reads
+file: integration/v2/resource_queue.py
+stage: restored
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_requests_are_served_by_priority_then_arrival_time_then_arrival_number
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_requests_are_served_by_priority_then_arrival_time_then_arrival_number (tests.test_wm2_04_runtime.ResourceQueueTests.test_requests_are_served_by_priority_then_arrival_time_then_arrival_number) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

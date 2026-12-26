@@ -1,0 +1,13 @@
+control: inherited-entry-refused-on-a-fork
+claim: An entry a fork already holds keeps the outbox row it has
+file: generators/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_entry_a_fork_inherited_keeps_the_outbox_row_it_has) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.015s
+
+OK
