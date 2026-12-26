@@ -11,7 +11,7 @@ test_an_option_is_neither_an_instruction_nor_a_decision (tests.test_wm2_03_seman
 FAIL: test_an_option_is_neither_an_instruction_nor_a_decision (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_an_option_is_neither_an_instruction_nor_a_decision)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1210, in test_an_option_is_neither_an_instruction_nor_a_decision
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1245, in test_an_option_is_neither_an_instruction_nor_a_decision
     self.assertEqual(found, [], "; ".join(found))
 AssertionError: Lists differ: ['Option is not disjoint with Instruction'[36 chars]ion'] != []
 

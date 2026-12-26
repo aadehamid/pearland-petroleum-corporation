@@ -11,12 +11,12 @@ test_every_gate_passed_and_the_committed_manifest_is_the_one_the_build_gives (te
 FAIL: test_every_gate_passed_and_the_committed_manifest_is_the_one_the_build_gives (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_every_gate_passed_and_the_committed_manifest_is_the_one_the_build_gives)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1681, in test_every_gate_passed_and_the_committed_manifest_is_the_one_the_build_gives
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1816, in test_every_gate_passed_and_the_committed_manifest_is_the_one_the_build_gives
     self.assertEqual(manifest, json.loads(sr.json_text(self.built["manifest"])), "the committed manifest is stale")
 AssertionError: {'bla[6429 chars]: 1031}}, 'property_id': 'WM2-ONT-01', 'proven[649 chars].1'}} != {'bla[6429 chars]: 1030}}, 'property_id': 'WM2-ONT-01', 'proven[649 chars].1'}}
 Diff is 10051 characters long. Set self.maxDiff to None to see it. : the committed manifest is stale
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.530s
+Ran 1 test in 3.423s
 
 FAILED (failures=1)

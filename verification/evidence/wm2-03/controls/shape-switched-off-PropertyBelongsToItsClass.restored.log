@@ -1,0 +1,13 @@
+control: shape-switched-off-PropertyBelongsToItsClass
+claim: A record that states what the rules of another class read is reported by the shape PropertyBelongsToItsClass
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_reader_owns_a_data_product_that_is_typed_as_a_concept
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__the_reader_owns_a_data_product_that_is_typed_as_a_concept (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_reader_owns_a_data_product_that_is_typed_as_a_concept) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 4.132s
+
+OK

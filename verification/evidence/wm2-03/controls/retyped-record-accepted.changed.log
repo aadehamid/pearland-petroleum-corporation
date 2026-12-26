@@ -1,0 +1,33 @@
+control: retyped-record-accepted
+claim: No record leaves the rules of its class by taking another class
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class)
+The two classes that ask least of a record. The record of the whole sweep holds all pairs of classes. ... FAIL
+
+======================================================================
+FAIL: test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class)
+The two classes that ask least of a record. The record of the whole sweep holds all pairs of classes.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1640, in test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class
+    self.assertEqual(sorted([own, other] for own, other, shapes in verdicts if not shapes), RETYPED_AND_ACCEPTED,
+AssertionError: Lists differ: [['AssayResult', 'Concept'], ['AssayResult',[474 chars]on']] != [['PotentialExposure', 'Concept'], ['Potenti[18 chars]on']]
+
+First differing element 0:
+['AssayResult', 'Concept']
+['PotentialExposure', 'Concept']
+
+First list contains 15 additional elements.
+First extra element 2:
+['Concept', 'Option']
+
+Diff is 644 characters long. Set self.maxDiff to None to see it. : a record that took another class
+
+----------------------------------------------------------------------
+Ran 1 test in 8.110s
+
+FAILED (failures=1)

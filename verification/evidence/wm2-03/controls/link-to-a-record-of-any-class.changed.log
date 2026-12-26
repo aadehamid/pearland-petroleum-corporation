@@ -1,0 +1,29 @@
+control: link-to-a-record-of-any-class
+claim: A produced product is a Data Product Binding, so the rules of gate 7 read it
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph)
+A property without a line could be stated under a class whose rules no engine applies. ... FAIL
+
+======================================================================
+FAIL: test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph)
+A property without a line could be stated under a class whose rules no engine applies.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1312, in test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
+    self.assertEqual(sorted(links - never), sorted(objects), "a link has no class of the record it points at")
+AssertionError: Lists differ: [rdfl[1157 chars]mes'), rdflib.term.URIRef('https://w3id.org/ds[19 chars]es')] != [rdfl[1157 chars]mes')]
+
+First list contains 1 additional elements.
+First extra element 17:
+rdflib.term.URIRef('https://w3id.org/ds-bp/ontology/produces')
+
+Diff is 1489 characters long. Set self.maxDiff to None to see it. : a link has no class of the record it points at
+
+----------------------------------------------------------------------
+Ran 1 test in 0.026s
+
+FAILED (failures=1)

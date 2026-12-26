@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.519s
+Ran 1 test in 3.785s
 
 OK

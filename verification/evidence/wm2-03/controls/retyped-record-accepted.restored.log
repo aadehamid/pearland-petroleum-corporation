@@ -1,0 +1,14 @@
+control: retyped-record-accepted
+claim: No record leaves the rules of its class by taking another class
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class)
+The two classes that ask least of a record. The record of the whole sweep holds all pairs of classes. ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 12.770s
+
+OK

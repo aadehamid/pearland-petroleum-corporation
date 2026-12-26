@@ -11,7 +11,7 @@ test_the_python_rule_of_wm2_02_gives_the_same_release_answers (tests.test_wm2_03
 FAIL: test_the_python_rule_of_wm2_02_gives_the_same_release_answers (tests.test_wm2_03_semantic_release.GateTests.test_the_python_rule_of_wm2_02_gives_the_same_release_answers)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1352, in test_the_python_rule_of_wm2_02_gives_the_same_release_answers
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1430, in test_the_python_rule_of_wm2_02_gives_the_same_release_answers
     self.assertEqual(set(sr.release_issuer_roles(graph)), set(roles), "the scenario and the workforce slice name other issuer roles")
 AssertionError: Items in the first set but not the second:
 'Shift Supervisor'
@@ -19,6 +19,6 @@ Items in the second set but not the first:
 'Lab Coordinator' : the scenario and the workforce slice name other issuer roles
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.089s
+Ran 1 test in 0.088s
 
 FAILED (failures=1)

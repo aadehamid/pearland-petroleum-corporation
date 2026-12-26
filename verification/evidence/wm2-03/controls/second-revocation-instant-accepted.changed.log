@@ -11,10 +11,10 @@ test_pyshacl__a_release_authorization_in_force_holds_two_revocation_recording_in
 FAIL: test_pyshacl__a_release_authorization_in_force_holds_two_revocation_recording_instants (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_release_authorization_in_force_holds_two_revocation_recording_instants)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1605, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1740, in <lambda>
     setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1523, in shapes_report
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1658, in shapes_report
     self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 AssertionError: Lists differ: ['OneValueOneDatatypeOneSpelling'] != ['Gate3ReleaseAuthorizationShape', 'OneValueOneDatatypeOneSpelling']
 
@@ -30,6 +30,6 @@ First extra element 1:
 + ['Gate3ReleaseAuthorizationShape', 'OneValueOneDatatypeOneSpelling'] : pyshacl on: a Release Authorization in force holds two revocation recording instants
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.547s
+Ran 1 test in 3.717s
 
 FAILED (failures=1)

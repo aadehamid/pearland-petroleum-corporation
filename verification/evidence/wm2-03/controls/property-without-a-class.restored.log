@@ -1,0 +1,14 @@
+control: property-without-a-class
+claim: The class table has a line for the owning process of a data product
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph)
+A property without a line could be stated under a class whose rules no engine applies. ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.068s
+
+OK

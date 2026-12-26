@@ -1,0 +1,23 @@
+control: property-of-one-class-too-many
+claim: The class table allows no class that no record shows
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph)
+A property without a line could be stated under a class whose rules no engine applies. ... FAIL
+
+======================================================================
+FAIL: test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph)
+A property without a line could be stated under a class whose rules no engine applies.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1324, in test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
+    self.assertEqual(unused, CLASSES_THE_SCENARIO_DOES_NOT_SHOW, "a class of the table that the sound graph does not show")
+AssertionError: {('aboutDataProduct', 'QuantifiedImpact')[156 chars]ng')} != frozenset({('aboutDataProduct', 'Quantifi[137 chars]g')}) : a class of the table that the sound graph does not show
+
+----------------------------------------------------------------------
+Ran 1 test in 0.077s
+
+FAILED (failures=1)

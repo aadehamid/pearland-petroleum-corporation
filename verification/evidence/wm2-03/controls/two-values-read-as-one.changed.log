@@ -13,7 +13,7 @@ FAIL: test_the_python_rules_read_the_graph_and_fail_closed (tests.test_wm2_03_se
 A record the rules cannot read gives no access, no identity and no release, and raises nothing.
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1377, in test_the_python_rules_read_the_graph_and_fail_closed
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1455, in test_the_python_rules_read_the_graph_and_fail_closed
     self.assertEqual(sr.access_answer(changed(also("access-probe/P6-01", "atUtc", later)), probe), "DENY",
 AssertionError: 'ALLOW' != 'DENY'
 - ALLOW
@@ -21,6 +21,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : a probe asked at two instants is answered at one of them
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.034s
+Ran 1 test in 0.036s
 
 FAILED (failures=1)

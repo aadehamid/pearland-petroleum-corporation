@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: ['record_classes'] is not false : Relate returns other rows than the recorded ones for: record_classes
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.332s
+Ran 1 test in 0.959s
 
 FAILED (failures=1)

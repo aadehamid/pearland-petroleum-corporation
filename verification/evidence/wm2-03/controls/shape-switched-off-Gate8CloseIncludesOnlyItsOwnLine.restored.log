@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__an_entry_of_a_fork_leaks_into_the_close_of_its_parent (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_entry_of_a_fork_leaks_into_the_close_of_its_parent) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.563s
+Ran 1 test in 3.218s
 
 OK

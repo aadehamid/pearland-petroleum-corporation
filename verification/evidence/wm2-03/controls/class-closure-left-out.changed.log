@@ -11,7 +11,7 @@ test_the_release_graph_holds_the_class_closure_and_infers_nothing_else (tests.te
 FAIL: test_the_release_graph_holds_the_class_closure_and_infers_nothing_else (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1274, in test_the_release_graph_holds_the_class_closure_and_infers_nothing_else
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1352, in test_the_release_graph_holds_the_class_closure_and_infers_nothing_else
     self.assertEqual(sorted(expected - inferred), [], "the class closure is missing")
 AssertionError: Lists differ: [(rdflib.term.URIRef('https://ppc.local/id[5690 chars]y'))] != []
 
@@ -22,6 +22,6 @@ First extra element 0:
 Diff is 6061 characters long. Set self.maxDiff to None to see it. : the class closure is missing
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.065s
+Ran 1 test in 0.064s
 
 FAILED (failures=1)

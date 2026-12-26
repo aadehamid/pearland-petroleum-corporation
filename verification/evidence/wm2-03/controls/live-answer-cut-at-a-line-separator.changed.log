@@ -36,6 +36,6 @@ Traceback (most recent call last):
 AssertionError: the answer of Relate is cut at a line separator inside a text: Unterminated string starting at: line 1 column 10 (char 9)
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.594s
+Ran 1 test in 3.836s
 
 FAILED (failures=1)

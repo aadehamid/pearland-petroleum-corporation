@@ -11,7 +11,7 @@ test_nothing_imports_the_upstream_ontology (tests.test_wm2_03_semantic_release.A
 FAIL: test_nothing_imports_the_upstream_ontology (tests.test_wm2_03_semantic_release.AdapterPinTests.test_nothing_imports_the_upstream_ontology)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1049, in test_nothing_imports_the_upstream_ontology
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1084, in test_nothing_imports_the_upstream_ontology
     self.assertEqual(list(graph.triples((None, OWL.imports, None))), [], f"{path.name} imports an ontology")
 AssertionError: Lists differ: [(rdflib.term.URIRef('https://ppc.local/on[129 chars]/'))] != []
 

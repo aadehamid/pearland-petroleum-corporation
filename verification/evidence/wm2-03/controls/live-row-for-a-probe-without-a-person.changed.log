@@ -43,7 +43,7 @@ FAIL: test_3_relate_returns_the_recorded_rows_of_every_broken_gate (tests.test_w
 Traceback (most recent call last):
   File "<copy>/tests/test_wm2_03_relate_live.py", line 86, in test_3_relate_returns_the_recorded_rows_of_every_broken_gate
     self.assertEqual(live, recorded, "Relate does not return the recorded rows of the broken gates")
-AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32034 chars]{}}}} != {'engine': 'Relate', 'fixtures': {'QUALITY_[32015 chars]35b'}
+AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32827 chars]{}}}} != {'engine': 'Relate', 'fixtures': {'QUALITY_[32808 chars]35b'}
   {'engine': 'Relate',
    'fixtures': {'QUALITY_HOLD is cleared on a lot whose Release Authorization was revoked': {'changed_rows': {'lot_states': [['LOT-44',
                                                                                                                               'QUALITY_HOLD',
@@ -174,6 +174,8 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32034 chars]{}}}} !=
                                                           'cypher_seed_sha256': 'd3b4b73478725deea42323958fae3eaa3066a7095ef67406904dcc43cab2a78d'},
                 'a Dataset identifier is written in capital letters': {'changed_rows': {},
                                                                        'cypher_seed_sha256': 'de411b273b23afca5b18ce284e0756576635802e6e84092c8ad0fb44124fd260'},
+                'a Lot implements an Option': {'changed_rows': {},
+                                               'cypher_seed_sha256': '44302549903700ac4d1356e96705715530f081a769c7c068f082adac9edc0af2'},
                 'a Lot is asked about at two instants': {'changed_rows': {},
                                                          'cypher_seed_sha256': 'd3253f3a9c6eea80a227dd77d8fd70a77e5ce871259e3cbfd39e7afc605095aa'},
                 'a Potential Exposure carries an amount': {'changed_rows': {'exposure_and_impact': [['EXP-0001',
@@ -293,6 +295,24 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32034 chars]{}}}} !=
                                                                                             'P1',
                                                                                             'NaN']]},
                                                      'cypher_seed_sha256': '57232086c76d146552255a5d3f07cdb7339ce9c84d6f5eebdc770201a9c1d8a5'},
+                'a data product typed as an Option is produced and consumed': {'changed_rows': {'data_product_placements': [],
+                                                                                                'record_classes': [['DEC-0001',
+                                                                                                                    'Decision'],
+                                                                                                                   ['DP-PHYSICAL-MOVEMENT',
+                                                                                                                    'Option'],
+                                                                                                                   ['INS-0001',
+                                                                                                                    'Instruction'],
+                                                                                                                   ['INS-0002',
+                                                                                                                    'Instruction'],
+                                                                                                                   ['INS-0003',
+                                                                                                                    'Instruction'],
+                                                                                                                   ['INS-0004',
+                                                                                                                    'Instruction'],
+                                                                                                                   ['OPT-0001',
+                                                                                                                    'Option'],
+                                                                                                                   ['OPT-0002',
+                                                                                                                    'Option']]},
+                                                                               'cypher_seed_sha256': 'ba272991b57dafe59c1331be60b361ae78fbf49366861a2aaa586a85620b91c8'},
                 'a dataset has no data split': {'changed_rows': {'access_decisions': [['P6-01',
                                                                                        'ALLOW'],
                                                                                       ['P6-02',
@@ -1246,6 +1266,8 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32034 chars]{}}}} !=
                                                             'cypher_seed_sha256': 'f45ababa4399b8396882798e9e808c50ca7fef2340fecbe4d586be0d2ae57007'},
                 'the process that consumes a data product is named as its owner': {'changed_rows': {},
                                                                                    'cypher_seed_sha256': 'e175440c67c0b0632d11a821aafbac6736618092ef25bc812e535dfd3f72b265'},
+                'the reader owns a data product that is typed as a concept': {'changed_rows': {'data_product_placements': []},
+                                                                              'cypher_seed_sha256': '3c9e15b38d7fbe59b503aa0bddde9e0943e8946aa934d57646c5526668bf5c17'},
                 'the reliance was recorded one microsecond after the cutoff': {'changed_rows': {'revision_states': [['DEC-0001',
                                                                                                                      'REV-A1',
                                                                                                                      'ACCESSIBLE_NOT_RELIED_ON'],
@@ -1351,7 +1373,7 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32034 chars]{}}}} !=
 -  'query_sha256': {'access_decisions': '8a3f51a7d5baaaa464ab66365806413e0e35a00c04036b9f55c7002c391e0dbe',
 +  'query_sha256': {'access_decisions': '66dd09ac4b96075d63ff421c2c548435be70ddd788aa70a5cac333506b4468ea',
                     'close_entries': '45ce9d613dc1fa0bec2880c9b73dfbbd1b3542ac7600de2615b924dff40b2dde',
-                    'data_product_placements': '8e4daa87249245440628b09cb765fbf5f11bae5e0afdf9959272cb3f09835816',
+                    'data_product_placements': 'fa941998429dd1b9962eab5894ca10683cc42525f22d2ac573764f7188cb1197',
                     'exposure_and_impact': 'bd847f02b78d24955bf6bdabd602d851f6e4edce34916ef071ae8371b6e07a36',
                     'lot_states': '58bf8c3b884a2b4f99cd7840c776f713bd2590d53373152ae430caa306063da5',
                     'record_classes': 'f99e7653b54cdf78fc7a99096749e22fa2938569a3db823447f66ee6aed579ea',
@@ -1366,6 +1388,6 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32034 chars]{}}}} !=
    'sound_cypher_seed_sha256': '8e8269439af30bff27368e38e158fd3472d7c99164c90983b6c9fe60b1bfd35b'} : Relate does not return the recorded rows of the broken gates
 
 ----------------------------------------------------------------------
-Ran 1 test in 27.809s
+Ran 1 test in 55.760s
 
 FAILED (failures=2)

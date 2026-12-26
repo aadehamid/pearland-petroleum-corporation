@@ -1,0 +1,14 @@
+control: link-to-a-record-of-any-class
+claim: A produced product is a Data Product Binding, so the rules of gate 7 read it
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph)
+A property without a line could be stated under a class whose rules no engine applies. ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.071s
+
+OK

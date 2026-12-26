@@ -2,12 +2,12 @@ control: access-answer-of-any-class
 claim: The answer of an access probe is an Access Decision Record, so its shapes read it
 file: semantic/shapes/v2/ppc_bridge.shacl.ttl
 stage: restored
-detector: tests.test_wm2_03_semantic_release.StoredAnswerTests.test_a_stored_answer_that_was_changed_is_refused
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_stored_access_answer_has_another_class_and_opens_the_hold_out_data
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
 
-test_a_stored_answer_that_was_changed_is_refused (tests.test_wm2_03_semantic_release.StoredAnswerTests.test_a_stored_answer_that_was_changed_is_refused) ... ok
+test_pyshacl__a_stored_access_answer_has_another_class_and_opens_the_hold_out_data (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_stored_access_answer_has_another_class_and_opens_the_hold_out_data) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 12.401s
+Ran 1 test in 3.690s
 
 OK

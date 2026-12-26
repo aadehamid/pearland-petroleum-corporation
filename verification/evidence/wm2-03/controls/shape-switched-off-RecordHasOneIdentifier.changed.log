@@ -11,10 +11,10 @@ test_pyshacl__a_record_has_a_class_of_another_namespace (tests.test_wm2_03_seman
 FAIL: test_pyshacl__a_record_has_a_class_of_another_namespace (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_record_has_a_class_of_another_namespace)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1605, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1740, in <lambda>
     setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1523, in shapes_report
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1658, in shapes_report
     self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 AssertionError: Lists differ: [] != ['RecordHasOneIdentifier']
 
@@ -26,6 +26,6 @@ First extra element 0:
 + ['RecordHasOneIdentifier'] : pyshacl on: a record has a class of another namespace
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.465s
+Ran 1 test in 3.875s
 
 FAILED (failures=1)

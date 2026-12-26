@@ -11,10 +11,10 @@ test_pyshacl__a_grant_names_its_person_in_small_letters (tests.test_wm2_03_seman
 FAIL: test_pyshacl__a_grant_names_its_person_in_small_letters (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_grant_names_its_person_in_small_letters)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1605, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1740, in <lambda>
     setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1523, in shapes_report
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1658, in shapes_report
     self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 AssertionError: Lists differ: ['Gat[53 chars]nswerIsTheAnswerOfTheGrants'] != ['Gat[53 chars]nswerIsTheAnswerOfTheGrants', 'OneValueOneDatatypeOneSpelling']
 
@@ -32,6 +32,6 @@ First extra element 2:
 +  'OneValueOneDatatypeOneSpelling'] : pyshacl on: a grant names its person in small letters
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.534s
+Ran 1 test in 4.205s
 
 FAILED (failures=1)

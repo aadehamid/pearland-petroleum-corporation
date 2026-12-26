@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__a_record_states_a_property_no_engine_reads (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_record_states_a_property_no_engine_reads) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.539s
+Ran 1 test in 4.336s
 
 OK

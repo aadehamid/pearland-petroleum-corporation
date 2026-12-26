@@ -11,11 +11,11 @@ test_a_drifted_adapter_record_stops_the_release (tests.test_wm2_03_semantic_rele
 FAIL: test_a_drifted_adapter_record_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_drifted_adapter_record_stops_the_release)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1783, in test_a_drifted_adapter_record_stops_the_release
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1918, in test_a_drifted_adapter_record_stops_the_release
     self.assertIn(f"adapter: {cases[0][1]}", built["failures"], "a drifted module pin does not stop the release")
 AssertionError: 'adapter: the pin of the module core is not the one the package index lists' not found in [] : a drifted module pin does not stop the release
 
 ----------------------------------------------------------------------
-Ran 1 test in 5.042s
+Ran 1 test in 6.738s
 
 FAILED (failures=1)
