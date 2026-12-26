@@ -27,12 +27,11 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from evaluations.v2_r2_prefix_map import V2_HIDDEN_PREFIXES, V2_OPERATIONAL_PREFIXES
-from generators import ppc018_kimi_author as v1
 from generators.ppc018_world_alignment import canonical_json_sha256
 from generators.v2 import kimi_guards as guards
 from generators.v2.kimi_answers import (NARRATIVE_FORM, PROMPT_TEMPLATE_VERSION, SAFE_ID, THINKING, answer_object, brief_problems, build_prompt,
                                         corrective_note, facts_sha256, fit_to_tell, leaves_room, narrative_problems,
-                                        in_form, read_narrative, reasoning_leaks, shape_problems, strings, thinking_marks)
+                                        holds_hidden_marker, in_form, read_narrative, reasoning_leaks, shape_problems, strings, thinking_marks)
 from generators.v2.kimi_guards import Caps, Usage
 
 CACHE_DIR_VARIABLE = "PPC_KIMI_CACHE_DIR"
@@ -364,8 +363,7 @@ def entry_problems(entry: Any, kind: str) -> list[str]:
     if kind == HIDDEN:
         return [] if isinstance(entry["narrative"], Mapping) and set(entry["narrative"]) == set(_LEDGER_KEYS) else ["the entry holds no ledger"]
     found = shape_problems(entry["narrative"])
-    body = entry_body(entry)
-    if any(marker in body.lower() for marker in v1.HIDDEN_TRUTH_FORBIDDEN_MARKERS):
+    if holds_hidden_marker(strings(entry)):
         found.append("the entry holds a hidden marker")
     return found + ([THINKING] if thinking_marks(strings(entry["narrative"])) else [])
 

@@ -26,6 +26,7 @@ from generators.v2 import kimi_guards as g
 
 VERSION = "2.11.0"
 FACTS = {"lot_id": "LOT-44", "sulfur_ppm": 8.4, "volume_bbl": 64200, "status": "QUALITY_HOLD"}
+NOT_PLAIN = "a digit or a punctuation mark in it is not plain, or it has markup"
 
 
 def brief(name: str = "ART-01", batch: str = "B1", file_format: str = "docx", cutoff: str = "2028-04-01T05:00:00.000000Z") -> dict:
@@ -507,7 +508,7 @@ class AnswerCheckTests(Case):
             self.assertEqual(an._states(text, value), sound, (text, value))
         found = ka.narrative_problems(brief(), narrative(bullet_points=["Logged at 2028-04-01T05:00:00.987654Z.", "Hold."]))
         self.assertEqual(found, ["the number 0.987654 is not in the brief"])
-        self.assertEqual(ka.narrative_problems(brief(), narrative(bullet_points=["Sulfur is _-8.4_ ppm.", "Hold."])), ["the number -8.4 is not in the brief"])
+        self.assertEqual(ka.narrative_problems(brief(), narrative(bullet_points=["Sulfur is (-8.4) ppm.", "Hold."])), ["the number -8.4 is not in the brief"])
 
     def test_no_field_reads_on_into_the_next(self) -> None:
         doc = brief()
@@ -523,19 +524,42 @@ class AnswerCheckTests(Case):
             doc["validation_guards"]["required_fact_keys"] = [key]
             self.assertEqual(f"the fact {key} is not cited as given" not in ka.narrative_problems(doc, narrative(bullet_points=points)), sound, points)
 
+    def test_a_document_is_plain_text(self) -> None:
+        for text in ("The **lot** is on hold.", "The _lot_ is on hold.", "The `lot` is on hold.", "The <b>lot</b> is on hold.", "| Lot | Hold |", "The ~~lot~~ is on hold.",
+                     "The lot\\_id is on hold.", "The [lot] is on hold.", "The lot {x} is on hold.", "The lot__id is on hold.", "The lot -> hold."):
+            self.assertEqual(ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), [NOT_PLAIN], text)
+        doc = brief()
+        doc["knowledge_state"]["structured_facts"].update(limit="< 15 ppm", route="TK-101H -> TK-102", tag="FI_5101")
+        for text, sound in (("Keep it < 15 ppm.", True), ("Move it TK-101H -> TK-102.", True), ("Read FI_5101 now.", True), ("Read _FI_5101_ now.", False), ("Keep it * 15 ppm.", False)):
+            self.assertEqual(ka.narrative_problems(doc, narrative(bullet_points=[text, "Hold."])), [] if sound else [NOT_PLAIN], text)
+        self.assertIn("without Markdown, HTML", ka.build_prompt([brief()]))
+
     def test_no_mark_hides_a_future_token(self) -> None:
         for token, text in (("Actual Realized Margin", "The **Actual** Realized Margin improved."), ("restated release", "The *restated* release arrived."),
                             ("max_distillate", "Switch to **max**-distillate mode."), ("QUALITY_HOLD", "The lot is in *quality* hold."), ("QUALITY_HOLD", "It is in QUALITY\\_HOLD."),
-                            ("99.2% OTIF", "We reached 99.2 % `OTIF`."), ("max_distillate", "Use max<b>_dis</b>tillate."), ("Actual Realized Margin", "Actual (Realized) \"Margin\"")):
+                            ("99.2% OTIF", "We reached 99.2 % `OTIF`."), ("max_distillate", "Use max<b>_dis</b>tillate."), ("Actual Realized Margin", "Actual (Realized) \"Margin\""),
+                            ("Actual Realized Margin", "| Actual | Realized Margin |"), ("64,200 bbl released", "The 64200 bbl released today."), ("5721", "It is 5,721 now.")):
             doc = brief()
             doc["validation_guards"]["forbidden_future_tokens"] = ["LATER", token]
-            self.assertIn("it holds future token 2", an.leaks(text, doc), text)
+            self.assertIn("it holds future token 2", an.leaks([text], doc), text)
             self.assertIn("it holds future token 2", ka.narrative_problems(doc, narrative(bullet_points=[text, "Hold."])), text)
             doc["knowledge_state"]["stale_or_disputed_note"] = text
             self.assertIn("it holds future token 2", an.brief_problems(doc), text)
-            self.assertEqual(an.leaks("The actual margin is on hold | realized margin, max 99.3 distillate.", doc), [], token)
+            self.assertEqual(an.leaks(["The actual margin is on hold | realized margin, max 99.3 distillate."], doc), [], token)
+        doc = brief()
+        doc["validation_guards"]["forbidden_future_tokens"] = ["Actual Realized Margin", "TK-301 | TERM-01"]
+        for fields in (["Sulfur is Actual < 8.4", "Tank TK-301 -> Realized Margin"], ["Actual < 8.4 and 9 > Realized Margin"], ["Check TK-301", "TERM-01 is open"], ["Actual", "Realized Margin"]):
+            self.assertEqual(an.leaks(fields, doc), [], fields)
+        self.assertEqual(an.leaks(["Take TK-301 | TERM-01."], doc), ["it holds future token 2"])
+        author = self.author(good)
+        header = author.header(brief(), "k3.1-pro")
+        for text in ("See _hidden__truth.", "See <b>hidden</b>_truth.", "In pearland\u2014petroleum\u2014hidden.", "See _pearland_-petroleum-hidden.", "See evaluation/<b>hidden</b>/.",
+                     "The hidden\\_truth is out."):
+            self.assertIn(an.HIDDEN_MARKER, ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
+            with self.assertRaisesRegex(ka.AuthoringError, "hidden marker", msg=text):
+                author.store.write("ART-01", header, narrative(bullet_points=[text, "Hold."]), "2026-12-25T00:00:00Z")
         for text in ("The hidden\\_truth is out.", "See **hidden**_truth.", "In pearland\u2011petroleum\u2013hidden."):
-            self.assertIn(an.HIDDEN_MARKER, an.leaks(text, brief()), text)
+            self.assertIn(an.HIDDEN_MARKER, an.leaks([text], brief()), text)
 
     def test_another_form_of_a_number_does_not_pass(self) -> None:
         for text in ("Sulfur is -8.4 ppm.", "Sulfur is minus 8.4 ppm.", "Sulfur is .5 ppm.", "Sulfur is 8.4e1 ppm.", "Read 8.4,71.6 there.",
@@ -616,7 +640,7 @@ class AnswerCheckTests(Case):
         given = narrative(bullet_points=["The lot\u2019s sulfur is 8.4\u00a0ppm \u2014 hold it.", "Hold\u2026"])
         text, problems = ka.read_narrative(brief(), given)
         self.assertEqual((text["bullet_points"], problems), (["The lot's sulfur is 8.4 ppm  -  hold it.", "Hold..."], []))
-        self.assertEqual(ka.narrative_problems(brief(), given), ["a digit or a punctuation mark in it is not plain"])
+        self.assertEqual(ka.narrative_problems(brief(), given), [NOT_PLAIN])
 
     def test_a_fact_to_cite_must_be_cited(self) -> None:
         found = ka.narrative_problems(brief(), narrative(summary="Lot LOT-44 stays on hold in tank TK-301 for now."))
@@ -712,10 +736,13 @@ class AnswerCheckTests(Case):
         self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative()}), "Keep the lot on hold.\nI should be brief."),
                          "a short draft of the document itself is no thinking")
         for text in ("The as_of_cutoff_utc is near.", "See facts_to_cite.", "<think>hold</think>", "See _facts_to_cite_.", "See __structured_facts__ here.",
-                     "The *_as_of_cutoff_utc_* is near.", "See facts\\_to\\_cite.", "See `artifact_id`."):
+                     "The *_as_of_cutoff_utc_* is near.", "See facts\\_to\\_cite.", "See `artifact_id`.",
+                     "See **facts**_to_cite.", "See **reasoning**_content.", "See facts<b>_to_cite</b>.", "\\<think\\>hold\\</think\\>"):
             self.assertIn(ka.THINKING, ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
         for thought, text in (("_I should hold the lot._", "Next, _I should hold the lot._"), ("I **should** hold the lot.", "I should hold the lot."),
-                              ("Return _json_ for the lot.", "Return json for the lot."), (short, "I should *not* name the retest.")):
+                              ("Return _json_ for the lot.", "Return json for the lot."), (short, "I should *not* name the retest."),
+                              (short, "I should not <b>name</b> the retest."), ("I should report 64200 bbl in the memo.", "I should report 64,200 bbl in the memo."),
+                              ("I should hold the lot, so no sale.", "I should hold the lot | so no sale.")):
             self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[text, "Hold."])}), thought), text)
         self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative()}), "-" * 70 + "\n" + "| " * 40), "a line without words is no thinking")
 

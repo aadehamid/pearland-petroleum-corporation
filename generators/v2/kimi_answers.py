@@ -9,7 +9,8 @@ author could know at the cutoff. ``validation_guards`` holds what the text must 
 
 What the checks cannot see: a number of the brief used for another quantity, a number spelled in words,
 a fact that is cited and denied in the same text, and thinking inside a document that has no mark of thinking, names no field
-of the prompt and copies no line of the thinking the CLI recorded.
+of the prompt and copies no line of the thinking the CLI recorded. The checks look for the slips of a model, not for a text
+made to deceive them. A document is plain text, because the renderers of its file format add the markup.
 """
 from __future__ import annotations
 
@@ -44,11 +45,13 @@ _TOKEN = re.compile(rf"(?P<sign>(?<![0-9A-Za-z)%])-{_BEFORE_A_NUMBER}*|(?<![0-9A
 _WORDS_AFTER = re.compile(r"(?:-[A-Za-z]?[a-z]{2,})+$")
 _WITH_UNIT = re.compile(rf"({_PLAIN_NUMBER}|\.[0-9]+)-?([A-Za-z]+)")
 _ONE_NUMBER = re.compile(rf"{_PLAIN_NUMBER}|\.[0-9]+")
-# The names may stand between marks, as in _facts_to_cite_, and Markdown may write \_ for the underscore inside them.
-_MARKS = re.compile(r"reasoning\\?_content|</?think(?:ing)?>", re.I)
-_PROMPT_WORDS = re.compile("(?<![0-9A-Za-z])(?:" + r"as_of_cutoff\w*|facts_to_cite|structured_facts|stale_or_disputed_note|needs_dialogue_or_thread|"
-                           r"table_rows\w*|artifact_id".replace("_", r"\\?_") + ")(?![0-9A-Za-z])", re.I)
+_MARKS = re.compile(r"reasoning_content|</?think(?:ing)?>", re.I)
+_PROMPT_WORDS = re.compile(r"(?<![0-9A-Za-z])(?:as_of_cutoff\w*|facts_to_cite|structured_facts|stale_or_disputed_note|needs_dialogue_or_thread|"
+                           r"table_rows\w*|artifact_id)(?![0-9A-Za-z])", re.I)
 _PLANNING = re.compile(r"\b(?:i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt|the answer|json)\b", re.I)
+# Signs of Markdown, HTML and the like. An underscore inside a tag such as FI_5101 is none.
+_MARKUP = re.compile(r"[*~`\\|<>\[\]{}^]|(?<![0-9A-Za-z])_|_(?![0-9A-Za-z])")
+_TAG = re.compile(r"</?[A-Za-z][^<>\n]*>")
 _ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/])|[bfnrt])')
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.I | re.S)
 _PLAIN = str.maketrans({"\u2014": " - ", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2212": "-", "\u2018": "'", "\u2019": "'",
@@ -100,7 +103,7 @@ def build_prompt(docs: Sequence[Mapping[str, Any]], corrective_note: str = "") -
         "4. Match the voice of `author_role`, `artifact_type` and `file_format`.",
         "5. If `stale_or_disputed_note` is not null, let the author hold that view.",
         "6. Do not mention prompts, tests, benchmarks or evaluation.",
-        "7. Use plain ASCII punctuation, with straight quotes and hyphens.",
+        "7. Write plain text without Markdown, HTML or other markup. Use ASCII punctuation, with straight quotes and hyphens.",
         "8. Return one JSON object whose keys are the exact `artifact_id` values below, and nothing else.",
         'Each value has exactly this form: {"summary": "2-3 sentences", "body_paragraphs": ["3-4 sentences", "3-4 sentences"], '
         '"bullet_points": ["...", "...", "..."], "dialogue_or_thread": [{"speaker_role": "...", "speaker_name": "...", '
@@ -219,8 +222,19 @@ def _parts_of(names: Iterable[str]) -> set[str]:
 
 
 def _bare(text: str) -> str:
-    """Return only the letters and digits of a text, the points inside its numbers and the bars, so no mark or space hides a phrase."""
-    return re.sub(r"(?![|.,])[\W_]|(?<![0-9])[.,]|[.,](?![0-9])", "", tidy(text).casefold())
+    """Return only the letters and digits of a text and the points inside its numbers, so 64,200 bbl and **64200** bbl are the same."""
+    return re.sub(r"[^\w.]|_|(?<![0-9])\.|\.(?![0-9])", "", text.casefold())
+
+
+def _bare_forms(texts: Iterable[str]) -> list[str]:
+    """Return each text bare, once with the letters of its tags and once without them."""
+    return [_bare(form) for text in texts for form in (text, _TAG.sub("", text))]
+
+
+def holds_hidden_marker(texts: Iterable[str]) -> bool:
+    """Tell whether one of the texts holds a word that only hidden files use."""
+    forms = _bare_forms(texts)
+    return any(_bare(marker) in form for marker in v1.HIDDEN_TRUTH_FORBIDDEN_MARKERS for form in forms)
 
 
 def _states(text: str, value: str) -> bool:
@@ -230,18 +244,18 @@ def _states(text: str, value: str) -> bool:
 
 
 def _odd_characters(text: str, known: str) -> bool:
-    """Tell whether a text holds a digit, dash, space or sign outside ASCII that the brief does not hold."""
-    return any(not mark.isascii() and mark != "\u00b0" and (mark.isnumeric() or not mark.isalpha()) for mark in set(text) - set(known))
+    """Tell whether a text holds a sign of markup, or a digit, dash, space or sign outside ASCII, that the brief does not hold."""
+    return not set(_MARKUP.findall(text)) <= set(_MARKUP.findall(known)) or any(not mark.isascii() and mark != "\u00b0" and (mark.isnumeric() or not mark.isalpha()) for mark in set(text) - set(known))
 
 
-def leaks(text: str, doc: Mapping[str, Any]) -> list[str]:
-    """Name what a text holds from after the cutoff, by the place of the rule in the brief and never by its words."""
-    text = tidy(text)
-    low, bare = re.sub(r"[*~`'\"()\[\]\\]", "", text.lower()), _bare(text) + "|" + _bare(re.sub("<[^<>]*>", "", text))
+def leaks(fields: Iterable[str], doc: Mapping[str, Any]) -> list[str]:
+    """Name what the fields of a text hold from after the cutoff, by the place of the rule in the brief and never by its words."""
+    fields = list(fields)
+    text, forms = joined(fields), _bare_forms(fields)
     rules = doc.get("validation_guards") or {}
-    found = [HIDDEN_MARKER] if any(marker in low for marker in v1.HIDDEN_TRUTH_FORBIDDEN_MARKERS) else []
+    found = [HIDDEN_MARKER] if holds_hidden_marker(fields) else []
     found += [f"it holds future token {place}" for place, token in enumerate(rules.get("forbidden_future_tokens") or [], 1)
-              if _bare(token) in bare]
+              if any(_bare(token) in form for form in forms)]
     # A number from after the cutoff may not stand inside a date or an identifier either.
     digits = {Decimal(number.replace(",", "")) for number in _ONE_NUMBER.findall(text)}
     shown = digits | {number.copy_abs() for number in numbers_in(text)}
@@ -253,7 +267,7 @@ def leaks(text: str, doc: Mapping[str, Any]) -> list[str]:
 def _repeats(problem: str, doc: Mapping[str, Any]) -> bool:
     """Tell whether a message shows something the author may not know, or the number of a token the author may not know."""
     tokens = " ".join((doc.get("validation_guards") or {}).get("forbidden_future_tokens") or [])
-    return bool(leaks(problem, doc)) or not set(re.findall(r"[0-9]+", problem)).isdisjoint(re.findall(r"[0-9]+", tokens))
+    return bool(leaks([problem], doc)) or not set(re.findall(r"[0-9]+", problem)).isdisjoint(re.findall(r"[0-9]+", tokens))
 
 
 def fit_to_tell(problems: Sequence[str], docs: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -279,7 +293,7 @@ def brief_problems(doc: Mapping[str, Any]) -> list[str]:
         found = [] if type(doc["artifact_id"]) is str and SAFE_ID.fullmatch(doc["artifact_id"]) else ["artifact_id is no safe file name"]
         if type(doc["batch_key"]) is not str or not doc["batch_key"].strip():
             found.append("batch_key is no text")
-        if not all(type(token) is str and _bare(token).strip("|") for token in rules.get("forbidden_future_tokens") or []):
+        if not all(type(token) is str and _bare(token) for token in rules.get("forbidden_future_tokens") or []):
             found.append("a forbidden token is no text")
         for key in spec["facts_to_cite"]:
             if key not in facts:
@@ -288,7 +302,8 @@ def brief_problems(doc: Mapping[str, Any]) -> list[str]:
                 found.append(f"{key} is to be cited and is neither a number nor text")
         if found:
             return found
-        text = joined([doc["batch_key"], spec])
+        fields = list(strings([doc["batch_key"], spec]))
+        text = joined(fields)
         if not all(type(number) is not bool and Decimal(str(number)).is_finite() for number in rules.get("forbidden_future_numbers") or []):
             found.append("a forbidden number is no number")
         if any(mark.isnumeric() and not mark.isascii() for mark in text):
@@ -297,7 +312,7 @@ def brief_problems(doc: Mapping[str, Any]) -> list[str]:
             found.append("the brief holds an invisible character")
         if not leaves_room(build_prompt([doc])):
             found.append("the brief is too long for one call")
-        return found + leaks(text, doc)
+        return found + leaks(fields, doc)
     except (KeyError, TypeError, AttributeError, ArithmeticError, ValueError, RecursionError) as exc:
         return [f"the brief lacks a field or holds one of another type: {type(exc).__name__}"]
 
@@ -336,7 +351,9 @@ def tidy(value: Any) -> Any:
 
 def thinking_marks(texts: Iterable[str]) -> bool:
     """Tell whether a text names a field of the prompt or holds a mark of the model's thinking."""
-    return any(_MARKS.search(text) or _PROMPT_WORDS.search(text) for text in texts)
+    marks = re.compile(r"[*~`'\"()\[\]\\|]")  # such as in **facts**_to_cite
+    return any(_MARKS.search(form) or _PROMPT_WORDS.search(form)
+               for text in texts for form in (text, marks.sub("", text), marks.sub("", _TAG.sub("", text))))
 
 
 def answer_object(text: str) -> dict[str, Any]:
@@ -380,27 +397,28 @@ def reasoning_leaks(text: str, reasoning: str) -> bool:
     plain = _ESCAPE.sub(lambda found: chr(int(found[1], 16)) if found[1] else found[2] or " ", text)  # also when it is no whole JSON
     if thinking_marks([text, plain]):
         return True
-    bare = _bare(plain)
+    forms = _bare_forms([plain])
     lines = [part for line in tidy(reasoning).splitlines() for part in (line, *re.split(r"(?<=[.!?])\s+", line))]
-    return any(len(_bare(line)) >= 12 and _bare(line) in bare for line in (" ".join(part.split()) for part in lines)
-               if len(line) >= 60 or len(line) >= 20 and _PLANNING.search(" ".join(re.split(r"[\s*~`\"()\[\]\\_]+", line))))
+    copied = [_bare(_TAG.sub("", line)) for line in (" ".join(part.split()) for part in lines)
+              if len(line) >= 60 or len(line) >= 20 and _PLANNING.search(" ".join(re.split(r"[\s*~`\"()\[\]\\|_]+", _TAG.sub("", line))))]
+    return any(len(line) >= 12 and line in form for line in copied for form in forms)
 
 
 def narrative_problems(doc: Mapping[str, Any], narrative: Any) -> list[str]:
     """Check one narrative against its brief. A number or identifier that is not in the brief was invented or miscopied."""
     found = shape_problems(narrative, doc["file_format"] in DIALOGUE_FORMATS)
     if found:
-        return found + leaks(joined(narrative), doc)
+        return found + leaks(strings(narrative), doc)
     fields = list(strings([*(narrative[name] for name in sorted(_NARRATIVE_KEYS - {"dialogue_or_thread"})),
                            *([turn[name] for name in _TURN_TEXTS] for turn in narrative["dialogue_or_thread"])]))
     prose = joined(fields)
     spec = prompt_spec(doc)
     brief = joined(spec)
-    found = leaks(prose, doc)
+    found = leaks(fields, doc)
     if thinking_marks([prose]):
         found.append(THINKING)
-    if tidy(narrative) != narrative or _odd_characters(prose, brief):
-        found.append("a digit or a punctuation mark in it is not plain")
+    if tidy(narrative) != narrative or _odd_characters("\n".join(fields), "\n".join(strings(spec))):
+        found.append("a digit or a punctuation mark in it is not plain, or it has markup")
     shown, known = numbers_in(prose), numbers_in(brief) | {Decimal(number) for key in _keys(spec) for number in re.findall("[0-9]+", key)}
     unknown = [f"the number {number} is not in the brief" for number in sorted(shown - known)]
     unknown += [f"the identifier {name} is not in the brief" for name in sorted(identifiers_in(prose) - _parts_of(identifiers_in(brief)))]
