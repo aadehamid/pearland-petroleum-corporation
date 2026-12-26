@@ -1,0 +1,27 @@
+check: WM2-RUN-01/close-gate-smt
+revision: 34a36e944d3a91b52858dc0747cc9284ff3ad3c3
+command: uv run --quiet --no-project --python 3.12 --with z3-solver==5.5.0.0 python3 -m unittest -v verification.z3.test_wm2_close_gate
+exit code: 0
+--- stdout ---
+
+--- stderr ---
+test_an_unknown_cost_blocks_the_close (verification.z3.test_wm2_close_gate.CloseGateProofs.test_an_unknown_cost_blocks_the_close) ... ok
+test_each_wrong_gate_has_a_counterexample_that_the_shipped_gate_refuses (verification.z3.test_wm2_close_gate.CloseGateProofs.test_each_wrong_gate_has_a_counterexample_that_the_shipped_gate_refuses) ... ok
+test_one_cent_of_imbalance_blocks_the_close (verification.z3.test_wm2_close_gate.CloseGateProofs.test_one_cent_of_imbalance_blocks_the_close) ... ok
+test_periods_close_in_order_and_once (verification.z3.test_wm2_close_gate.CloseGateProofs.test_periods_close_in_order_and_once) ... ok
+test_the_gate_opens_when_nothing_blocks_it (verification.z3.test_wm2_close_gate.CloseGateProofs.test_the_gate_opens_when_nothing_blocks_it) ... ok
+test_a_hold_of_a_later_period_does_not_block_and_one_of_an_earlier_period_does (verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_a_hold_of_a_later_period_does_not_block_and_one_of_an_earlier_period_does) ... ok
+test_close_decision_is_the_gate_of_the_model (verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_close_decision_is_the_gate_of_the_model) ... ok
+test_the_postings_of_the_code_are_the_postings_of_the_model (verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_the_postings_of_the_code_are_the_postings_of_the_model) ... ok
+test_to_cents_is_the_half_even_of_the_model (verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_to_cents_is_the_half_even_of_the_model) ... ok
+test_a_receipt_balances_and_its_rounding_variance_is_one_cent_at_most (verification.z3.test_wm2_close_gate.RoundingProofs.test_a_receipt_balances_and_its_rounding_variance_is_one_cent_at_most) ... ok
+test_an_issue_at_the_moving_average_leaves_the_average_unchanged (verification.z3.test_wm2_close_gate.RoundingProofs.test_an_issue_at_the_moving_average_leaves_the_average_unchanged) ... ok
+test_an_issue_balances_and_its_rounding_variance_is_one_cent_at_most (verification.z3.test_wm2_close_gate.RoundingProofs.test_an_issue_balances_and_its_rounding_variance_is_one_cent_at_most) ... ok
+test_half_even_gives_one_answer_and_moves_an_amount_by_half_a_cent_at_most (verification.z3.test_wm2_close_gate.RoundingProofs.test_half_even_gives_one_answer_and_moves_an_amount_by_half_a_cent_at_most) ... ok
+test_the_wrong_rounding_rules_have_counterexamples (verification.z3.test_wm2_close_gate.RoundingProofs.test_the_wrong_rounding_rules_have_counterexamples) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.783s
+
+OK
+

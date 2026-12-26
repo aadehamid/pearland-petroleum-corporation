@@ -1,0 +1,13 @@
+control: envelope-takes-extra-fields
+claim: A command has exactly its envelope fields
+file: integration/v2/state_authority.py
+stage: restored
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_has_exactly_the_five_envelope_fields_its_type_and_its_payload
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_command_has_exactly_the_five_envelope_fields_its_type_and_its_payload (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_has_exactly_the_five_envelope_fields_its_type_and_its_payload) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

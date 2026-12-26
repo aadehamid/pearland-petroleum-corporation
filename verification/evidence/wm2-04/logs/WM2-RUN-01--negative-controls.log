@@ -1,0 +1,161 @@
+check: WM2-RUN-01/negative-controls
+revision: 34a36e944d3a91b52858dc0747cc9284ff3ad3c3
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-e325btmq/controls
+exit code: 0
+--- stdout ---
+  ok    one-cent-imbalance-closes · A journal one cent out of balance does not close
+  ok    unknown-cost-counts-as-zero · A receipt without a cost is not valued, and an unknown cost is never 0
+  ok    tier-jump-over-tolerance-accepted · A total that moves by more than its tolerance at a change of tier is a violation
+  ok    dropped-restore-tail-accepted · A restored database without the recorded outbox tail raises RECOVERY_GAP
+  ok    non-writer-mutation-kept · A command that changes state of another domain is rolled back
+  ok    close-gate-forgets-the-unknown-costs · An open UNKNOWN_COST hold blocks the close
+  ok    movement-takes-the-name-of-an-entry · A movement whose entry identifier is taken is refused before it is recorded
+  ok    direct-entry-takes-the-name-of-a-movement · A direct entry does not take the identifier or the key of a movement's entry
+  ok    planned-entry-not-checked · Every entry a cost gives is checked before the first one posts
+  ok    half-rounds-up · A half goes to the even cent
+  ok    hold-of-an-earlier-period-forgotten · An unknown cost of an earlier period blocks every later close
+  ok    period-closes-out-of-order · A period closes only after the period before it
+  ok    receivable-left-out-of-the-exposure · The exposure of a credit check is the receivable plus the order
+  ok    customer-without-a-limit-is-allowed · A customer with no credit limit on record is denied
+  ok    override-ceiling-ignored · An override lifts the limit only up to its ceiling
+  ok    override-counts-at-its-end · An override gives nothing from its valid_until on
+  ok    any-domain-sends-any-command · A command comes only from the domains its type names
+  ok    envelope-takes-extra-fields · A command has exactly its envelope fields
+  ok    gate-takes-another-kind-of-record · A gated command takes only a reference of its own kind
+  ok    same-command-applies-twice · The same command applies once
+  ok    other-content-replaces-the-first · A key used for another command is quarantined
+  ok    failed-handler-keeps-its-changes · A handler that fails is rolled back
+  ok    half-restored-branch-goes-on · A companion that cannot be restored stops the Branch
+  ok    truthy-answer-opens-a-gate · Only the answer True of the authorizer opens a gate
+  ok    gate-without-an-authorizer-is-open · A gate that no authorizer checks stays shut
+  ok    authorizer-that-fails-opens-the-gate · An authorizer that cannot check the record refuses the command
+  ok    authorizer-changes-state · An authorizer that changes state is undone and its command is refused
+  ok    authorizer-edits-the-command · An authorizer gets its own copy of the command
+  ok    command-log-of-another-branch-restored · A command log is restored only on its own Branch
+  ok    standard-work-in-the-rush-lane · The rush lane serves rush work and more urgent work only
+  ok    rush-work-interrupts · Only SAFETY, TRIP, BREAKDOWN and QUALITY_HOLD interrupt work
+  ok    interrupted-work-starts-over · Interrupted work goes on with the time it had left
+  ok    timeout-leaves-no-event · A request that runs out of patience leaves with an event
+  ok    patience-ends-one-instant-late · Patience ends at its last instant
+  ok    missed-window-reported-late · A window that closes is reported at the instant it closes
+  ok    whole-wait-is-chargeable · Only the wait past the free time is chargeable
+  ok    interrupted-work-runs-out-of-patience · Patience ends with the first start
+  ok    interrupted-work-misses-its-window · The window ends with the first start
+  ok    served-time-counts-as-a-wait · The time a request was served is no wait
+  ok    wait-charged-twice · Each start charges only the wait no earlier start charged
+  ok    wait-not-compared-with-the-events · The wait of a request is the time its events say it spent in the queue
+  ok    started-work-that-left-not-reported · The record says when work that had started left as if it never had
+  ok    escalation-repeats · A waiting request escalates once
+  ok    permit-lead-ignored · Maintenance waits for its permit lead
+  ok    daily-cap-ignored · Maintenance waits for the daily cap of its craft
+  ok    queue-order-by-arrival-only · A queue serves by priority before arrival time
+  ok    tail-of-another-content-accepted · A restored outbox row that differs from the recorded one raises RECOVERY_GAP
+  ok    row-overtakes-a-waiting-row · Nothing overtakes a row that could not be sent
+  ok    fatal-error-retried-forever · An error that is not transient dead-letters the row
+  ok    answer-without-a-posting-id-is-posted · A row is posted only with the posting identifier of the finance system
+  ok    key-reused-for-another-payload · An idempotency key carries one payload
+  ok    edited-payload-keeps-the-chain · A row whose payload was edited breaks the chain
+  ok    missing-row-keeps-the-chain · A missing row breaks the chain
+  ok    refused-group-keeps-its-first-rows · Several rows are added together or not at all
+  ok    tank-moves-while-the-total-holds · Each tank is held to the mass tolerance at a change of tier
+  ok    handoff-record-not-enforced · A handoff that did not hold stops the run
+  ok    failed-handoff-keeps-the-new-tier · A handoff that did not hold leaves the Branch in the tier it had
+  ok    stopped-branch-goes-on · A Branch that stopped at a check takes no further step
+  ok    input-due-now-hides-the-next-one · The clock stops at the first input after now, also when others are due now
+  ok    missing-side-is-not-evaluated · A total with one side missing is a violation
+  ok    unmodeled-quantity-passes · A quantity no tier models is NOT_EVALUATED and never a pass
+  ok    ledger-moves-by-a-cent-at-a-handoff · The ledger moves by zero cents at a change of tier
+  ok    pending-state-changes-at-a-handoff · The pending state is the same before and after a change of tier
+  ok    energy-tolerance-loosened · Energy is held to 1e-4 at a change of tier
+  ok    scenario-window-closed-interval · Tier C runs inside a half-open scenario window
+  ok    clock-stops-at-a-boundary-in-the-past · The master clock stops only at a boundary after now
+  ok    grid-relative-to-now · The grid of a tier is absolute
+  ok    negative-residual-passes · A closure residual below zero is a violation
+  ok    record-without-a-status-passes · A tier record without a status stops the run
+  ok    tank-step-not-checked · Every tank closes each step at the mass its flows give
+  ok    any-domain-takes-any-part · A domain is handed only the parts it writes
+  ok    release-outside-its-schema-clears-a-lot · Only a Release Authorization that passes its schema clears a lot
+  ok    release-under-another-identifier-clears-a-lot · A release is the record its reference names
+  ok    issuer-without-the-role-clears-a-lot · The issuer of a release held the role the release names
+  ok    absent-holder-issues-a-release · While the holder is out of office the delegate issues the release
+  ok    stand-in-loses-their-own-role · Somebody who decides at two seats may name either role
+  ok    hold-cleared-without-a-second-check · The quality hold checks the release again when it clears
+  ok    unknown-lot-is-released · A lot that is not on record is not released
+  ok    swapped-part-passes-the-manifest · A checkpoint part that is not the sealed bytes is refused
+  ok    edited-manifest-accepted · A manifest whose SHA-256 does not match its content is refused
+  ok    restore-with-another-workforce-slice · A Branch is restored with the workforce slice it was sealed with
+  ok    runtime-restores-onto-a-shorter-outbox · A Branch is not restored onto a database that lost outbox rows
+  ok    tier-d-window-outside-a-scenario · A Tier D window lies inside one active scenario
+  ok    host-randomness-imported · No runtime module imports another source of chance
+  ok    start-allowed-at-the-end-of-its-window · A request may start only inside its half-open window
+  ok    entry-without-its-outbox-row · A movement posts its entry and its outbox row together
+  ok    finance-entry-without-its-outbox-row · An entry Finance posts itself gets its outbox row
+  ok    row-that-cannot-be-written-is-forgotten · A Branch whose outbox row cannot be written stops
+  ok    failed-rollback-goes-on · A Branch whose rollback failed stops
+  ok    entry-without-a-row-is-sealed · A checkpoint needs one outbox row for each entry
+  ok    row-of-another-entry-accepted · An outbox row holds the entry of its key
+  ok    sealed-outbox-not-compared-with-the-journal · A Branch is restored only when its journal and its sealed outbox agree
+  ok    sealed-outbox-of-another-branch · The sealed outbox ends at the head its manifest records
+  ok    interval-state-of-another-instant-taken · The interval-control state stands at the instant of the kernel
+  ok    parts-of-two-instants-sealed · A checkpoint holds the parts of one instant
+  ok    clocks-not-compared-when-a-branch-is-built · Every part with a clock stands at the instant of the kernel when a Branch is built
+  ok    paired-transfer-state-of-another-instant-taken · The paired-transfer state stands at the instant of the kernel
+  ok    paired-transfer-clock-left-behind · The paired-transfer state moves with the kernel it wraps
+  ok    branch-goes-past-product-in-transit · The Branch does not go past an arrival that is not settled
+  ok    branch-goes-on-with-two-clocks · The Branch stops when the paired-transfer state left the clock of the kernel
+  ok    inherited-entry-refused-on-a-fork · An entry a fork already holds keeps the outbox row it has
+  ok    kernel-of-another-branch-put-back · The kernel is put back only to a snapshot of its own Branch
+  ok    paired-transfer-state-of-another-branch-put-back · The paired-transfer state is put back only to a snapshot of its own Branch
+  ok    note-of-no-event-type-put-back · A note of a restatement names a kind of input the kernel has
+  ok    note-of-no-instant-put-back · A note of a restatement names the instant of its input
+  ok    broken-restatement-sealed · A Branch whose queued inputs break a restatement is not sealed
+  ok    broken-restatement-restored · A checkpoint whose queued inputs break a restatement is not restored
+  ok    rows-of-another-run-before-the-rows-that-stay · The rows that stay in the database follow the rows of the snapshot
+  ok    held-movement-without-an-origin-restored · A restored movement names its source, its provenance class and its account
+  ok    held-movement-before-the-first-period-restored · A restored movement is not before the first period
+  ok    held-issue-of-more-than-was-on-hand-restored · A restored issue takes no more than was on hand
+  ok    two-overrides-under-one-identifier-restored · An override identifier is used once
+  ok    fork-shares-the-workforce-slice · A fork has its own copy of the workforce slice
+  ok    correction-changes-the-order · A correction keeps the place of its original among the inputs of that instant
+  ok    retired-correction-keeps-a-place · Only the last correction of a chain has a place in the queue
+  ok    superseded-input-comes-back · A superseded input is never applied again
+  ok    fork-writes-its-outbox-before-its-parts · A fork that cannot clone one part clones none
+  ok    fork-mixes-the-parts-of-two-branches · The kernel, the queue and the subledger of a fork come from the Branch its manifest names
+  ok    companion-of-another-branch-forked · Every companion of a fork comes from the Branch its manifest names
+  ok    queue-takes-the-snapshot-of-another-branch · A resource queue goes back only to a snapshot of its own Branch
+  ok    command-moves-the-queue-off-the-clock · A command takes effect at the instant the Branch stands at
+  ok    backdated-command-uses-an-ended-release · A command does not take effect in the past
+  ok    queue-ahead-of-the-kernel-sealed · A checkpoint holds the queue and the kernel at one instant
+  ok    row-delivered-without-its-entry · A row from after the checkpoint is not delivered before its entry is posted again
+  ok    other-entry-posted-before-the-replay · The entries of the rows after the checkpoint are posted again first, in order
+  ok    rollback-deletes-rows-to-post-again · A rollback keeps the rows from after the checkpoint
+  ok    entry-stays-without-its-row · The subledger goes back when the outbox rows cannot be written
+  ok    undo-point-shares-the-waiting-movements · The state a subledger goes back to is a copy
+  ok    forged-entry-of-an-unknown-cost · A movement of unknown cost has no entry in a restored journal
+  ok    forged-reversal-restored · A restored reversal mirrors an earlier provisional entry, once
+  ok    forged-credit-decision-restored · A restored credit decision follows from its exposure, limit and override
+  ok    boolean-taken-as-one-cent · An order amount is whole cents, also for an order that is on record
+  ok    checkpoint-restored-at-another-instant · The parts of a checkpoint stand at the instant of its manifest
+  ok    restatement-keeps-the-original-input · A restatement replaces the original input
+  ok    closed-period-takes-a-movement · A closed period takes no movement
+  ok    snapshot-closed-over-an-unknown-cost · A snapshot that closed a period over an unknown cost is refused
+  ok    snapshot-without-a-hold · A snapshot that dropped a hold is refused
+  ok    request-missing-from-the-requests-a-step-reads · A request that has not left is among the requests a step reads
+  ok    request-no-step-reads-is-not-reported · The record says when a request that has not left is missing from the requests a step reads
+  ok    request-that-left-is-read-at-every-step · A step reads only the requests that have not left
+  ok    posted-row-sent-again · A posted or dead-lettered row is not sent again
+  ok    sealed-record-is-not-canonical · A sealed record is the canonical record with the digest of its content
+  ok    smt-one-cent-imbalance-closes · The shipped close gate is the gate of the solver model
+  ok    crosshair-half-rounds-up · A half goes to the even cent
+  ok    crosshair-close-gate-forgets-the-unknown-costs · An unknown cost blocks the close
+  ok    crosshair-one-cent-imbalance-closes · A journal one cent out of balance does not close
+  ok    crosshair-non-writer-may-write · Each kind of state has one writer
+  ok    crosshair-any-domain-sends-any-command · A command comes only from the domains its type names
+  ok    crosshair-tier-jump-over-tolerance-accepted · A total that moves by more than its tolerance is a violation
+  ok    crosshair-ledger-moves-by-a-cent-at-a-handoff · The ledger moves by zero cents at a change of tier
+  ok    crosshair-clock-stops-at-a-boundary-in-the-past · The master clock stops only at a boundary after now
+  ok    crosshair-rush-work-interrupts · Only the four urgent classes interrupt work
+152 of 152 negative controls failed before the change was undone and passed after it.
+
+--- stderr ---
+

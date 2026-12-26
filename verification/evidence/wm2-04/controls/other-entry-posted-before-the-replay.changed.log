@@ -1,0 +1,24 @@
+control: other-entry-posted-before-the-replay
+claim: The entries of the rows after the checkpoint are posted again first, in order
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again (tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again) ... FAIL
+
+======================================================================
+FAIL: test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again (tests.test_wm2_04_runtime.BranchRuntimeTests.test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1309, in test_rows_written_after_the_checkpoint_wait_until_their_entries_are_posted_again
+    self.assertEqual(refused["status"], sa.ROLLED_BACK, "another entry was posted before the ones the database already holds")
+AssertionError: 'APPLIED' != 'ROLLED_BACK'
+- APPLIED
++ ROLLED_BACK
+ : another entry was posted before the ones the database already holds
+
+----------------------------------------------------------------------
+Ran 1 test in 0.015s
+
+FAILED (failures=1)

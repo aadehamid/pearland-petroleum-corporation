@@ -1,0 +1,22 @@
+control: dropped-restore-tail-accepted
+claim: A restored database without the recorded outbox tail raises RECOVERY_GAP
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_restored_database_without_the_recorded_tail_raises_recovery_gap (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap) ... FAIL
+
+======================================================================
+FAIL: test_a_restored_database_without_the_recorded_tail_raises_recovery_gap (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_restored_database_without_the_recorded_tail_raises_recovery_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 763, in test_a_restored_database_without_the_recorded_tail_raises_recovery_gap
+    with self.assertRaises(fo.RecoveryGap, msg="a restored database without the recorded tail was accepted") as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RecoveryGap not raised : a restored database without the recorded tail was accepted
+
+----------------------------------------------------------------------
+Ran 1 test in 0.023s
+
+FAILED (failures=1)

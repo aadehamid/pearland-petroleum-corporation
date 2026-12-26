@@ -1,0 +1,13 @@
+control: whole-wait-is-chargeable
+claim: Only the wait past the free time is chargeable
+file: integration/v2/resource_queue.py
+stage: restored
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_wait_past_the_free_time_is_chargeable
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_wait_past_the_free_time_is_chargeable (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_wait_past_the_free_time_is_chargeable) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

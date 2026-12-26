@@ -1,0 +1,13 @@
+control: held-movement-before-the-first-period-restored
+claim: A restored movement is not before the first period
+file: integration/v2/subledger.py
+stage: restored
+detector: tests.test_wm2_04_subledger.SnapshotTests.test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand (tests.test_wm2_04_subledger.SnapshotTests.test_a_held_movement_keeps_to_the_first_period_and_to_the_quantity_on_hand) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

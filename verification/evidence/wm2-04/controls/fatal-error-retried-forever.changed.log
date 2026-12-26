@@ -1,0 +1,24 @@
+control: fatal-error-retried-forever
+claim: An error that is not transient dead-letters the row
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row) ... FAIL
+
+======================================================================
+FAIL: test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 725, in test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+    self.assertEqual(status.get("k2"), "DEAD_LETTERED", "an error that is not transient was tried again")
+AssertionError: 'PENDING' != 'DEAD_LETTERED'
+- PENDING
++ DEAD_LETTERED
+ : an error that is not transient was tried again
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)

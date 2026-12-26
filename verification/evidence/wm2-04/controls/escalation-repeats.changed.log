@@ -1,0 +1,34 @@
+control: escalation-repeats
+claim: A waiting request escalates once
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_waiting_request_escalates_once_and_stays_in_the_queue
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_waiting_request_escalates_once_and_stays_in_the_queue (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_waiting_request_escalates_once_and_stays_in_the_queue) ... FAIL
+
+======================================================================
+FAIL: test_a_waiting_request_escalates_once_and_stays_in_the_queue (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_waiting_request_escalates_once_and_stays_in_the_queue)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 554, in test_a_waiting_request_escalates_once_and_stays_in_the_queue
+    self.assertEqual([entry for entry in names(q.events) if entry[0] == rq.ESCALATED],
+AssertionError: Lists differ: [('ES[22 chars]'), ('ESCALATED', 'R2', '22:00'), ('ESCALATED', 'S3', '22:00')] != [('ES[22 chars]'), ('ESCALATED', 'S3', '22:00')]
+
+First differing element 1:
+('ESCALATED', 'R2', '22:00')
+('ESCALATED', 'S3', '22:00')
+
+First list contains 1 additional elements.
+First extra element 2:
+('ESCALATED', 'S3', '22:00')
+
++ [('ESCALATED', 'R2', '18:00'), ('ESCALATED', 'S3', '22:00')]
+- [('ESCALATED', 'R2', '18:00'),
+-  ('ESCALATED', 'R2', '22:00'),
+-  ('ESCALATED', 'S3', '22:00')] : a request escalates once
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

@@ -1,0 +1,13 @@
+control: clocks-not-compared-when-a-branch-is-built
+claim: Every part with a clock stands at the instant of the kernel when a Branch is built
+file: generators/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.016s
+
+OK

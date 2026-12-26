@@ -1,0 +1,32 @@
+control: command-moves-the-queue-off-the-clock
+claim: A command takes effect at the instant the Branch stands at
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_command_takes_effect_at_the_instant_the_branch_stands_at
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_command_takes_effect_at_the_instant_the_branch_stands_at (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_command_takes_effect_at_the_instant_the_branch_stands_at) ... FAIL
+
+======================================================================
+FAIL: test_a_command_takes_effect_at_the_instant_the_branch_stands_at (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_command_takes_effect_at_the_instant_the_branch_stands_at)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1331, in test_a_command_takes_effect_at_the_instant_the_branch_stands_at
+    self.assertEqual((refused["status"], clocks.micros_to_utc_z(runtime.queue.now)), (sa.REJECTED, T0), "a command moved the queue off the clock of the Branch")
+AssertionError: Tuples differ: ('APPLIED', '2026-05-06T17:00:00.000000Z') != ('REJECTED', '2026-05-06T16:00:00.000000Z')
+
+First differing element 0:
+'APPLIED'
+'REJECTED'
+
+- ('APPLIED', '2026-05-06T17:00:00.000000Z')
+?   ^^^^^                  ^
+
++ ('REJECTED', '2026-05-06T16:00:00.000000Z')
+?   ^^^^^^                  ^
+ : a command moved the queue off the clock of the Branch
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

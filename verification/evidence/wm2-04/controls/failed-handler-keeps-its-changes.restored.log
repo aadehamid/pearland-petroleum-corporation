@@ -1,0 +1,13 @@
+control: failed-handler-keeps-its-changes
+claim: A handler that fails is rolled back
+file: integration/v2/state_authority.py
+stage: restored
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_a_handler_that_fails_is_rolled_back_to_the_bytes_before_the_command
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_handler_that_fails_is_rolled_back_to_the_bytes_before_the_command (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_handler_that_fails_is_rolled_back_to_the_bytes_before_the_command) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

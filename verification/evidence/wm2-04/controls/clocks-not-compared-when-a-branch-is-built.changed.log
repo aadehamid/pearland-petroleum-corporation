@@ -1,0 +1,22 @@
+control: clocks-not-compared-when-a-branch-is-built
+claim: Every part with a clock stands at the instant of the kernel when a Branch is built
+file: generators/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel) ... FAIL
+
+======================================================================
+FAIL: test_the_interval_control_state_stands_at_the_instant_of_the_kernel (tests.test_wm2_04_runtime.BranchRuntimeTests.test_the_interval_control_state_stands_at_the_instant_of_the_kernel)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1528, in test_the_interval_control_state_stands_at_the_instant_of_the_kernel
+    with self.assertRaisesRegex(ValueError, "same instant", msg="an interval-control state of another instant was taken"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : an interval-control state of another instant was taken
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)

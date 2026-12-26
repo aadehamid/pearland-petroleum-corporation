@@ -1,0 +1,21 @@
+control: hold-of-an-earlier-period-forgotten
+claim: An unknown cost of an earlier period blocks every later close
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.HandLedgerTests.test_a_hold_of_an_earlier_period_blocks_every_later_close
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_hold_of_an_earlier_period_blocks_every_later_close (tests.test_wm2_04_subledger.HandLedgerTests.test_a_hold_of_an_earlier_period_blocks_every_later_close) ... FAIL
+
+======================================================================
+FAIL: test_a_hold_of_an_earlier_period_blocks_every_later_close (tests.test_wm2_04_subledger.HandLedgerTests.test_a_hold_of_an_earlier_period_blocks_every_later_close)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 149, in test_a_hold_of_an_earlier_period_blocks_every_later_close
+    self.assertEqual(len([item for item in blocked if item["reason"] == "UNKNOWN_COST"]), 2,
+AssertionError: 1 != 2 : the hold of an earlier period no longer blocks the close
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

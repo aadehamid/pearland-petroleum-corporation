@@ -1,0 +1,32 @@
+control: authorizer-changes-state
+claim: An authorizer that changes state is undone and its command is refused
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_an_authorizer_that_writes_is_undone_and_its_command_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_authorizer_that_writes_is_undone_and_its_command_is_refused (tests.test_wm2_04_runtime.StateAuthorityTests.test_an_authorizer_that_writes_is_undone_and_its_command_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_an_authorizer_that_writes_is_undone_and_its_command_is_refused (tests.test_wm2_04_runtime.StateAuthorityTests.test_an_authorizer_that_writes_is_undone_and_its_command_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 290, in test_an_authorizer_that_writes_is_undone_and_its_command_is_refused
+    self.assertEqual((record["status"], self.finance.value), (sa.REJECTED, 0), f"an authorizer that answered {answer!r} left its change behind")
+AssertionError: Tuples differ: ('REJECTED', 7) != ('REJECTED', 0)
+
+First differing element 1:
+7
+0
+
+- ('REJECTED', 7)
+?              ^
+
++ ('REJECTED', 0)
+?              ^
+ : an authorizer that answered False left its change behind
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

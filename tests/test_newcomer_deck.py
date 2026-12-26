@@ -194,7 +194,7 @@ class TestNewcomerDeck(unittest.TestCase):
         self.assertIn("3 of 4 negative controls", changed.speaker_notes)
 
     def test_verification_slide_and_both_note_formats_match_the_registered_controls(self) -> None:
-        count = 29
+        count = 45
         page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
         notes = page.split('aria-label="Speaker notes for slide 11">', 1)[1].split("</aside>", 1)[0]
         slide = Presentation(build_newcomer_deck.DECK_PPTX).slides[10]

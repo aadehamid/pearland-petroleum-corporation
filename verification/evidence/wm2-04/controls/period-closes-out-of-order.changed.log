@@ -1,0 +1,28 @@
+control: period-closes-out-of-order
+claim: A period closes only after the period before it
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_period_closes_once_in_order_and_then_takes_nothing (tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_period_closes_once_in_order_and_then_takes_nothing (tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 371, in test_a_period_closes_once_in_order_and_then_takes_nothing
+    self.assertEqual(ledger.close_period("2026-07")["blocked"], [{"reason": "PREVIOUS_PERIOD_OPEN", "period": "2026-07"}],
+AssertionError: Lists differ: [] != [{'reason': 'PREVIOUS_PERIOD_OPEN', 'period': '2026-07'}]
+
+Second list contains 1 additional elements.
+First extra element 0:
+{'reason': 'PREVIOUS_PERIOD_OPEN', 'period': '2026-07'}
+
+- []
++ [{'period': '2026-07', 'reason': 'PREVIOUS_PERIOD_OPEN'}] : a period closed before the period before it
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

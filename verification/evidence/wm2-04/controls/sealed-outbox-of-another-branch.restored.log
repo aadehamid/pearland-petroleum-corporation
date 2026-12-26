@@ -1,0 +1,13 @@
+control: sealed-outbox-of-another-branch
+claim: The sealed outbox ends at the head its manifest records
+file: generators/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.044s
+
+OK

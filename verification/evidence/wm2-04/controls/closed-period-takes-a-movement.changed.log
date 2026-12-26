@@ -1,0 +1,22 @@
+control: closed-period-takes-a-movement
+claim: A closed period takes no movement
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_period_closes_once_in_order_and_then_takes_nothing (tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_period_closes_once_in_order_and_then_takes_nothing (tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 377, in test_a_period_closes_once_in_order_and_then_takes_nothing
+    with self.assertRaises(sl.SubledgerError, msg=f"a closed period took a receipt of {name} cost"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SubledgerError not raised : a closed period took a receipt of unknown cost
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

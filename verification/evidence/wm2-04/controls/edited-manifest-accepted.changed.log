@@ -1,0 +1,24 @@
+control: edited-manifest-accepted
+claim: A manifest whose SHA-256 does not match its content is refused
+file: generators/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1490, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
+    refused("the instant of the manifest changed", manifest={**checkpoint.manifest, "at_utc": at(9)})
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1483, in refused
+    with self.assertRaises(br.CheckpointError, msg=label):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: CheckpointError not raised : the instant of the manifest changed
+
+----------------------------------------------------------------------
+Ran 1 test in 0.015s
+
+FAILED (failures=1)

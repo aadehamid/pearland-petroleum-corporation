@@ -1,0 +1,27 @@
+control: refused-group-keeps-its-first-rows
+claim: Several rows are added together or not at all
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_several_rows_are_added_together_or_not_at_all
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_several_rows_are_added_together_or_not_at_all (tests.test_wm2_04_runtime.FinanceOutboxTests.test_several_rows_are_added_together_or_not_at_all) ... FAIL
+
+======================================================================
+FAIL: test_several_rows_are_added_together_or_not_at_all (tests.test_wm2_04_runtime.FinanceOutboxTests.test_several_rows_are_added_together_or_not_at_all)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 787, in test_several_rows_are_added_together_or_not_at_all
+    self.assertEqual((box.rows(), self.outbox().rows()), (rows, rows), "a row was kept from a group that was refused")
+AssertionError: Tuples differ: ([{'s[2536 chars]None}, {'sequence': 4, 'idempotency_key': 'k4'[380 chars]ne}]) != ([{'s[2536 chars]None}])
+
+First differing element 1:
+[{'se[1261 chars]None}, {'sequence': 4, 'idempotency_key': 'k4'[379 chars]one}]
+[{'se[1261 chars]None}]
+
+Diff is 3313 characters long. Set self.maxDiff to None to see it. : a row was kept from a group that was refused
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

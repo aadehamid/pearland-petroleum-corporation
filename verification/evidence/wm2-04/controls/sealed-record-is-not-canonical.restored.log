@@ -1,0 +1,13 @@
+control: sealed-record-is-not-canonical
+claim: A sealed record is the canonical record with the digest of its content
+file: integration/v2/runtime_records.py
+stage: restored
+detector: tests.test_wm2_04_runtime.RuntimeRecordsTests.test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content (tests.test_wm2_04_runtime.RuntimeRecordsTests.test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

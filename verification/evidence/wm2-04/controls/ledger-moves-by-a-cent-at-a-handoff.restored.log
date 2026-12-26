@@ -1,0 +1,13 @@
+control: ledger-moves-by-a-cent-at-a-handoff
+claim: The ledger moves by zero cents at a change of tier
+file: integration/v2/fidelity_tiers.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing (tests.test_wm2_04_runtime.FidelityTierTests.test_the_ledger_may_move_by_zero_cents_and_the_pending_state_by_nothing) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK
