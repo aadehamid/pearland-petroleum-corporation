@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -57,16 +58,17 @@ def run_pilot(docs: Sequence[Mapping[str, Any]], hidden: Mapping[str, Any], run_
             if report.problems:
                 status = caller.stopped or author.INCOMPLETE
         receipt = gate0.evaluate(docs, run, report, ledger.spent, ledger.seconds())
+        receipt.update(status=status, exit_code=author.EXIT_CODES[status], cli_version=version, author=guards.AUTHOR_ALIAS,
+                       chunks=[{"key": chunk.key, "calls": chunk.calls, "content_attempts": chunk.content_attempts,
+                                "transient_failures": chunk.transient_failures, "warned": chunk.warned, "stopped": chunk.stopped,
+                                "tokens": chunk.spent.tokens, "nanos": chunk.spent.nanos, "seconds": round(chunk.seconds, 1)}
+                               for chunk in [*run.chunks, report]],
+                       documents_without_text=sorted(run.missing))
+        partial = run_dir / "receipt.partial"
+        partial.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(partial, run_dir / "receipt.json")
     finally:
-        ledger.close()
-    receipt.update(status=status, exit_code=author.EXIT_CODES[status], cli_version=version, author=guards.AUTHOR_ALIAS,
-                   chunks=[{"key": chunk.key, "calls": chunk.calls, "content_attempts": chunk.content_attempts,
-                            "transient_failures": chunk.transient_failures, "warned": chunk.warned, "stopped": chunk.stopped,
-                            "tokens": chunk.spent.tokens, "nanos": chunk.spent.nanos, "seconds": round(chunk.seconds, 1)}
-                           for chunk in [*run.chunks, report]],
-                   documents_without_text=sorted(run.missing))
-    target = run_dir / "receipt.json"
-    target.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        ledger.close()  # after the receipt, so no other process writes it at the same time
     return receipt
 
 
@@ -79,7 +81,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     docs = json.loads(args.briefs.read_text(encoding="utf-8"))
     hidden = json.loads(args.hidden_context.read_text(encoding="utf-8"))
-    problems = {str(doc.get("artifact_id")): found for doc in docs if (found := author.brief_problems(doc))}
+    problems = author.refused_briefs(docs)
     unusable = hidden_problems(hidden, [str(doc.get("artifact_id")) for doc in docs])
     coverage = gate0.coverage(docs)
     print(json.dumps({"briefs": len(docs), "problems": problems, "hidden_context": unusable, "coverage": coverage.result, "reasons": coverage.reasons}, indent=2))

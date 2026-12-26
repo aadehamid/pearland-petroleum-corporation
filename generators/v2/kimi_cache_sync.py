@@ -35,7 +35,10 @@ def publish(store: CacheStore, client: Any, bucket: str) -> list[str]:
     """Upload every entry, read each one back and return the keys. Nothing is sent when one entry is unsound."""
     if bucket != BUCKETS[store.kind]:
         raise AuthoringError(f"The {store.kind} cache does not go to {bucket}")
-    entries = {path.relative_to(store.root).as_posix(): path.read_bytes() for path in sorted(store.folder().glob("*.json"))}
+    paths = sorted(store.folder().glob("*.json"))
+    if any(path.is_symlink() for path in paths):
+        raise AuthoringError("Nothing was uploaded. An entry of a cache is no link")
+    entries = {path.relative_to(store.root).as_posix(): path.read_bytes() for path in paths}
     unsound = [f"{name}: {'; '.join(problems)}" for name, body in entries.items() if (problems := file_problems(store, name, body))]
     if unsound:
         raise AuthoringError("Nothing was uploaded. " + " | ".join(unsound))

@@ -133,10 +133,14 @@ def usage_is_sound(usage: Usage) -> bool:
 
 
 def cut_off_usage(seen: Usage | None) -> Usage:
-    """Return the charge of a call that was cut off. ``seen`` is what it had reported by then, which is a part at most."""
+    """Return the charge of a call that was cut off. ``seen`` is what it had reported by then, which is a part at most.
+
+    The charge covers the reserved tokens and the reserved cost, each for itself.
+    """
     if seen is None or (seen.tokens <= CUT_OFF_CALL.tokens and seen.nanos <= CUT_OFF_CALL.nanos):
         return CUT_OFF_CALL
-    return Usage(seen.input_tokens, seen.cached_tokens, seen.output_tokens, False)
+    return Usage(max(seen.input_tokens, CUT_OFF_CALL.input_tokens), seen.cached_tokens,
+                 max(seen.output_tokens, CUT_OFF_CALL.output_tokens), False)
 
 
 def answer_refusal(effort: Any, model: Any, failed: bool) -> str:

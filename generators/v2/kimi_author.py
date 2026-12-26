@@ -30,9 +30,9 @@ from evaluations.v2_r2_prefix_map import V2_HIDDEN_PREFIXES, V2_OPERATIONAL_PREF
 from generators import ppc018_kimi_author as v1
 from generators.ppc018_world_alignment import canonical_json_sha256
 from generators.v2 import kimi_guards as guards
-from generators.v2.kimi_answers import (PROMPT_TEMPLATE_VERSION, SAFE_ID, THINKING, brief_problems, build_prompt, corrective_note,
-                                        facts_sha256, leaves_room, narrative_problems, read_narrative, reasoning_leaks,
-                                        shape_problems, strings, thinking_marks)
+from generators.v2.kimi_answers import (PROMPT_TEMPLATE_VERSION, SAFE_ID, THINKING, answer_object, brief_problems, build_prompt,
+                                        corrective_note, facts_sha256, fit_to_tell, leaves_room, narrative_problems,
+                                        read_narrative, reasoning_leaks, shape_problems, strings, thinking_marks)
 from generators.v2.kimi_guards import Caps, Usage
 
 CACHE_DIR_VARIABLE = "PPC_KIMI_CACHE_DIR"
@@ -309,6 +309,12 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
     return call
 
 
+def require_version(version: Any) -> None:
+    """Refuse a run whose entries could not be kept, before any call is paid."""
+    if _name(version) is None:
+        raise AuthoringError("The version of the CLI is not known")
+
+
 def provenance_header(version: str, template: str, facts_sha: str, resolved: str | None) -> dict[str, Any]:
     """Return the eight provenance fields of an answer of the author."""
     return {"requested_model_alias": guards.AUTHOR_ALIAS, "resolved_model_id": resolved, "fallback_used": False,
@@ -390,11 +396,13 @@ class CacheStore:
 
     def read(self, artifact_id: str, facts_sha: str) -> Any:
         """Return the entry of a document, or None when there is no sound one."""
+        self.folder()
+        path = self.root / self.name_of(artifact_id, facts_sha)
         try:
-            entry = json.loads((self.root / self.name_of(artifact_id, facts_sha)).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            entry = None if path.is_symlink() else json.loads(path.read_text(encoding="utf-8"))
+            return None if entry_problems(entry, self.kind) else entry
+        except (OSError, ValueError, RecursionError):
             return None
-        return None if entry_problems(entry, self.kind) else entry
 
     def write(self, artifact_id: str, provenance: Mapping[str, Any], narrative: Mapping[str, Any], authored_at: str) -> Path:
         entry = {"artifact_id": artifact_id, "provenance": dict(provenance), "authored_at_run_utc": authored_at,
@@ -566,12 +574,13 @@ class Caller:
                  jitter: Callable[[], float] = random.random) -> None:
         self.ledger, self.transport, self._sleep, self._jitter = ledger, transport, sleep, jitter
         self.stopped = ""
-        self._failed_in_a_row = 0  # over all chunks, without the refusals for a rate limit, which cost nothing
+        self._failed_in_a_row = 0  # over all chunks, without the failures that cost nothing
         self._lock = threading.Lock()
 
     def halt(self, status: str) -> None:
+        """Stop the run. A refusal replaces another reason, because waiting does not mend it."""
         with self._lock:
-            self.stopped = self.stopped or status
+            self.stopped = status if status == REFUSED else self.stopped or status
 
     def _reserve(self) -> bool:
         """Open a call, unless the run has stopped. No stop can come between the two."""
@@ -580,28 +589,39 @@ class Caller:
                 self.stopped = CAP_REACHED
             return not self.stopped
 
-    def _too_many_failures(self, failure: str) -> bool:
-        """Count the failures since the last answer. A fifth one stops the run, also when each hit another chunk."""
+    def _too_many_failures(self, failure: str, usage: Usage) -> bool:
+        """Count the failures since the last answer. A fifth one stops the run, also when each hit another chunk.
+
+        A refusal for a rate limit counts when the call cost something. One that is free is waited out.
+        """
         with self._lock:
-            if failure == guards.TRANSIENT:
+            if failure == guards.TRANSIENT or failure and usage.tokens:
                 self._failed_in_a_row += 1
             elif not failure:
                 self._failed_in_a_row = 0
             return self._failed_in_a_row > len(guards.BACKOFF_SECONDS)
 
     @staticmethod
-    def _checked(result: CallResult, prompt_characters: int) -> tuple[CallResult, Usage]:
-        """Refuse a call of another effort or model, and return what the call costs."""
+    def _cost(result: CallResult, prompt_characters: int) -> Usage:
+        """Return what a checked call costs."""
+        if result.usage is not None:
+            return result.usage
+        if result.failure and result.ran:  # the model worked, and nobody knows for how long
+            return guards.CUT_OFF_CALL
+        if result.failure in (guards.RATE_LIMITED, guards.WINDOW_EXHAUSTED, guards.FATAL):
+            return Usage()  # the service refused the call before the model ran
+        return guards.estimated_usage(prompt_characters, len(result.text))
+
+    @staticmethod
+    def _checked(result: CallResult) -> tuple[CallResult, bool]:
+        """Refuse a call of another effort or model. Tell too whether its effort and model are those of an answer.
+
+        A call that failed before the model answered names no model, and that says nothing about the author.
+        """
         refused = guards.answer_refusal(result.effort, result.resolved_model_id, bool(result.failure))
         if refused:
-            result = replace(result, failure=guards.FATAL, message=refused)
-        if result.usage is not None:
-            return result, result.usage
-        if refused or result.failure and result.ran:  # the model worked, and nobody knows for how long
-            return result, guards.CUT_OFF_CALL
-        if result.failure in (guards.RATE_LIMITED, guards.WINDOW_EXHAUSTED, guards.FATAL):
-            return result, Usage()  # the service refused the call before the model ran
-        return result, guards.estimated_usage(prompt_characters, len(result.text))
+            return replace(result, failure=guards.FATAL, message=refused, ran=True), True
+        return result, not result.failure
 
     def call(self, prompt: str, report: ChunkReport) -> CallResult | None:
         """Make one call and wait out transient failures. They never change the prompt."""
@@ -616,7 +636,8 @@ class Caller:
             usage = guards.CUT_OFF_CALL  # what the call costs if the transport raises
             try:
                 timeout = max(1, min(guards.CALL_TIMEOUT_SECONDS, int(self.ledger.seconds_left())))
-                result, usage = self._checked(self.transport(prompt, timeout), len(prompt))
+                result, answered = self._checked(self.transport(prompt, timeout))
+                usage = self._cost(result, len(prompt))
             except BaseException:
                 self.halt(REFUSED)
                 raise
@@ -625,9 +646,9 @@ class Caller:
                 report.spent = report.spent.plus(usage)
                 report.calls += 1
             report.warned = report.warned or guards.chunk_state(report.spent) != "OK"
-            if not result.failure or result.effort or result.resolved_model_id:
+            if answered:
                 report.answers.append((result.effort, result.resolved_model_id))
-            if self._too_many_failures(result.failure):
+            if self._too_many_failures(result.failure, usage):
                 self.halt(RESUME_LATER)
                 continue
             if not result.failure:
@@ -653,6 +674,13 @@ class Caller:
             self._sleep(wait)
 
 
+def refused_briefs(docs: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
+    """Return what is wrong with each brief that may not be sent."""
+    ids = [str(doc.get("artifact_id")) for doc in docs]
+    found = {name: problems for name, doc in zip(ids, docs) if (problems := brief_problems(doc))}
+    return {**found, **{name: ["the artifact_id occurs twice"] for name in ids if ids.count(name) > 1}}
+
+
 class KimiAuthor:
     """Writes the narratives of a list of briefs in waves of chunks and keeps each checked answer in the cache."""
 
@@ -664,6 +692,7 @@ class KimiAuthor:
             raise AuthoringError(f"{workers!r} workers are not allowed")
         if store.kind != OBSERVABLE:
             raise AuthoringError("Narratives go to the observable cache")
+        require_version(version)
         self.store, self.caller, self.ledger, self.version, self.model = store, caller, caller.ledger, version, model
         self.workers, self.invalidate_cli_drift, self._now = workers, invalidate_cli_drift, now
 
@@ -682,9 +711,7 @@ class KimiAuthor:
 
     def run(self, docs: Sequence[Mapping[str, Any]]) -> RunReport:
         """Author every document that the cache does not hold."""
-        refused = {str(doc.get("artifact_id")): problems for doc in docs if (problems := brief_problems(doc))}
-        ids = [str(doc.get("artifact_id")) for doc in docs]
-        refused.update({name: ["the artifact_id occurs twice"] for name in ids if ids.count(name) > 1})
+        refused, ids = refused_briefs(docs), [str(doc.get("artifact_id")) for doc in docs]
         if refused:
             return RunReport(REFUSED, {}, {}, {}, [], refused, self.ledger.spent, self.ledger.seconds())
         narratives: dict[str, dict[str, Any]] = {}
@@ -743,7 +770,7 @@ class KimiAuthor:
                 if result is None:
                     left += group
                     continue
-                left += self._read(group, result, report, done)
+                left += self._read(group, result, report, done, docs)
             remaining = left
             if not remaining or report.stopped:
                 break
@@ -755,10 +782,13 @@ class KimiAuthor:
         return report, done
 
     def _read(self, group: list[Mapping[str, Any]], result: CallResult, report: ChunkReport,
-              done: dict[str, Any]) -> list[Mapping[str, Any]]:
-        """Check the answer for each document and keep the good ones. Return the documents that failed."""
+              done: dict[str, Any], chunk: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+        """Check the answer for each document and keep the good ones. Return the documents that failed.
+
+        The report names what is wrong without anything that a document of the chunk may not know.
+        """
         try:
-            answer = v1._extract_json_object(result.text)
+            answer = answer_object(result.text)
         except ValueError as exc:
             answer = {}
             broken = [f"the answer is no JSON object ({exc})"]
@@ -774,7 +804,7 @@ class KimiAuthor:
             if leaked and THINKING not in problems:
                 problems.append(THINKING)
             if problems:
-                report.problems[name] = problems
+                report.problems[name] = fit_to_tell(problems, chunk)
                 failed.append(doc)
                 continue
             report.problems.pop(name, None)
@@ -842,6 +872,9 @@ def author_hidden_ledger(caller: Caller, store: CacheStore, *, version: str, con
     """
     if store.kind != HIDDEN:
         raise AuthoringError("The hidden ledger goes to the hidden cache only")
+    require_version(version)
+    if type(run_id) is not str or not SAFE_ID.fullmatch(run_id):
+        raise AuthoringError("The run_id is no safe file name")
     problems = hidden_context_problems(context, decision_ids, artifact_ids)
     if problems:
         raise AuthoringError("The hidden context is not usable: " + "; ".join(problems))
@@ -858,7 +891,7 @@ def author_hidden_ledger(caller: Caller, store: CacheStore, *, version: str, con
         if result is None:
             break
         try:
-            answer = v1._extract_json_object(result.text)
+            answer = answer_object(result.text)
         except ValueError:
             answer = None
         problems = ledger_problems(answer, decision_ids, artifact_ids)

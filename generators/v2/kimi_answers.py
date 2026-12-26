@@ -29,17 +29,23 @@ HIDDEN_MARKER = "it holds a hidden marker"
 NOT_IN_THE_BRIEF = "it states something that is not in the brief"
 THINKING = "the answer holds thinking text"
 
-_DATE = re.compile(r"(?<![0-9A-Za-z])([0-9]{4})-([0-9]{2})-([0-9]{2})"
+_DATE = re.compile(r"(?<![0-9A-Za-z_-])([0-9]{4})-([0-9]{2})-([0-9]{2})"
                    r"(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?Z?)?(?![0-9A-Za-z])")
-_IDENTIFIER = re.compile(r"(?<![0-9A-Za-z_-])(?=[A-Za-z0-9_-]*[0-9])[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*")
+_JOINED = r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*"
+# A name such as TK-301 or REFA.DHT.FI_5101.PV, or one that starts with digits, such as 510-P-0412.
+_NAME = re.compile(rf"(?<![0-9A-Za-z_-])(?:(?=[A-Za-z]){_JOINED}|[0-9][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)+)(?:\.{_JOINED})*")
+_WORDS_AFTER = re.compile(r"(?:[-_][A-Za-z]?[a-z]{2,})+$")
+_SIGN = re.compile(r"(?:(?<![0-9A-Za-z_)%])-|\b(?:minus|negative) )(?=\$?[0-9.])", re.I)
 _NUMBER = re.compile(r"(?:(?:(?<![0-9A-Za-z_)%])([-+])|\b(minus |negative ))\$?)?"
                      r"((?:[0-9]{1,3}(?:,[0-9]{3})+(?![0-9])|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+)"
                      r"([eE][-+]?[0-9]{1,3}(?![0-9A-Za-z]))?", re.I)
 _MARKS = re.compile(r"reasoning_content|</?think(?:ing)?>", re.I)
 _PROMPT_WORDS = re.compile(r"\b(?:as_of_cutoff\w*|facts_to_cite|structured_facts|stale_or_disputed_note|needs_dialogue_or_thread|"
                            r"table_rows\w*|artifact_id)\b", re.I)
-_PLANNING = re.compile(r"\b(?:i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt|"
-                       r"the answer|json)\b", re.I)
+_THINKING_ALOUD = r"i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt"
+_PLANNING = re.compile(rf"\b(?:{_THINKING_ALOUD}|the answer|json)\b", re.I)
+_ALOUD = re.compile(rf"\b(?:{_THINKING_ALOUD})\b", re.I)
+_FENCE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.I | re.S)
 _PLAIN = str.maketrans({"\u2014": " - ", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2212": "-", "\u2018": "'", "\u2019": "'",
                         "\u201c": '"', "\u201d": '"', "\u2026": "...", "\u00a0": " ", "\u202f": " ", "\u2009": " "})
 
@@ -82,7 +88,7 @@ def build_prompt(docs: Sequence[Mapping[str, Any]], corrective_note: str = "") -
         "1. Write only what the author could know at `as_of_cutoff_utc`. Never predict or mention a later event, assay, "
         "release or month-end figure.",
         "2. Use only numbers and identifiers that stand in the brief, written exactly as given and with their sign. Do not round, "
-        "convert, add up or compare numbers. Spell out any other count in words.",
+        "convert, add up or compare numbers. Put a space between a number and its unit. Spell out any other count in words.",
         "3. State the value of every key listed in `facts_to_cite`, written exactly as given.",
         "4. Match the voice of `author_role`, `artifact_type` and `file_format`.",
         "5. If `stale_or_disputed_note` is not null, let the author hold that view.",
@@ -96,7 +102,7 @@ def build_prompt(docs: Sequence[Mapping[str, Any]], corrective_note: str = "") -
     ]
     if corrective_note:
         parts.append(f"CORRECT THIS FROM THE LAST ANSWER: {corrective_note}")
-    parts += ["DOCUMENTS:", json.dumps([prompt_spec(doc) for doc in docs], indent=1, sort_keys=True)]
+    parts += ["DOCUMENTS:", json.dumps([prompt_spec(doc) for doc in docs], indent=1, sort_keys=True, allow_nan=False)]
     return "\n\n".join(parts)
 
 
@@ -142,18 +148,42 @@ def _numbers(text: str) -> set[Decimal]:
     return found
 
 
+def _identifier(name: str) -> str:
+    """Return the identifier in a name, or an empty text. A plain word after it, as in TK-301-related, is not part of it.
+
+    A name that starts with a digit counts when it has a capital letter or more digits after its letters. So 510-P-0412
+    is an identifier, and 24-hour is a number with a word.
+    """
+    name = _WORDS_AFTER.sub("", name)
+    if not re.search("[0-9]", name) or not re.search("[A-Za-z]", name):
+        return ""
+    return name if name[0].isalpha() or re.search("[A-Z]|[a-z].*[0-9]", name) else ""
+
+
 def numbers_in(text: str) -> set[Decimal]:
     """Return the numbers a text states, each with its sign. A digit of an identifier such as TK-301 is no number."""
-    return _numbers(_IDENTIFIER.sub(" ", _dates_as_numbers(text)))
+    return _numbers(_NAME.sub(lambda found: " " if _identifier(found[0]) else found[0], _dates_as_numbers(text)))
 
 
 def identifiers_in(text: str) -> set[str]:
-    """Return the identifiers of a text in small letters. A word that follows one with a hyphen is not part of it."""
-    return {re.sub(r"(?:[-_][a-z]{3,})+$", "", found.lower()) for found in _IDENTIFIER.findall(_DATE.sub(" ", text))}
+    """Return the identifiers of a text in small letters."""
+    return {name.lower() for found in _NAME.findall(_DATE.sub(" ", text)) if (name := _identifier(found))}
+
+
+def _parts_of(names: Iterable[str]) -> set[str]:
+    """Return the names and each run of their parts between dots, so FI_5101.PV stands for REFA.DHT.FI_5101.PV."""
+    split = [name.split(".") for name in names]
+    return {".".join(parts[start:end]) for parts in split for start in range(len(parts)) for end in range(start + 1, len(parts) + 1)}
 
 
 def _flat(text: str) -> str:
     return " ".join(re.split(r"[\s_-]+", text.casefold())).strip()
+
+
+def _states(text: str, value: str) -> bool:
+    """Tell whether a text holds a value word for word, with the sign of a number in front of it."""
+    text, value = (_flat(_SIGN.sub(" minus ", tidy(given))) for given in (text, value))
+    return re.search(rf"(?<![0-9a-z])(?<!minus ){re.escape(value)}(?![0-9a-z])", text) is not None
 
 
 def _odd_characters(text: str, known: str) -> bool:
@@ -181,11 +211,17 @@ def _repeats(problem: str, doc: Mapping[str, Any]) -> bool:
     return bool(leaks(problem, doc)) or not set(re.findall(r"[0-9]+", problem)).isdisjoint(re.findall(r"[0-9]+", tokens))
 
 
+def fit_to_tell(problems: Sequence[str], docs: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Return the messages without any word or number that one of the documents may not know."""
+    return list(dict.fromkeys(NOT_IN_THE_BRIEF if not problem.startswith("it holds ") and any(_repeats(problem, doc) for doc in docs)
+                              else problem for problem in problems))
+
+
 def corrective_note(problems: Mapping[str, Sequence[str]], docs: Sequence[Mapping[str, Any]]) -> str:
     """Write what the model has to correct. It repeats nothing that any document of the chunk may not know."""
-    def told(problem: str) -> str:
-        return NOT_IN_THE_BRIEF if problem.startswith("it holds ") or any(_repeats(problem, doc) for doc in docs) else problem
-    return " | ".join(f"{name}: {'; '.join(dict.fromkeys(told(problem) for problem in found))}" for name, found in problems.items())[:1500]
+    def told(found: Sequence[str]) -> Iterable[str]:
+        return dict.fromkeys(NOT_IN_THE_BRIEF if problem.startswith("it holds ") else problem for problem in fit_to_tell(found, docs))
+    return " | ".join(f"{name}: {'; '.join(told(found))}" for name, found in problems.items())[:1500]
 
 
 # --- the checks -----------------------------------------------------------------------------------
@@ -208,12 +244,14 @@ def brief_problems(doc: Mapping[str, Any]) -> list[str]:
         if found:
             return found
         text = "\n".join([doc["batch_key"], *strings(spec)])
+        if not all(type(number) is not bool and Decimal(str(number)).is_finite() for number in rules.get("forbidden_future_numbers") or []):
+            found.append("a forbidden number is no number")
         if any(mark.isnumeric() and not mark.isascii() for mark in text):
             found.append("the brief shows a number in other digits than 0 to 9")
         if not leaves_room(build_prompt([doc])):
             found.append("the brief is too long for one call")
         return found + leaks(text, doc)
-    except (KeyError, TypeError, AttributeError, ArithmeticError) as exc:
+    except (KeyError, TypeError, AttributeError, ArithmeticError, ValueError, RecursionError) as exc:
         return [f"the brief lacks a field or holds one of another type: {type(exc).__name__}"]
 
 
@@ -254,15 +292,53 @@ def thinking_marks(texts: Iterable[str]) -> bool:
     return any(_MARKS.search(text) or _PROMPT_WORDS.search(text) for text in texts)
 
 
+def answer_object(text: str) -> dict[str, Any]:
+    """Return the one JSON object an answer consists of. Any text around it, except a code fence, is refused."""
+    def once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("a key occurs twice")
+        return dict(pairs)
+
+    def no_number(_: str) -> None:
+        raise ValueError("a value is no number")
+
+    fenced = _FENCE.fullmatch(text.strip())
+    try:
+        found = json.loads(fenced[1] if fenced else text, object_pairs_hook=once, parse_constant=no_number)
+    except RecursionError as exc:
+        raise ValueError("it is nested too deep") from exc
+    if not isinstance(found, dict):
+        raise ValueError("it is of another type")
+    return found
+
+
+def _thinks_around(text: str) -> bool:
+    """Tell whether an answer that is not one JSON object thinks before or after its braces.
+
+    Such text counts from 60 characters on, and at any length when it thinks aloud. What follows the last brace of
+    an answer that was cut off is a piece of the document, so there only thinking aloud counts.
+    """
+    first = text.find("{")
+    try:
+        end, whole = json.JSONDecoder().raw_decode(text, first)[1] if first >= 0 else len(text), True
+    except (ValueError, RecursionError):
+        end, whole = text.rfind("}") + 1 or len(text), False
+    before, after = (" ".join(re.sub(r"```(?:json)?", " ", tidy(piece), flags=re.I).split())
+                     for piece in (text if first < 0 else text[:first], text[end:]))
+    return len(before) >= 60 or whole and len(after) >= 60 or any(_ALOUD.search(piece) for piece in (before, after))
+
+
 def reasoning_leaks(text: str, reasoning: str) -> bool:
     """Tell whether an answer holds a mark of thinking or a line copied from it.
 
     A copied line counts from 60 characters on, and from 20 on when it plans the answer.
     """
     try:
-        inside = list(strings(v1._extract_json_object(text)))
+        inside = list(strings(answer_object(text)))
     except ValueError:
-        inside = []
+        inside = [text]
+        if _thinks_around(text):
+            return True
     if _MARKS.search(text) or thinking_marks(inside):
         return True
     flat = " ".join(tidy("\n".join([text, *inside])).split())
@@ -287,13 +363,11 @@ def narrative_problems(doc: Mapping[str, Any], narrative: Any) -> list[str]:
         found.append("a digit or a punctuation mark in it is not plain")
     shown, known = numbers_in(prose), numbers_in(brief) | _numbers(" ".join(re.sub(r"[^0-9]+", " ", key) for key in _keys(spec)))
     unknown = [f"the number {number} is not in the brief" for number in sorted(shown - known)]
-    unknown += [f"the identifier {name} is not in the brief" for name in sorted(identifiers_in(prose) - identifiers_in(brief))]
+    unknown += [f"the identifier {name} is not in the brief" for name in sorted(identifiers_in(prose) - _parts_of(identifiers_in(brief)))]
     found += dict.fromkeys(NOT_IN_THE_BRIEF if _repeats(problem, doc) else problem for problem in unknown)
-    flat = _flat(prose)
     for key in spec["facts_to_cite"]:
         value = spec["structured_facts"][key]
-        cited = (re.search(rf"(?<![0-9a-z]){re.escape(_flat(value))}(?![0-9a-z])", flat) is not None if type(value) is str
-                 else numbers_in(str(value)) <= shown)
+        cited = _states(prose, value) if type(value) is str else numbers_in(str(value)) <= shown
         if not cited:
             found.append(f"the fact {key} is not cited as given")
     return found

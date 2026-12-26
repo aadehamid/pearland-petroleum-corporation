@@ -6,6 +6,7 @@ import copy
 import dataclasses
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -232,6 +233,35 @@ class PilotTests(unittest.TestCase):
         self.assertIn("private outcome", next((self.root / "run/hidden").rglob("*.json")).read_text())
         self.assertFalse([path for path in (self.root / "run/observable").rglob("*.json") if "private outcome" in path.read_text()])
 
+    def test_a_call_that_was_tried_again_does_not_close_the_gates(self) -> None:
+        calls = []
+        def busy_once(prompt: str, timeout: int) -> ka.CallResult:
+            calls.append(prompt)
+            return ka.CallResult(failure=g.RATE_LIMITED, message="429", effort="high") if len(calls) == 1 else self.answer(prompt, timeout)
+        receipt = self.run_it(busy_once)
+        self.assertEqual({name: gate["result"] for name, gate in receipt["gates"].items() if gate["result"] != "PASS"}, {})
+        self.assertEqual((receipt["bulk_run_allowed"], len(calls)), (True, 6))
+
+    def test_thinking_text_before_the_object_fails_the_reasoning_gate(self) -> None:
+        def aloud(prompt: str, timeout: int) -> ka.CallResult:
+            answer = self.answer(prompt, timeout)
+            first = "DOCUMENTS:" in prompt and "CORRECT THIS" not in prompt and "ART-00" in prompt
+            return dataclasses.replace(answer, text=f"I must check the cutoff first.\n{answer.text}") if first else answer
+        receipt = self.run_it(aloud)
+        self.assertEqual((receipt["status"], receipt["gates"]["reasoning"]["result"], receipt["bulk_run_allowed"]), ("COMPLETE", "FAIL", False))
+
+    def test_the_receipt_is_written_whole_while_the_run_is_held(self) -> None:
+        replace, seen = os.replace, []
+        def watched(source, target) -> None:
+            if Path(target).name == "receipt.json":
+                with self.assertRaisesRegex(ka.AuthoringError, "Another process"):
+                    ka.RunLedger(self.root / "run/run.json", g.PILOT_RUN)
+                seen.append(json.loads(Path(source).read_text())["status"])
+            replace(source, target)
+        with mock.patch.object(os, "replace", watched):
+            self.run_it(self.answer)
+        self.assertEqual(seen, ["COMPLETE"])
+
     def test_a_resumed_pilot_cannot_pass(self) -> None:
         self.run_it(self.answer)
         receipt = self.run_it(self.answer)
@@ -273,6 +303,10 @@ class PilotTests(unittest.TestCase):
         with mock.patch.object(ka, "live_transport", side_effect=AssertionError("called")), contextlib.redirect_stdout(io.StringIO()):
             briefs.write_text(json.dumps(pilot_docs()))
             self.assertEqual(pilot_module.main(arguments), 0)
+            twice = pilot_docs()
+            twice[1]["artifact_id"] = twice[0]["artifact_id"]
+            briefs.write_text(json.dumps(twice))
+            self.assertEqual(pilot_module.main(arguments), 5, "one id for two documents")
             briefs.write_text(json.dumps(pilot_docs()[:11]))
             self.assertEqual(pilot_module.main([*arguments, "--live"]), 5)
             briefs.write_text(json.dumps(pilot_docs()))

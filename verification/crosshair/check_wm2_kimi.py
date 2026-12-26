@@ -193,7 +193,7 @@ def prop_a_cut_off_call_stays_inside_the_cap(given: int, cached: int, output: in
 def prop_a_cut_off_call_costs_its_whole_allowance(given: int, cached: int, output: int) -> Usage:
     """
     pre: given >= 0 and cached >= 0 and output >= 0
-    post: _.tokens >= 35000 or _.nanos >= 150000000
+    post: _.tokens >= 35000 and _.nanos >= 150000000
     post: _.tokens >= given + cached + output and _.nanos >= given * 2000 + cached * 200 + output * 10000
     post: not _.measured
     """

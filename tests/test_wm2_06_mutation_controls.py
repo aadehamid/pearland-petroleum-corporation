@@ -38,6 +38,12 @@ REQUIRED = NAMED_BY_THE_ISSUE | {
     "marker-behind-an-escape", "entry-without-a-field-accepted", "cache-follows-a-link", "ledger-in-the-open-cache-by-hand",
     "gaps-of-the-pilot-ignored", "ledger-call-not-judged", "unmeasured-time-accepted", "stopped-ledger-reported-as-complete",
     "hidden-context-checked-too-late",
+    "text-around-the-object-accepted", "thinking-around-the-object-not-counted", "thinking-around-the-object-passes-the-gate",
+    "key-given-twice-accepted", "cost-of-a-cut-off-call-not-kept", "failed-call-recorded-as-an-answer", "retried-call-closes-the-gate",
+    "refused-answer-not-recorded", "tag-with-digits-first-not-seen", "dots-of-a-tag-ignored", "sign-of-a-text-fact-ignored",
+    "paid-refusals-not-counted", "refusal-hidden-by-an-earlier-stop", "report-repeats-a-secret-of-a-sibling",
+    "unreadable-entry-stops-the-run", "linked-entry-read", "linked-entry-sent", "version-not-checked-before-paying",
+    "receipt-written-after-the-run-is-let-go",
 }
 
 

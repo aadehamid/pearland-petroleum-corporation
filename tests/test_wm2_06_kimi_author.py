@@ -227,8 +227,10 @@ class CapTests(Case):
 
     def test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call(self) -> None:
         for seen, charge in ((None, g.CUT_OFF_CALL), (g.Usage(100, 40, 7), g.CUT_OFF_CALL), (g.Usage(25_000, 0, 10_000), g.CUT_OFF_CALL),
-                             (g.Usage(30_000, 0, 9_000), g.Usage(30_000, 0, 9_000, False)), (g.Usage(0, 0, 15_001), g.Usage(0, 0, 15_001, False))):
+                             (g.Usage(30_000, 0, 9_000), g.Usage(30_000, 0, 10_000, False)), (g.Usage(0, 0, 15_001), g.Usage(25_000, 0, 15_001, False)),
+                             (g.Usage(0, 36_000, 0), g.Usage(25_000, 36_000, 10_000, False))):
             self.assertEqual(g.cut_off_usage(seen), charge)
+            self.assertTrue(charge.tokens >= 35_000 and charge.nanos >= 150_000_000, seen)
 
     def test_counts_that_are_unsound_open_no_call(self) -> None:
         for spent in (g.Usage(-1), g.Usage(0, -1), g.Usage(0, 0, -1), g.Usage(True), g.Usage(1.0), g.Usage(measured=1)):
@@ -334,6 +336,27 @@ class RetryTests(Case):
         report = self.author(script, workers=1).run(docs)
         self.assertEqual((report.status, len(script.prompts)), (ka.INCOMPLETE, 7), "an answer starts the count again")
 
+    def test_five_paid_refusals_in_a_row_stop_the_run_too(self) -> None:
+        docs = [brief(f"ART-{n:02d}") for n in range(24)]
+        script = Script(ka.CallResult(failure=g.RATE_LIMITED, message="429", ran=True))
+        report = self.author(script, workers=1).run(docs)
+        self.assertEqual((report.status, len(script.prompts), report.spent.nanos), (ka.RESUME_LATER, 5, 5 * g.CUT_OFF_CALL.nanos))
+
+    def test_a_refusal_is_not_hidden_by_an_earlier_stop(self) -> None:
+        for first, second, kept in ((ka.RESUME_LATER, ka.REFUSED, ka.REFUSED), (ka.REFUSED, ka.RESUME_LATER, ka.REFUSED),
+                                    (ka.CAP_REACHED, ka.RESUME_LATER, ka.CAP_REACHED)):
+            caller = self.author(Script(good)).caller
+            caller.halt(first)
+            caller.halt(second)
+            self.assertEqual(caller.stopped, kept, (first, second))
+
+    def test_a_failure_before_the_answer_says_nothing_about_the_author(self) -> None:
+        for number, kind in enumerate((g.RATE_LIMITED, g.TRANSIENT)):
+            self.root = self.root / str(number)
+            script = Script(ka.CallResult(failure=kind, message="429", effort="high"), good)
+            report = self.author(script).run([brief()])
+            self.assertEqual((report.status, report.chunks[0].answers), (ka.COMPLETE, [("high", "k3.1-pro")]), kind)
+
     def test_an_exhausted_window_stops_at_once_and_writes_no_part(self) -> None:
         docs = [brief(f"ART-{n:02d}") for n in range(9)]
         script = Script(good, failure(g.WINDOW_EXHAUSTED, "5-hour usage limit reached"))
@@ -437,6 +460,28 @@ class AnswerCheckTests(Case):
         found = ka.narrative_problems(brief(), narrative(bullet_points=["Wait 44 hours.", "Hold."]))
         self.assertEqual(found, ["the number 44 is not in the brief"], "the digits of LOT-44 are no number of the brief")
 
+    def test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier(self) -> None:
+        for text, names in (("510-P-0412 runs", {"510-p-0412"}), ("pump 1-K-05", {"1-k-05"}), ("REFA.DHT.FI_5101.PV reads", {"refa.dht.fi_5101.pv"}),
+                            ("See TK-301. Hold.", {"tk-301"}), ("a 24-hour hold", set()), ("the TK-301-related work", {"tk-301"}),
+                            ("LOT-2028-04-01", {"lot-2028-04-01"}), ("5-10 days", set())):
+            self.assertEqual(an.identifiers_in(text), names, text)
+        self.assertEqual((an.numbers_in("a 24-hour hold"), an.numbers_in("510-P-0412")), ({Decimal(24)}, set()))
+        doc = brief()
+        doc["entity_refs"] += ["510-P-0412", "REFA.DHT.FI_5101.PV"]
+        for text, sound in (("Pump 510-P-0412 runs.", True), ("Pump 510-K-0412 runs.", False), ("Pump 1-K-05 runs.", False), ("Wait 412 hours.", False),
+                            ("Tag REFA.DHT.FI_5101.PV is steady.", True), ("Tag FI_5101.PV is steady.", True), ("Tag FI_5101 is steady.", True),
+                            ("Tag REFA.HCU.FI_5101.PV is steady.", False), ("Tag REFA.DHT.FI_5101.SP is steady.", False)):
+            self.assertEqual(ka.narrative_problems(doc, narrative(bullet_points=[text, "Hold."])) == [], sound, text)
+
+    def test_a_text_fact_keeps_its_sign(self) -> None:
+        for value, text, sound in (("-5.0 C", "It is -5.0 C.", True), ("-5.0 C", "It is minus 5.0 C.", True), ("-5.0 C", "It is 5.0 C.", False),
+                                   ("-5.0 C", "It is +5.0 C.", False), ("5.0 C", "It is -5.0 C.", False), ("5.0 C", "It is 5.0 C.", True)):
+            doc = brief()
+            doc["knowledge_state"]["structured_facts"].update(cloud_point=value)
+            doc["validation_guards"]["required_fact_keys"] = ["cloud_point"]
+            found = ka.narrative_problems(doc, narrative(bullet_points=[text, "Hold."]))
+            self.assertEqual("the fact cloud_point is not cited as given" not in found, sound, (value, text))
+
     def test_text_facts_are_cited_as_given(self) -> None:
         for key, text, sound in (("status", "It is on QUALITY_HOLD.", True), ("status", "It is on quality hold.", True), ("status", "It is on RELEASE.", False),
                                  ("lot_id", "See above.", True)):
@@ -498,7 +543,8 @@ class AnswerCheckTests(Case):
             self.assertNotIn(secret, told)
         self.assertIn("CORRECT THIS", script.prompts[1])
         self.assertIn("it states something that is not in the brief", notes[0])
-        self.assertNotIn("scoring_key", repr(report.missing))
+        for secret in ("RELEASE-77", "release-77", "9.75", "scoring_key", "3.25", "PERMIT-9", "permit-9"):
+            self.assertNotIn(secret, repr((report.missing, report.chunks)))
 
     def test_a_hidden_marker_is_refused(self) -> None:
         for marker in ("Hidden_Truth", "scoring_key", "evaluation/hidden/"):
@@ -512,13 +558,16 @@ class AnswerCheckTests(Case):
             doc["knowledge_state"].update(change)
             leaks.append(doc)
         for rules in ({"required_fact_keys": ["on_hold"]}, {"required_fact_keys": ["tags"]}, {"forbidden_future_tokens": [""]}, {"forbidden_future_tokens": [77]},
-                      {"forbidden_future_numbers": ["soon"]}):
+                      {"forbidden_future_numbers": ["soon"]}, {"forbidden_future_numbers": [float("nan")]}):
             doc = brief()
             doc["knowledge_state"]["structured_facts"].update(on_hold=True, tags=["a"])
             doc["validation_guards"].update(rules)
             leaks.append(doc)
         odd = brief()
         odd["knowledge_state"]["table_rows"].append({"level": "\u00bd"})
+        for value in (float("nan"), float("inf")):
+            leaks.append(brief())
+            leaks[-1]["knowledge_state"]["table_rows"].append({"level": value})
         leaks += [odd, {**brief(), "artifact_id": "../x"}, {**brief(), "batch_key": "after RELEASE-77"}, {**brief(), "batch_key": 9.75}]
         leaks += [{key: value for key, value in brief().items() if key != name} for name in ("title", "batch_key")]
         for doc in leaks:
@@ -558,6 +607,24 @@ class AnswerCheckTests(Case):
                          "a short draft of the document itself is no thinking")
         for text in ("The as_of_cutoff_utc is near.", "See facts_to_cite.", "<think>hold</think>"):
             self.assertIn(ka.THINKING, ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
+
+
+    def test_text_around_the_object_is_refused(self) -> None:
+        sound = json.dumps({"ART-01": narrative()})
+        for text in (sound, f"\n{sound}\n", f"```json\n{sound}\n```", f"```\n{sound}\n```"):
+            self.assertEqual((an.answer_object(text), ka.reasoning_leaks(text, "")), ({"ART-01": narrative()}, False))
+        aloud = "I should keep RELEASE-77 out of this memo."
+        long = "The analyst would not know the retest result yet, so that value stays out of the memo."
+        for text, leaked in ((f"{aloud}\n{sound}", True), (f"{sound}\n{aloud}", True), (f"{long}\n```json\n{sound}\n```", True), (aloud, True),
+                             ("First check as_of_cutoff_utc.", True), (f"Here it is:\n{sound}", False), (sound[:-1], False), (sound[:-30], False),
+                             (sound + sound, True), ("[" * 100_000, True), ("[" * 9, False), ("[1]", False), ('{"a": NaN}', False), ('{"a": 1, "a": 2}', False)):
+            with self.assertRaises(ValueError, msg=text[:60]):
+                an.answer_object(text)
+            self.assertEqual(ka.reasoning_leaks(text, ""), leaked, text[:60])
+        for number, (text, leaks) in enumerate(((f"{aloud}\n{sound}", 1), (aloud, 1), (f"Here it is:\n{sound}", 0))):
+            self.root = self.root / str(number)
+            report = self.author(Script(answered(text, g.Usage(1, 0, 1)), good)).run([brief()])
+            self.assertEqual((report.status, report.reasoning_leaks, report.chunks[0].content_attempts), (ka.COMPLETE, leaks, 2), text[:60])
 
 
 class StreamTests(Case):
@@ -718,7 +785,8 @@ class SessionTests(Case):
         self.assertEqual(report.status, ka.REFUSED)
 
     def test_every_transport_is_held_to_the_model_and_the_effort(self) -> None:
-        for number, fields in enumerate(({"effort": "max"}, {"effort": None}, {"resolved_model_id": None}, {"resolved_model_id": "k3"})):
+        for number, fields in enumerate(({"effort": "max"}, {"effort": None}, {"resolved_model_id": None}, {"resolved_model_id": "k3"},
+                                         {"effort": None, "resolved_model_id": None})):
             self.root = self.root / str(number)
             script = Script(lambda prompt: answered(good(prompt).text, None, **fields))
             report = self.author(script).run([brief()])
@@ -771,6 +839,20 @@ class HiddenLedgerTests(Case):
         leaky = self.answer(decisions_hidden=[{**self.answer()["decisions_hidden"][0], "canonical_rationale": thought}])
         report, _, root = self.ask(answered(leaky, g.Usage(1, 0, 1), reasoning=thought), self.answer())
         self.assertEqual((report.reasoning_leaks, report.problems, len(list(root.rglob("*.json")))), (1, {}, 1))
+        self.root = self.root / "around"
+        report, script, _ = self.ask(answered("I should give the outcome.\n" + json.dumps(self.answer()), g.Usage(1, 0, 1)), self.answer())
+        self.assertEqual((report.reasoning_leaks, report.problems, len(script.prompts)), (1, {}, 2))
+
+    def test_a_run_whose_entries_could_not_be_kept_pays_nothing(self) -> None:
+        script = Script(good)
+        for version in ("", " ", None):
+            with self.assertRaisesRegex(ka.AuthoringError, "version"):
+                self.author(script, version=version)
+        for change in ({"version": ""}, {"run_id": "../x"}, {"run_id": None}):
+            with self.assertRaisesRegex(ka.AuthoringError, "version|run_id"):
+                ka.author_hidden_ledger(self.author(script).caller, ka.CacheStore(self.root / "ledger", ka.HIDDEN), context=self.CONTEXT,
+                                        decision_ids=["DEC-0001"], artifact_ids=["ART-01"], **{"version": VERSION, "run_id": "P", **change})
+        self.assertEqual(script.prompts, [])
 
     def test_a_context_that_is_not_usable_costs_nothing(self) -> None:
         for change in ({"context": {}}, {"context": "text"}, {"context": {"x": object()}}, {"context": {"x": float("nan")}}, {"context": {"x": "word " * 25_000}},
@@ -830,8 +912,10 @@ class CacheTests(Case):
                         {**entry, "narrative": {**entry["narrative"], "extra": "It is 99."}}, {**entry, "narrative": "text"}):
             path.write_text(json.dumps(changed))
             self.assertEqual(self.author(good).cached(brief())[0], g.MISS, changed)
-        path.write_text("{")
-        self.assertEqual(self.author(good).cached(brief())[0], g.MISS)
+        nan = json.dumps({**entry, "narrative": {**entry["narrative"], "summary": float("nan")}})
+        for body in ("{", nan, "[" * 100_000):
+            path.write_text(body)
+            self.assertEqual(self.author(good).cached(brief())[0], g.MISS, body[:60])
 
     def test_each_cache_has_its_own_bucket_prefix(self) -> None:
         name = ka.CacheStore(self.root).name_of("ART-01", "ab" * 32)
@@ -871,10 +955,25 @@ class CacheTests(Case):
         except OSError:
             self.skipTest("this machine lets no test make a link")
         for use in (lambda: author.store.write("ART-01", author.header(brief(), "k3.1-pro"), narrative(), "2026-12-25T00:00:00Z"),
-                    lambda: ka.CacheStore(author.store.root), lambda: sync.publish(author.store, Bucket(), "pearland-petroleum-corp")):
+                    lambda: ka.CacheStore(author.store.root), lambda: author.store.read("ART-01", "ab" * 32), lambda: sync.publish(author.store, Bucket(), "pearland-petroleum-corp")):
             with self.assertRaisesRegex(ka.AuthoringError, "is no link"):
                 use()
         self.assertEqual(list(target.iterdir()), [])
+
+    def test_an_entry_that_is_a_link_is_neither_read_nor_sent(self) -> None:
+        author = self.author(Script(good))
+        author.run([brief()])
+        path = next((author.store.root / "by_doc").iterdir())
+        moved = path.rename(self.root / "moved.json")
+        try:
+            path.symlink_to(moved)
+        except OSError:
+            self.skipTest("this machine lets no test make a link")
+        self.assertEqual(author.cached(brief())[0], g.MISS)
+        bucket = Bucket()
+        with self.assertRaisesRegex(ka.AuthoringError, "is no link"):
+            sync.publish(author.store, bucket, "pearland-petroleum-corp")
+        self.assertEqual(bucket.objects, {})
 
     def test_the_observable_cache_takes_no_hidden_text(self) -> None:
         header = self.author(good).header(brief(), "k3.1-pro")
