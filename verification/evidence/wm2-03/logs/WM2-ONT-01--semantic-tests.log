@@ -1,5 +1,5 @@
 check: WM2-ONT-01/semantic-tests
-revision: 0c429b6d996557d82285d4ffde2671a0d89abbf6
+revision: 2fba3b972e6ab7c83e506480e4c0da6d0c5314a9
 command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_03_semantic_release
 relate --version: Relate v1.4.0
 exit code: 0
@@ -438,7 +438,7 @@ test_the_sampled_changes_are_refused_or_answered_alike (tests.test_wm2_03_semant
 test_the_sweep_changes_every_statement_in_every_way (tests.test_wm2_03_semantic_release.SweepTests.test_the_sweep_changes_every_statement_in_every_way) ... ok
 
 ----------------------------------------------------------------------
-Ran 423 tests in 486.017s
+Ran 423 tests in 480.693s
 
 OK
 

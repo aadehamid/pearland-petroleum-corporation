@@ -17,6 +17,6 @@ AssertionError: 'record: the record was made from other seed statements than the
 record: the record was made from other seed statements than the present projection gives
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.043s
+Ran 1 test in 0.042s
 
 FAILED (failures=1)

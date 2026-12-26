@@ -26,6 +26,6 @@ First extra element 1:
 + ['Gate6RevocationFieldsComeAsAPair'] : pyshacl on: the revocation of an ALLOW grant has no effective instant
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.450s
+Ran 1 test in 3.098s
 
 FAILED (failures=1)

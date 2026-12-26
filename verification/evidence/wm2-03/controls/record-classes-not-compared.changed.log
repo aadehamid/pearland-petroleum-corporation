@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 0 != 1 : https://w3id.org/ds-bp/ontology/process/DSBP-P-000633
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.049s
+Ran 1 test in 0.043s
 
 FAILED (failures=1)

@@ -23,6 +23,6 @@ First extra element 0:
 + ['the pin of the module core is not the one the package index lists']
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.565s
+Ran 1 test in 3.017s
 
 FAILED (failures=1)

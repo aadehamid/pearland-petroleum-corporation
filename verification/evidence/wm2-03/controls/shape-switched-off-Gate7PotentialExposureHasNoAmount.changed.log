@@ -30,6 +30,6 @@ First extra element 1:
 + ['Gate7PotentialExposureHasNoAmount', 'PropertyBelongsToItsClass'] : pyshacl on: a Potential Exposure carries an amount
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.411s
+Ran 1 test in 2.984s
 
 FAILED (failures=1)

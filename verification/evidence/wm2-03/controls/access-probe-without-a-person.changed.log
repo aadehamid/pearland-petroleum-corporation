@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate6ProbeHasOneAnswer'] : pyshacl on: an access probe names no person
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.433s
+Ran 1 test in 3.130s
 
 FAILED (failures=1)

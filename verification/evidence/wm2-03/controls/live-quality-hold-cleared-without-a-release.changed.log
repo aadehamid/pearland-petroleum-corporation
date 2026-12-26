@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: ['lot_states'] is not false : Relate returns other rows than the recorded ones for: lot_states
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.329s
+Ran 1 test in 0.352s
 
 FAILED (failures=1)

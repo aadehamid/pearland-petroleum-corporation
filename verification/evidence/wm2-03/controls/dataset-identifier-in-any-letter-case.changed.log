@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate6DatasetShape'] : pyshacl on: a Dataset identifier is written in capital letters
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.384s
+Ran 1 test in 3.661s
 
 FAILED (failures=1)

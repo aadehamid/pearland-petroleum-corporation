@@ -31,6 +31,6 @@ First extra element 1:
 +  'OneValueOneDatatypeOneSpelling'] : pyshacl on: an accepted assertion names the word UNRESOLVED as its reference
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.398s
+Ran 1 test in 3.731s
 
 FAILED (failures=1)

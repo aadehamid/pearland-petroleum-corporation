@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_6_a_text_with_a_line_separator_comes_back_from_relate_whole (tests.test_wm2_03_relate_live.LiveRelateTests.test_6_a_text_with_a_line_separator_comes_back_from_relate_whole) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.418s
+Ran 1 test in 3.296s
 
 OK

@@ -23,6 +23,6 @@ First extra element 0:
 + [] : the whole sweep was recorded for another state of these inputs. Run python3 -m tests.test_wm2_03_relate_live --sweep where Relate is installed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.067s
+Ran 1 test in 0.071s
 
 FAILED (failures=1)

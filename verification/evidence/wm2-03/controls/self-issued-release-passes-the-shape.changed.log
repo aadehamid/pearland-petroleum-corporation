@@ -26,6 +26,6 @@ First extra element 1:
 + ['Gate3ReleaseAuthorizationShape', 'Gate3ReleasedLotNeedsReleaseInForce'] : pyshacl on: the requester issues the Release Authorization
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.308s
+Ran 1 test in 3.030s
 
 FAILED (failures=1)

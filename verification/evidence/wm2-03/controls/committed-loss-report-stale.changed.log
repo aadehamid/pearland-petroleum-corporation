@@ -17,6 +17,6 @@ AssertionError: {'eng[2736 chars]ld': 1, 'triples_rebuilt': 1030}, 'schema_vers[
 Diff is 6159 characters long. Set self.maxDiff to None to see it. : the committed loss report is stale
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.050s
+Ran 1 test in 0.054s
 
 FAILED (failures=1)

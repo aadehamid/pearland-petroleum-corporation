@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.536s
+Ran 1 test in 3.086s
 
 OK

@@ -17,6 +17,6 @@ AssertionError: Items in the second set but not the first:
 ('https://ppc.local/ontology/bridge#prov_used', 'the relationship type already stands for another predicate') : two terms share one name in the property graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.053s
+Ran 1 test in 0.056s
 
 FAILED (failures=1)
