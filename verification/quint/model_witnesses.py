@@ -2789,7 +2789,10 @@ def replay_wm2_runtime() -> ModelReplayResult:
     """Replay the scenario of ``wm2_runtime.qnt`` through the Branch runtime and its companions.
 
     The expected answers are written out by hand from the model. The actual answers come
-    from one ``BranchRuntime`` on a real SQLite file in a temporary folder.
+    from Branches on real SQLite files in a temporary folder. Most steps run on one Branch,
+    and some have a Branch of their own. Two answers come from a companion alone:
+    ``close_decision`` for a close with one cent of imbalance, because the subledger refuses
+    such an entry, and ``handoff_record`` for a change of tier at the tolerance.
     """
     import shutil
     import tempfile
