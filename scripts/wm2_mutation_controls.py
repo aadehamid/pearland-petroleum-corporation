@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS = "tests.test_wm2_01_contracts"
@@ -212,7 +213,15 @@ CONTROLS = (
             "scripts/verification_report.py", "    if blocked:\n        return INCONCLUSIVE\n", "",
             "prop_blocked_gate_never_passes", "prop_blocked_gate_never_passes(", "check_wm2_verification_outcomes"),
 )
-CROSSHAIR_TIMEOUT = 30
+
+
+def crosshair_timeout(copy: Path, module: str) -> int:
+    """The seconds contracts.toml gives each condition of the module. A control has no limit of its own.
+
+    A shorter limit here would leave a condition unfinished on a slow machine that the gate confirms.
+    """
+    contracts = tomllib.loads((copy / "verification/crosshair/contracts.toml").read_text(encoding="utf-8"))
+    return contracts[module]["timeout"]
 
 
 def make_copy(target: Path, root: Path = ROOT) -> None:
@@ -249,7 +258,7 @@ def run_crosshair(copy: Path, module: str, prop: str) -> tuple[int, str]:
     result for each condition in contracts.toml.
     """
     args = [sys.executable, "-B", "-m", "crosshair", "check", "--report_all",
-            f"--per_condition_timeout={CROSSHAIR_TIMEOUT}", f"verification.crosshair.{module}"]
+            f"--per_condition_timeout={crosshair_timeout(copy, module)}", f"verification.crosshair.{module}"]
     proc = subprocess.run(args, cwd=copy, env=copy_env(), timeout=600, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE)
     text = proc.stdout.decode("utf-8", "replace").replace("\r\n", "\n")

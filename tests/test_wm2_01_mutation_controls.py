@@ -10,7 +10,9 @@ from dataclasses import replace
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
+from unittest.mock import patch
 
 from scripts import wm2_mutation_controls as controls
 
@@ -81,6 +83,22 @@ class NegativeControls(unittest.TestCase):
             # A counterexample for another property does not count for the named one.
             other = replace(symbolic, test="prop_fall_back_fold_boundary")
             self.assertRegex(controls.run_control(other, copy), r"changed copy \(exit 4\)")
+
+    def test_crosshair_gets_the_time_that_the_gate_gives_the_module(self):
+        path = Path("verification/crosshair/contracts.toml")
+        contracts = tomllib.loads((controls.ROOT / path).read_text(encoding="utf-8"))
+        modules = sorted(name for name in contracts if name.startswith("check_wm2_"))
+        self.assertGreater(len({contracts[name]["timeout"] for name in modules}), 1, "one limit for all proves nothing")
+        unfinished = subprocess.CompletedProcess([], 0, b"", b"")
+        for module in modules:
+            with self.subTest(module=module), patch.object(controls.subprocess, "run", return_value=unfinished) as run:
+                self.assertEqual(controls.run_crosshair(controls.ROOT, module, "prop")[0], controls.DID_NOT_RUN)
+                self.assertIn(f"--per_condition_timeout={contracts[module]['timeout']}", run.call_args.args[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp)
+            (copy / path).parent.mkdir(parents=True)
+            (copy / path).write_text("[check_wm2_runtime]\ntimeout = 7\n", encoding="utf-8")
+            self.assertEqual(controls.crosshair_timeout(copy, "check_wm2_runtime"), 7)
 
 
 if __name__ == "__main__":
