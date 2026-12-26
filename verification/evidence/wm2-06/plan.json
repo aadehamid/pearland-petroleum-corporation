@@ -194,14 +194,38 @@
               "generators/v2/kimi_author.py",
               "generators/v2/kimi_cache_sync.py",
               "generators/v2/kimi_gate0.py",
-              "generators/v2/kimi_pilot.py"
+              "generators/v2/kimi_pilot.py",
+              "generators/crude_inlet_reconciliation.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/reader_as_of.py",
+              "evaluations/__init__.py",
+              "evaluations/v2_r2_prefix_map.py",
+              "generators/__init__.py",
+              "generators/equations.py",
+              "generators/equinor_assay_ingest.py",
+              "generators/ppc018_corpus_catalog.py",
+              "generators/ppc018_kimi_author.py",
+              "generators/ppc018_world_alignment.py",
+              "generators/wm3_plantwide_aging.py",
+              "intelligence/__init__.py",
+              "intelligence/optimization/__init__.py",
+              "intelligence/optimization/backcasting.py",
+              "intelligence/optimization/planning_lp.py",
+              "intelligence/optimization/resource_constraints.py",
+              "intelligence/optimization/scenario_c_model.py"
             ],
             "harness": [
+              "tests/test_wm2_06_kimi_author.py",
               "tests/test_wm2_06_kimi_gate0.py"
             ],
             "requirements": [
               "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
               "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md"
+            ],
+            "domain": [
+              "fixtures/golden/equinor_crude_assays_vintage.json",
+              ".gitignore"
             ]
           }
         }
