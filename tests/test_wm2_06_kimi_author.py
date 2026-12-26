@@ -769,6 +769,16 @@ class AnswerCheckTests(Case):
             self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[text, "Hold."])}), thought), text)
         self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative()}), "-" * 70 + "\n" + "| " * 40), "a line without words is no thinking")
 
+    def test_a_quoted_draft_of_the_document_is_no_thinking(self) -> None:
+        draft = "I will keep the lot on hold until the laboratory reports the second result to the shift."
+        answer = json.dumps({"ART-01": narrative(bullet_points=[draft, "Hold. " + draft])})
+        for line in (f'"{draft}"', f'- "{draft}"', f'Bullet 1: "{draft}"', f'Marcus: "Understood. {draft} Thanks."', f"\u201c{draft}\u201d"):
+            self.assertFalse(ka.reasoning_leaks(answer, line), line)
+        for line in (draft, f'"Hold." {draft}', f'"{draft}', f'Say "hold". {draft}'):
+            self.assertTrue(ka.reasoning_leaks(answer, line), line)
+        aloud = "The brief gives no second result."
+        self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[aloud, "Hold."])}), f'"{aloud}"'), "it speaks of the task")
+
     def test_thinking_text_is_found_in_an_answer_that_is_no_whole_object(self) -> None:
         thought = 'The analyst says "hold the lot" and does not know the retest result at this time.'
         whole = json.dumps({"ART-01": narrative(bullet_points=[thought, "Hold."])})
@@ -856,10 +866,11 @@ class StreamTests(Case):
 
 
 class SessionTests(Case):
-    NAME = "ppc-kimi-" + "a" * 32
+    NAME = "ppc-kimi-" + "a" * 24
 
     def session(self, *events, name: str = NAME) -> Path:
-        folder = self.root / "home" / "sessions" / f"wd_{name}_0123" / "session_1" / "agents" / "main"
+        # The CLI cuts the name of the working folder after 40 characters.
+        folder = self.root / "home" / "sessions" / f"wd_{name[:ka.SESSION_NAME_LENGTH]}_0123" / "session_1" / "agents" / "main"
         folder.mkdir(parents=True)
         (folder / "wire.jsonl").write_text("not json\n" + "\n".join(json.dumps(event) for event in events))
         return folder
@@ -886,6 +897,15 @@ class SessionTests(Case):
         self.assertEqual(ka.take_session(self.root / "home", self.NAME)["resolved_model_id"], "kimi-code/kimi-for-coding",
                          "one record of another model is not hidden by a later one")
 
+    def test_the_cli_keeps_the_whole_name_of_a_session(self) -> None:
+        names = {ka.new_work_name() for _ in range(50)}
+        self.assertEqual((len(names), {name[:40] for name in names}), (50, names), "the CLI cuts a longer name, and no session is found")
+
+    def test_the_model_that_replied_is_read_from_the_end_of_the_turn(self) -> None:
+        for model in ("k3.1-pro", "kimi-for-coding"):
+            self.session(self.record(), {"type": "turn.ended", "replyModel": {"provider": "openai", "model": model}})
+            self.assertEqual(ka.take_session(self.root / "home", self.NAME)["resolved_model_id"], model)
+
     def test_a_record_without_a_model_or_an_effort_makes_it_unknown(self) -> None:
         bound = {"type": "profile.bind", "thinkingEffort": "high"}
         for events in ((bound, {"type": "profile.bind"}, self.record()), (bound, {"type": "profile.bind", "thinkingEffort": " "}, self.record())):
@@ -901,7 +921,7 @@ class SessionTests(Case):
         self.assertIsNone(ka.take_session(self.root / "home", self.NAME)["usage"], "no session gives no tokens")
 
     def test_only_a_call_of_this_module_may_be_deleted(self) -> None:
-        for name in ("", "*", "ppc-kimi-*", "../x", "ppc-kimi-" + "A" * 32):
+        for name in ("", "*", "ppc-kimi-*", "../x", "ppc-kimi-" + "A" * 24, "ppc-kimi-" + "a" * 23):
             with self.assertRaises(ka.AuthoringError):
                 ka.take_session(self.root, name)
 
@@ -1362,7 +1382,7 @@ class LiveCallTests(Case):
             seen["prompt"] = (folder / "prompt.txt").read_text()
             seen["agent"] = (folder / "author.md").read_text()
             seen["skills"] = os.listdir(command[command.index("--skills-dir") + 1])
-            folder = home / "sessions" / f"wd_{Path(options['cwd']).name}_01" / "s"
+            folder = home / "sessions" / f"wd_{Path(options['cwd']).name[:ka.SESSION_NAME_LENGTH]}_01" / "s"
             folder.mkdir(parents=True)
             (folder / "wire.jsonl").write_text(json.dumps({"type": "profile.bind", "thinkingEffort": "high"}) + "\n"
                                                + json.dumps(SessionTests.record()))

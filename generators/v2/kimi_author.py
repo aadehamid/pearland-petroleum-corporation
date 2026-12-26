@@ -13,6 +13,7 @@ import math
 import os
 import random
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -20,7 +21,6 @@ import tempfile
 import threading
 import time
 import tomllib
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -178,6 +178,15 @@ def _said_by_the_cli(stdout: str) -> str:
     return "\n".join(line for line in stdout.splitlines() if not of_the_model(line))
 
 
+# The CLI keeps only the first 40 characters of the working folder's name in the name of the session folder.
+SESSION_NAME_LENGTH = 40
+
+
+def new_work_name() -> str:
+    """Return a unique name for the working folder of one call. It is short enough for the CLI to keep it whole."""
+    return f"ppc-kimi-{secrets.token_hex(12)}"
+
+
 def take_session(home: Path, work_name: str) -> dict[str, Any]:
     """Read the tokens, the effort and the model from the session files of one call, then delete that session.
 
@@ -185,7 +194,7 @@ def take_session(home: Path, work_name: str) -> dict[str, Any]:
     folder, so no other session matches. ``records`` counts the usage records, also one that cannot be read.
     A usage record without a model and a profile without an effort make the model and the effort unknown.
     """
-    if not re.fullmatch(r"ppc-kimi-[0-9a-f]{32}", work_name):
+    if not re.fullmatch(r"ppc-kimi-[0-9a-f]{24}", work_name):
         raise AuthoringError("Only the session of a call of this module may be read and deleted")
     usages: list[Usage | None] = []
     thoughts: list[str] = []
@@ -206,6 +215,8 @@ def take_session(home: Path, work_name: str) -> dict[str, Any]:
                     asked.append(_name(event.get("model")))
                 elif event.get("type") == "profile.bind":
                     efforts.append(_name(event.get("thinkingEffort")))
+                elif event.get("type") == "turn.ended" and isinstance(event.get("replyModel"), dict):
+                    answered.append(_name(event["replyModel"].get("model")))
                 elif event.get("type") == "context.append_loop_event" and isinstance(event.get("event"), dict):
                     inner = event["event"]
                     if "model" in inner:
@@ -299,7 +310,7 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
 
     def call(prompt: str, timeout_seconds: int) -> CallResult:
         require_subscription(environ, home)
-        work_name = f"ppc-kimi-{uuid.uuid4().hex}"
+        work_name = new_work_name()
         try:
             result = start(prompt, timeout_seconds, work_name)
         finally:

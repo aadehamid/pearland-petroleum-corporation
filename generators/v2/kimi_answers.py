@@ -49,6 +49,8 @@ _MARKS = re.compile(r"reasoning_content|</?think(?:ing)?>", re.I)
 _PROMPT_WORDS = re.compile(r"(?<![0-9A-Za-z])(?:as_of_cutoff\w*|facts_to_cite|structured_facts|stale_or_disputed_note|needs_dialogue_or_thread|"
                            r"table_rows\w*|artifact_id)(?![0-9A-Za-z])", re.I)
 _PLANNING = re.compile(r"\b(?:i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt|the answer|json)\b", re.I)
+_ABOUT_THE_TASK = re.compile(r"\b(?:the user|the brief|the prompt|the answer|json)\b", re.I)
+_QUOTED = re.compile(r'"[^"]*"')
 # Signs of Markdown, HTML and the like. An underscore inside a tag such as FI_5101 is none.
 _MARKUP = re.compile(r"[*~`\\|<>\[\]{}^]|(?<![0-9A-Za-z])_|_(?![0-9A-Za-z])")
 _TAG = re.compile(r"</?[A-Za-z][^<>\n]*>")
@@ -389,16 +391,31 @@ def in_form(answer: Any, asked: Any) -> bool:
     return not isinstance(answer, (Mapping, list))
 
 
+def _own_thinking(line: str) -> list[str]:
+    """Return one line of thinking and its sentences, without the drafts of the document.
+
+    The model tries out a sentence inside quotation marks and then uses it, and that is no leak. A sentence is a draft
+    when all its words stand inside quotation marks that are closed and it does not speak of the task.
+    """
+    quoted = {place for found in _QUOTED.finditer(line) for place in range(*found.span())}
+    ends = [0, *(found.end() for found in re.finditer(r"(?<=[.!?])\s+", line)), len(line)]
+    spans = [(0, len(line)), *zip(ends, ends[1:])]
+    return [line[start:end].strip() for start, end in spans
+            if _ABOUT_THE_TASK.search(line[start:end])
+            or any(line[place].isalnum() and place not in quoted for place in range(start, end))]
+
+
 def reasoning_leaks(text: str, reasoning: str) -> bool:
     """Tell whether an answer holds a mark of thinking or a line copied from it.
 
     A copied line counts from 60 characters on, and from 20 on when it plans the answer. Marks and spaces do not hide it.
+    A draft of the document in quotation marks does not count.
     """
     plain = _ESCAPE.sub(lambda found: chr(int(found[1], 16)) if found[1] else found[2] or " ", text)  # also when it is no whole JSON
     if thinking_marks([text, plain]):
         return True
     forms = _bare_forms([plain])
-    lines = [part for line in tidy(reasoning).splitlines() for part in (line, *re.split(r"(?<=[.!?])\s+", line))]
+    lines = [part for line in tidy(reasoning).splitlines() for part in _own_thinking(line)]
     copied = [_bare(_TAG.sub("", line)) for line in (" ".join(part.split()) for part in lines)
               if len(line) >= 60 or len(line) >= 20 and _PLANNING.search(" ".join(re.split(r"[\s*~`\"()\[\]\\|_]+", _TAG.sub("", line))))]
     return any(len(line) >= 12 and line in form for line in copied for form in forms)
