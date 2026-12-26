@@ -1,0 +1,13 @@
+control: timeout-is-free
+claim: A call that timed out is charged
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_a_failed_program_is_sorted
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_failed_program_is_sorted (tests.test_wm2_06_kimi_author.LiveCallTests.test_a_failed_program_is_sorted) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.007s
+
+OK

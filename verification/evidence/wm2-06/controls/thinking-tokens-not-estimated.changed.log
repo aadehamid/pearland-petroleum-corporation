@@ -1,0 +1,21 @@
+control: thinking-tokens-not-estimated
+claim: A call without reported tokens is charged 9,000 thinking tokens
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CapTests.test_the_price_and_the_estimate
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_price_and_the_estimate (tests.test_wm2_06_kimi_author.CapTests.test_the_price_and_the_estimate) ... FAIL
+
+======================================================================
+FAIL: test_the_price_and_the_estimate (tests.test_wm2_06_kimi_author.CapTests.test_the_price_and_the_estimate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 138, in test_the_price_and_the_estimate
+    self.assertEqual(g.estimated_usage(3200, 320), g.Usage(1000, 0, 9100, False))
+AssertionError: Usage(input_tokens=1000, cached_tokens=0, output_tokens=100, measured=False) != Usage(input_tokens=1000, cached_tokens=0, output_tokens=9100, measured=False)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

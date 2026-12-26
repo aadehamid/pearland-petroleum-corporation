@@ -1,0 +1,22 @@
+control: upload-not-read-back
+claim: Each upload is read back and compared
+file: generators/v2/kimi_cache_sync.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CacheSyncTests.test_a_copy_that_differs_is_reported
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_copy_that_differs_is_reported (tests.test_wm2_06_kimi_author.CacheSyncTests.test_a_copy_that_differs_is_reported) ... FAIL
+
+======================================================================
+FAIL: test_a_copy_that_differs_is_reported (tests.test_wm2_06_kimi_author.CacheSyncTests.test_a_copy_that_differs_is_reported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 647, in test_a_copy_that_differs_is_reported
+    with self.assertRaisesRegex(ka.AuthoringError, "differs from the local entry"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AuthoringError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.089s
+
+FAILED (failures=1)

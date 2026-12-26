@@ -1,0 +1,13 @@
+control: unrecorded-effort-accepted
+claim: An answer whose effort was not recorded does not count
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge (tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.024s
+
+OK

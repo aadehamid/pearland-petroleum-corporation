@@ -1,0 +1,24 @@
+control: hand-edited-entry-accepted
+claim: An entry is checked again when it is read
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again) ... FAIL
+
+======================================================================
+FAIL: test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 570, in test_an_entry_edited_by_hand_is_checked_again
+    self.assertEqual(self.author(good).cached(brief())[0], g.MISS)
+AssertionError: 'HIT' != 'MISS'
+- HIT
++ MISS
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+FAILED (failures=1)

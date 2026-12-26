@@ -1,0 +1,32 @@
+control: retry-after-ignored
+claim: The wait the server asks for counts
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone) ... FAIL
+
+======================================================================
+FAIL: test_a_rate_limit_waits_and_leaves_the_prompt_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_rate_limit_waits_and_leaves_the_prompt_alone)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 231, in test_a_rate_limit_waits_and_leaves_the_prompt_alone
+    self.assertEqual(self.waits, [45.0, 30.0])
+AssertionError: Lists differ: [15.0, 30.0] != [45.0, 30.0]
+
+First differing element 0:
+15.0
+45.0
+
+- [15.0, 30.0]
+?  ^
+
++ [45.0, 30.0]
+?  ^
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+FAILED (failures=1)

@@ -1,0 +1,13 @@
+control: cap-checked-after-the-call
+claim: A call starts only when its whole allowance fits
+file: generators/v2/kimi_guards.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CapTests.test_a_call_starts_only_when_its_whole_allowance_fits
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_call_starts_only_when_its_whole_allowance_fits (tests.test_wm2_06_kimi_author.CapTests.test_a_call_starts_only_when_its_whole_allowance_fits) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

@@ -1,0 +1,64 @@
+check: WM2-KIMI-01/negative-controls
+revision: 7600e251177bb113b7fdad248fc60574d5975395
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-b0frwxgs/controls
+exit code: 0
+--- stdout ---
+  ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
+  ok    future-number-accepted · A number from after the cutoff is refused, also when the brief leaks it
+  ok    changed-digit-accepted · A number that is not in the brief is refused
+  ok    thinking-text-accepted · An answer that holds the model's thinking is refused
+  ok    another-model-accepted · Only the named author may write
+  ok    missing-provenance-accepted · Every entry carries the eight provenance fields
+  ok    rate-limit-changes-the-prompt · A rate limit waits and leaves the corrective note alone
+  ok    fallback-accepted · No document counts when a fallback model wrote it
+  ok    other-effort-in-the-header · An entry written at another effort does not count
+  ok    other-effort-not-refused · A call that ran at another effort stops the run
+  ok    other-model-not-refused · An answer of another model stops the run
+  ok    unrecorded-effort-accepted · An answer whose effort was not recorded does not count
+  ok    usage-record-model-not-read · The model of a usage record counts
+  ok    output-not-capped · Each call has an output cap
+  ok    output-cap-over-the-allowance · The output cap keeps a call inside its chunk allowance
+  ok    cap-checked-after-the-call · A call starts only when its whole allowance fits
+  ok    calls-in-flight-not-counted · The allowance of every call in flight counts
+  ok    full-cap-raised · The full run stops at 22 dollars
+  ok    chunk-allowance-ignored · A chunk stops at its allowance
+  ok    late-call-allowed · No call starts once the time cap is reached
+  ok    thinking-tokens-not-estimated · A call without reported tokens is charged 9,000 thinking tokens
+  ok    resumed-run-forgets-its-cost · A resumed run goes on counting
+  ok    cut-off-call-is-free · A call that was cut off is charged its whole allowance
+  ok    timeout-is-free · A call that timed out is charged
+  ok    raising-transport-is-free · A call whose transport raised is charged
+  ok    artifact-cap-ignored · A list longer than the cap starts nothing
+  ok    more-workers-without-the-flag · More than four workers need the flag
+  ok    fifth-retry-allowed · Four waits, and then the run stops
+  ok    retry-after-ignored · The wait the server asks for counts
+  ok    exhausted-window-is-retried · An exhausted usage window stops the run at once
+  ok    fourth-content-attempt · A document gets three attempts
+  ok    partial-entry-left-behind · A stop ends the run and is told apart from a finished one
+  ok    guards-shown-to-the-model · The prompt does not name what the author must not know
+  ok    two-cutoffs-in-one-prompt · No prompt mixes two cutoffs
+  ok    uncited-fact-accepted · A fact to cite must be cited as given
+  ok    called-under-ci · CI never calls Kimi
+  ok    called-without-the-switch · A live call needs allow_live=True
+  ok    tools-left-on · The author has no tools
+  ok    cli-retries-by-itself · Each call this module counts is one call of the service
+  ok    cached-tokens-counted-twice · Cached tokens are counted once
+  ok    half-read-tokens-taken-as-measured · One record that cannot be read makes the tokens unknown
+  ok    session-left-behind · The session file, which holds the prompt, is deleted
+  ok    changed-facts-reuse-the-entry · A change of the facts is a miss
+  ok    hand-edited-entry-accepted · An entry is checked again when it is read
+  ok    cache-in-a-tracked-folder · No cache lands in a folder that Git tracks
+  ok    hidden-marker-in-the-open-cache · The observable cache takes no hidden marker
+  ok    hidden-ledger-in-the-open-cache · The hidden ledger goes to the hidden cache only
+  ok    ledger-names-an-unknown-artifact · The hidden ledger names artifacts of the run only
+  ok    cache-sent-to-the-other-bucket · The hidden cache never goes to the open bucket
+  ok    upload-not-read-back · Each upload is read back and compared
+  ok    estimated-tokens-open-the-bulk-run · Estimated tokens do not open the bulk run
+  ok    unknown-gate-taken-as-passed · A gate that was not measured is not passed
+  ok    projection-over-the-cap-accepted · The bulk run must fit all three caps
+  ok    projection-rounded-down · The projection rounds up
+  ok    retries-of-half-the-chunks-accepted · At most a quarter of the chunks may need another attempt
+55 of 55 negative controls failed before the change was undone and passed after it.
+
+--- stderr ---
+

@@ -1,0 +1,13 @@
+control: hidden-marker-in-the-open-cache
+claim: The observable cache takes no hidden marker
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.CacheTests.test_the_observable_cache_takes_no_hidden_text
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_observable_cache_takes_no_hidden_text (tests.test_wm2_06_kimi_author.CacheTests.test_the_observable_cache_takes_no_hidden_text) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

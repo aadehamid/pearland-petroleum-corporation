@@ -1,0 +1,23 @@
+control: retries-of-half-the-chunks-accepted
+claim: At most a quarter of the chunks may need another attempt
+file: generators/v2/kimi_gate0.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_one_chunk_of_four_may_need_one_further_attempt
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_one_chunk_of_four_may_need_one_further_attempt (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_one_chunk_of_four_may_need_one_further_attempt) ... FAIL
+
+======================================================================
+FAIL: test_one_chunk_of_four_may_need_one_further_attempt (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_one_chunk_of_four_may_need_one_further_attempt)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 120, in test_one_chunk_of_four_may_need_one_further_attempt
+    self.assertEqual(self.results(), {} if passes else {"validation": "FAIL"}, attempts)
+AssertionError: {} != {'validation': 'FAIL'}
+- {}
++ {'validation': 'FAIL'} : (2, 2, 1, 1)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

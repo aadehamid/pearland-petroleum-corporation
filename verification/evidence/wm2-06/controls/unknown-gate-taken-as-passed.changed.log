@@ -1,0 +1,23 @@
+control: unknown-gate-taken-as-passed
+claim: A gate that was not measured is not passed
+file: generators/v2/kimi_gate0.py
+stage: changed
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_effort_gate
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_effort_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_effort_gate) ... FAIL
+
+======================================================================
+FAIL: test_the_effort_gate (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_the_effort_gate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 99, in test_the_effort_gate
+    self.assertEqual(self.results(), {"effort": result}, efforts)
+AssertionError: {} != {'effort': 'NOT_ESTABLISHED'}
+- {}
++ {'effort': 'NOT_ESTABLISHED'} : ['high', 'high', 'high', 'high', None]
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

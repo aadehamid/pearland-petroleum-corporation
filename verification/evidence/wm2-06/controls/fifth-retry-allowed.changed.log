@@ -1,0 +1,24 @@
+control: fifth-retry-allowed
+claim: Four waits, and then the run stops
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: CrossHair check_wm2_kimi prop_four_waits_then_stop_boundary
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_kimi.py:49: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:50: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:51: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:59: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:67: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:75: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:83: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:95: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:96: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:103: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:111: error: false when calling prop_four_waits_then_stop_boundary(9, 6) (which returns False)
+<copy>/verification/crosshair/check_wm2_kimi.py:124: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:132: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:143: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:154: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:164: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:172: info: Confirmed over all paths.

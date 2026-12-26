@@ -1,0 +1,22 @@
+control: cache-sent-to-the-other-bucket
+claim: The hidden cache never goes to the open bucket
+file: generators/v2/kimi_cache_sync.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.CacheSyncTests.test_no_cache_goes_to_the_other_bucket
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_cache_goes_to_the_other_bucket (tests.test_wm2_06_kimi_author.CacheSyncTests.test_no_cache_goes_to_the_other_bucket) ... FAIL
+
+======================================================================
+FAIL: test_no_cache_goes_to_the_other_bucket (tests.test_wm2_06_kimi_author.CacheSyncTests.test_no_cache_goes_to_the_other_bucket)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 641, in test_no_cache_goes_to_the_other_bucket
+    with self.assertRaises(ka.AuthoringError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AuthoringError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.031s
+
+FAILED (failures=1)

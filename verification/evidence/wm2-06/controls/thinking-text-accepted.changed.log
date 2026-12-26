@@ -1,0 +1,21 @@
+control: thinking-text-accepted
+claim: An answer that holds the model's thinking is refused
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_in_an_answer_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_in_an_answer_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_in_an_answer_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 368, in test_thinking_text_in_an_answer_is_refused
+    self.assertTrue(ka.reasoning_leaks(text, thought), text)
+AssertionError: False is not true : Summary. The analyst would not know the retest result yet, so I leave that value out of the memo.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

@@ -1,0 +1,24 @@
+control: projection-over-the-cap-accepted
+claim: The bulk run must fit all three caps
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: CrossHair check_wm2_kimi prop_the_bulk_run_fits_all_three_caps
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_kimi.py:49: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:50: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:51: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:59: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:67: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:75: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:83: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:95: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:96: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:103: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:111: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:124: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:132: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:143: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:154: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:164: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:172: error: false when calling prop_the_bulk_run_fits_all_three_caps(0, 22000000001, 0) (which returns True)

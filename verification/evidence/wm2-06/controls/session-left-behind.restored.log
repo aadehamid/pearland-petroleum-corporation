@@ -1,0 +1,13 @@
+control: session-left-behind
+claim: The session file, which holds the prompt, is deleted
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted (tests.test_wm2_06_kimi_author.SessionTests.test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+OK

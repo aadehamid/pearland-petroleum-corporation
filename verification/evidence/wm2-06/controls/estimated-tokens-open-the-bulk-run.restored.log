@@ -1,0 +1,13 @@
+control: estimated-tokens-open-the-bulk-run
+claim: Estimated tokens do not open the bulk run
+file: generators/v2/kimi_gate0.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.Gate0Tests.test_estimated_tokens_do_not_open_the_bulk_run
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_estimated_tokens_do_not_open_the_bulk_run (tests.test_wm2_06_kimi_gate0.Gate0Tests.test_estimated_tokens_do_not_open_the_bulk_run) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

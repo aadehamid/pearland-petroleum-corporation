@@ -1,0 +1,26 @@
+control: hidden-ledger-in-the-open-cache
+claim: The hidden ledger goes to the hidden cache only
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent) ... FAIL
+
+======================================================================
+FAIL: test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent)
+----------------------------------------------------------------------
+generators.v2.kimi_author.AuthoringError: The observable cache takes no text with a hidden marker
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 512, in test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent
+    with self.assertRaisesRegex(ka.AuthoringError, "hidden cache only"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "hidden cache only" does not match "The observable cache takes no text with a hidden marker"
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: other-effort-in-the-header
+claim: An entry written at another effort does not count
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields) ... FAIL
+
+======================================================================
+FAIL: test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 115, in test_the_provenance_needs_its_eight_fields
+    self.assertEqual(len(g.provenance_problems({**header, **change})), 1, change)
+AssertionError: 0 != 1 : {'effective_effort': 'max'}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

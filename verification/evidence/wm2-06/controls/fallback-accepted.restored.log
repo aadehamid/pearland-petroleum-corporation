@@ -1,0 +1,13 @@
+control: fallback-accepted
+claim: No document counts when a fallback model wrote it
+file: generators/v2/kimi_guards.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

@@ -1,0 +1,32 @@
+control: timeout-is-free
+claim: A call that timed out is charged
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_a_failed_program_is_sorted
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_failed_program_is_sorted (tests.test_wm2_06_kimi_author.LiveCallTests.test_a_failed_program_is_sorted) ... FAIL
+
+======================================================================
+FAIL: test_a_failed_program_is_sorted (tests.test_wm2_06_kimi_author.LiveCallTests.test_a_failed_program_is_sorted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 721, in test_a_failed_program_is_sorted
+    self.assertEqual((got.failure, got.usage), (kind, g.CUT_OFF_CALL if run is late else None))
+AssertionError: Tuples differ: ('TRA[26 chars]s=0, cached_tokens=0, output_tokens=0, measured=True)) != ('TRA[26 chars]s=0, cached_tokens=20000, output_tokens=15000, measured=False))
+
+First differing element 1:
+Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=True)
+Usage(input_tokens=0, cached_tokens=20000, output_tokens=15000, measured=False)
+
+  ('TRANSIENT',
+-  Usage(input_tokens=0, cached_tokens=0, output_tokens=0, measured=True))
++  Usage(input_tokens=0,
++        cached_tokens=20000,
++        output_tokens=15000,
++        measured=False))
+
+----------------------------------------------------------------------
+Ran 1 test in 0.011s
+
+FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: tools-left-on
+claim: The author has no tools
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_the_command_has_no_tools_no_skills_and_a_fixed_effort
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_command_has_no_tools_no_skills_and_a_fixed_effort (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_command_has_no_tools_no_skills_and_a_fixed_effort) ... FAIL
+
+======================================================================
+FAIL: test_the_command_has_no_tools_no_skills_and_a_fixed_effort (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_command_has_no_tools_no_skills_and_a_fixed_effort)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 704, in test_the_command_has_no_tools_no_skills_and_a_fixed_effort
+    self.assertIn("\ntools: []\n", seen["agent"])
+AssertionError: '\ntools: []\n' not found in '---\nname: ppc-narrative-author\ndescription: Writes the prose of synthetic enterprise documents from a given brief.\ntools: [Bash]\nsubagents: []\n---\n\nYou write realistic workplace documents for a fictional refinery company from the brief in the user message.\nYou have no tools. Answer with one JSON object and nothing else.\n'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

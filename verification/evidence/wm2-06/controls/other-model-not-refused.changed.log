@@ -1,0 +1,53 @@
+control: other-model-not-refused
+claim: An answer of another model stops the run
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_of_another_model_is_refused_and_still_counted
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_answer_of_another_model_is_refused_and_still_counted (tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_of_another_model_is_refused_and_still_counted) ... FAIL
+
+======================================================================
+FAIL: test_an_answer_of_another_model_is_refused_and_still_counted (tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_of_another_model_is_refused_and_still_counted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 472, in test_an_answer_of_another_model_is_refused_and_still_counted
+    report = self.live(bound, {**self.record(), "model": name})
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 458, in live
+    report = self.author(kept).run([brief()])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/generators/v2/kimi_author.py", line 714, in run
+    for report, done in pool.map(lambda part: self._chunk(*part), parts[start:start + guards.WAVE_CHUNKS]):
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py", line 456, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/generators/v2/kimi_author.py", line 714, in <lambda>
+    for report, done in pool.map(lambda part: self._chunk(*part), parts[start:start + guards.WAVE_CHUNKS]):
+                                              ^^^^^^^^^^^^^^^^^^
+  File "<copy>/generators/v2/kimi_author.py", line 746, in _chunk
+    result = self.caller.call(build_prompt(batch, group, note), report)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/generators/v2/kimi_author.py", line 617, in call
+    result = self.transport(prompt, timeout)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 453, in kept
+    self.assertTrue(got.failure or got.resolved_model_id in g.AUTHOR_NAMES, "an answer of another model was let through")
+AssertionError: False is not true : an answer of another model was let through
+
+----------------------------------------------------------------------
+Ran 1 test in 0.017s
+
+FAILED (failures=1)

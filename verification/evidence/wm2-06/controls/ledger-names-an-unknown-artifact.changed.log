@@ -1,0 +1,29 @@
+control: ledger-names-an-unknown-artifact
+claim: The hidden ledger names artifacts of the run only
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_wrong_ledger_is_never_written
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_wrong_ledger_is_never_written (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_wrong_ledger_is_never_written) ... FAIL
+
+======================================================================
+FAIL: test_a_wrong_ledger_is_never_written (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_a_wrong_ledger_is_never_written)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 523, in test_a_wrong_ledger_is_never_written
+    self.assertEqual((len(script.prompts), list(root.rglob("*.json"))), (3, []), item)
+AssertionError: Tuples differ: (1, [PosixPath('/var/folders/my/ch_k93ys35[94 chars]n')]) != (3, [])
+
+First differing element 0:
+1
+3
+
++ (3, [])
+- (1,
+-  [PosixPath('<tmp>/tmp_or3v4rq/ledger/by_doc/PILOT-1__kimi-code_k3.1-pro__559c60327b11.json')]) : {'decisions_hidden': [{'decision_id': 'DEC-0001', 'canonical_rationale': 'r', 'actual_outcome_summary': 'o'}], 'contradictions_hidden': [{'contradiction_id': 'C1', 'classification': 'c', 'summary': 's', 'artifact_ids': ['ART-99'], 'true_resolution': 't'}], 'golden_evaluation_questions': [{'question_id': 'Q1', 'as_of_utc': '2028-04-01T05:00:00Z', 'question': 'q', 'expected_answer_summary': 'a', 'expected_evidence_artifacts': ['ART-01']}]}
+
+----------------------------------------------------------------------
+Ran 1 test in 0.023s
+
+FAILED (failures=1)

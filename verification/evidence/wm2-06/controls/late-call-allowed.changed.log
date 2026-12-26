@@ -1,0 +1,24 @@
+control: late-call-allowed
+claim: No call starts once the time cap is reached
+file: generators/v2/kimi_guards.py
+stage: changed
+detector: CrossHair check_wm2_kimi prop_no_call_starts_after_the_time_cap_boundary
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_kimi.py:49: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:50: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:51: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:59: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:67: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:75: error: false when calling prop_a_call_that_fits_may_start(0, 14400) (which returns True)
+<copy>/verification/crosshair/check_wm2_kimi.py:83: error: false when calling prop_no_call_starts_after_the_time_cap_boundary(2, 0) (which returns True)
+<copy>/verification/crosshair/check_wm2_kimi.py:95: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:96: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:103: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:111: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:124: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:132: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:143: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:154: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:164: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_kimi.py:172: info: Confirmed over all paths.

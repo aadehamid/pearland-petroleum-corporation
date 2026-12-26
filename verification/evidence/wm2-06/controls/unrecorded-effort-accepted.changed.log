@@ -1,0 +1,37 @@
+control: unrecorded-effort-accepted
+claim: An answer whose effort was not recorded does not count
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge (tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge) ... FAIL
+
+======================================================================
+FAIL: test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge (tests.test_wm2_06_kimi_author.SessionTests.test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 482, in test_an_answer_without_a_recorded_model_or_effort_is_refused_at_full_charge
+    self.assertEqual((report.status, report.narratives), (ka.REFUSED, {}), events)
+AssertionError: Tuples differ: ('COMPLETE', {'ART-01': {'summary': 'Lot LO[349 chars]']}}) != ('REFUSED', {})
+
+First differing element 0:
+'COMPLETE'
+'REFUSED'
+
++ ('REFUSED', {})
+- ('COMPLETE',
+-  {'ART-01': {'body_paragraphs': ['The lot stays on hold until the laboratory '
+-                                  'finishes its review.',
+-                                  'Tank TK-301 stands at 71.5 percent.'],
+-              'bullet_points': ['Keep the lot on hold.', 'Send the retest.'],
+-              'dialogue_or_thread': [],
+-              'open_questions_or_uncertainties': ['The retest result is not '
+-                                                  'known yet.'],
+-              'summary': 'Lot LOT-44 holds 64,200 bbl in TK-301 and shows 8.4 '
+-                         'ppm sulfur.'}}) : ({'type': 'usage.record', 'model': 'kimi-code/k3.1-pro', 'usage': {'inputOther': 100, 'output': 7, 'inputCacheRead': 40, 'inputCacheCreation': 0}},)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+FAILED (failures=1)

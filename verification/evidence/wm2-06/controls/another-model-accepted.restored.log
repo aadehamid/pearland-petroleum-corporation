@@ -1,0 +1,13 @@
+control: another-model-accepted
+claim: Only the named author may write
+file: generators/v2/kimi_guards.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK
