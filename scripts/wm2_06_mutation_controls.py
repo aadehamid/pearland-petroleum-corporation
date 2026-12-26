@@ -56,7 +56,7 @@ CONTROLS = (
             f"{ANSWER}.test_a_changed_or_invented_number_is_refused", "the number 8.5 is not in the brief"),
     Control("thinking-text-accepted", "An answer that holds the model's thinking is refused",
             ANSWERS, "    return any(line in flat for line in", "    return any(False for line in",
-            f"{ANSWER}.test_thinking_text_in_an_answer_is_refused", "False is not true"),
+            f"{ANSWER}.test_thinking_text_in_an_answer_is_refused", "('COMPLETE', {'ART-01'"),
     Control("another-model-accepted", "Only the named author may write",
             GUARDS, "if type(alias) is str and alias == AUTHOR_ALIAS:", "if type(alias) is str and alias.startswith(\"kimi-code/\"):",
             f"{MODEL}.test_only_the_author_may_write", "ModelRefused not raised"),
