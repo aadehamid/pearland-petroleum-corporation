@@ -486,7 +486,7 @@ BROKEN: tuple[Broken, ...] = (
            frozenset({"UnitConversionShape"}), {"unit_conversions": "expected row is missing"}),
     Broken("an observation has no unit", "scenario", drop("observation/OBS-0001", "inUnit"),
            frozenset({"ObservationShape"}), {"unit_conversions": "expected row is missing"}),
-    # Every record: a class, one identifier, and each value once, with one datatype and in one spelling.
+    # Every record: a class, one identifier, and each value once, with one datatype and in the form of its pattern.
     Broken("a record states a property no engine reads", "scenario", also("lot/LOT-52", "reviewNote", rdflib.Literal("checked")),
            frozenset({"OneValueOneDatatypeOneSpelling"})),
     Broken("a Lot is asked about at two instants", "scenario", also("lot/LOT-52", "atUtc", instant("2026-06-17T15:00:00.000000Z")),
@@ -1275,7 +1275,7 @@ class OntologyRuleTests(unittest.TestCase):
             if datatype is None or (declared is not None and declared != datatype) or (declared is None and datatype != XSD.string):
                 found.append(f"{name} has the range {declared} and the value shape gives it the datatype {datatype}")
             if name != RDFS.label and shapes.value(constraint, sh.pattern) is None:
-                found.append(f"{name} may be written in more than one spelling")
+                found.append(f"{name} has no pattern for its value")
         self.assertEqual(found, [])
         # The identifier is the one property the closed shape leaves to another shape, which requires exactly one.
         self.assertEqual({str(item) for item in Collection(shapes, shapes.value(shape, sh.ignoredProperties))},

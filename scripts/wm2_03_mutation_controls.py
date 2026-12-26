@@ -266,7 +266,7 @@ CONTROLS = (
 
 
 NEW_CONTROLS = (
-    # One value, one datatype and one spelling: the Python readers.
+    # One value, one datatype and one way to write a name: the Python readers.
     Control("two-values-read-as-one", "A property with two values names no value to the Python rules",
             RELEASE, "    return values[0] if len(values) == 1 else None\n", "    return values[0] if values else None\n",
             PYTHON_RULES, "a probe asked at two instants is answered at one of them"),

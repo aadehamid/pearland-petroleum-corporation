@@ -172,7 +172,7 @@
     },
     "shapes": {
       "path": "semantic/shapes/v2/ppc_bridge.shacl.ttl",
-      "sha256": "69e057e65bcc8d4378ffdede4e3a4ab1a375b2a435bc3ac9be472be49e963827"
+      "sha256": "098005d1c003e9361717aeede540696f4acd86304407988e7a25dce73342d049"
     },
     "sparql_queries": {
       "access_decisions": "7b5c08d56ef66c81c3e5dad920b23fc968e03864709635afd25190fdc645f9ac",

@@ -76,12 +76,14 @@ ppcs:RecordIdentifierNamesOneRecord a sh:NodeShape ;
     sh:property [ sh:path [ sh:inversePath ppcb:recordId ] ; sh:maxCount 1 ;
                   sh:message "Two records share this record identifier. The Python rules name a Dataset and a Lot by identifier, so they would read the two as one, and the graph engines would not." ] .
 
-# One value, one datatype, one spelling. The shape is closed: a record may state the properties listed here, its
+# Each value once, with one datatype and, except for a label, in the form that a pattern gives. The pattern of a time
+# or a decimal number lets the same value be written in more than one way, so the name of this shape says more than
+# the shape asks for. The shape is closed: a record may state the properties listed here, its
 # classes and its identifier, and nothing else. A statement between two records may be made more than once, such as
 # two Options a Decision considered, unless the shape of its class says otherwise. Every other value is stated at
 # most once.
 ppcs:OneValueOneDatatypeOneSpelling a sh:NodeShape ;
-    rdfs:label "A record states each value once, with one datatype and in one spelling, and states nothing no engine reads"@en ;
+    rdfs:label "A record states each value once, with one datatype and, except for a label, in the form of a pattern, and besides its class and its identifier it states no property outside this list"@en ;
     sh:target [ a sh:SPARQLTarget ; sh:prefixes ppcs: ; sh:select """
         SELECT ?this WHERE { ?this ?p ?o }
 """ ] ;
