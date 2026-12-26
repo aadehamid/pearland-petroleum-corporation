@@ -1,0 +1,29 @@
+control: opening-quotation-not-seen
+claim: A line that opens with a quotation mark is a draft, also with nested or open marks
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking) ... FAIL
+
+======================================================================
+FAIL: test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 791, in test_a_quoted_draft_of_the_document_is_no_thinking
+    self.assertEqual(ka.reasoning_leaks(answer, line), [], line)
+AssertionError: Lists differ: ['a copied line of 101 characters, without[39 chars]ark'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'a copied line of 101 characters, without a word of planning, with a quotation mark'
+
++ []
+- ['a copied line of 101 characters, without a word of planning, with a '
+-  'quotation mark'] : "The laboratory marked the first result as "not final" and kept the lot on hold for the whole shift."
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)

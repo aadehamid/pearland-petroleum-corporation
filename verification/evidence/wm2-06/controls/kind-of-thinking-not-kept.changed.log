@@ -1,0 +1,29 @@
+control: kind-of-thinking-not-kept
+claim: The receipt says what kind of thinking an answer held
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_kind_of_thinking_is_told_without_its_text
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_kind_of_thinking_is_told_without_its_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_kind_of_thinking_is_told_without_its_text) ... FAIL
+
+======================================================================
+FAIL: test_the_kind_of_thinking_is_told_without_its_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_kind_of_thinking_is_told_without_its_text)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 778, in test_the_kind_of_thinking_is_told_without_its_text
+    self.assertEqual(kinds, ["a copied line of 49 characters, with a word of planning, without a quotation mark"])
+AssertionError: Lists differ: [] != ['a copied line of 49 characters, with a w[38 chars]ark']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'a copied line of 49 characters, with a word of planning, without a quotation mark'
+
+- []
++ ['a copied line of 49 characters, with a word of planning, without a quotation '
++  'mark']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+FAILED (failures=1)

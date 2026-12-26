@@ -11,7 +11,7 @@ test_a_failed_call_with_a_sign_of_work_is_charged (tests.test_wm2_06_kimi_author
 FAIL: test_a_failed_call_with_a_sign_of_work_is_charged (tests.test_wm2_06_kimi_author.SessionTests.test_a_failed_call_with_a_sign_of_work_is_charged)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 965, in test_a_failed_call_with_a_sign_of_work_is_charged
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 999, in test_a_failed_call_with_a_sign_of_work_is_charged
     self.assertEqual((report.status, report.spent), (ka.RESUME_LATER, spent), events)
 AssertionError: Tuples differ: ('RES[26 chars]kens=0, cached_tokens=0, output_tokens=0, measured=True)) != ('RES[26 chars]kens=25000, cached_tokens=0, output_tokens=100[15 chars]lse))
 
@@ -27,6 +27,6 @@ Usage(input_tokens=25000, cached_tokens=0, output_tokens=10000, measured=False)
 +        measured=False)) : ({'type': 'usage.record', 'model': 'kimi-code/k3.1-pro', 'usage': {'tokens': 5}},)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.008s
+Ran 1 test in 0.007s
 
 FAILED (failures=1)

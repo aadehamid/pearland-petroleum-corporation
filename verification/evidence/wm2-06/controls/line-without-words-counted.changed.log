@@ -1,5 +1,5 @@
 control: line-without-words-counted
-claim: A line of marks alone is no copied thinking
+claim: A line of marks with a few words is no copied thinking
 file: generators/v2/kimi_answers.py
 stage: changed
 detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
@@ -11,9 +11,9 @@ test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_th
 FAIL: test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 770, in test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
-    self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative()}), "-" * 70 + "\n" + "| " * 40), "a line without words is no thinking")
-AssertionError: True is not false : a line without words is no thinking
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 771, in test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
+    self.assertFalse(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=["Hold the lot.", "Wait."])}), "Hold the lot " + "-" * 70), "a few words between marks are no thinking")
+AssertionError: ['a copied line of 83 characters, without a word of planning, without a quotation mark'] is not false : a few words between marks are no thinking
 
 ----------------------------------------------------------------------
 Ran 1 test in 0.013s

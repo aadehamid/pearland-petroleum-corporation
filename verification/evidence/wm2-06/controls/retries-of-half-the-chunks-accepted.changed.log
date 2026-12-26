@@ -18,6 +18,6 @@ AssertionError: {} != {'validation': 'FAIL'}
 + {'validation': 'FAIL'} : (2, 2, 1, 1)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.040s
+Ran 1 test in 0.024s
 
 FAILED (failures=1)

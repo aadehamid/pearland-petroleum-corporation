@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_wrong_model_after_five_failures_is_a_refusal (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_model_after_five_failures_is_a_refusal) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.132s
+Ran 1 test in 0.116s
 
 OK

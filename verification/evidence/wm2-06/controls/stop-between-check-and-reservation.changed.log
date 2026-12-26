@@ -16,7 +16,7 @@ Traceback (most recent call last):
   File "<copy>/tests/test_wm2_06_kimi_author.py", line 300, in test_no_call_starts_after_a_stop
     self.assertTrue(author.caller._reserve())
                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 622, in _reserve
+  File "<copy>/generators/v2/kimi_author.py", line 634, in _reserve
     if not self.stopped and not self.ledger.open_call():
                                 ^^^^^^^^^^^^^^^^^^^^^^^
   File "<copy>/tests/test_wm2_06_kimi_author.py", line 297, in slow

@@ -18,6 +18,6 @@ AssertionError: {} != {'effort': 'NOT_ESTABLISHED'}
 + {'effort': 'NOT_ESTABLISHED'} : [None, 'high']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.027s
+Ran 1 test in 0.026s
 
 FAILED (failures=1)

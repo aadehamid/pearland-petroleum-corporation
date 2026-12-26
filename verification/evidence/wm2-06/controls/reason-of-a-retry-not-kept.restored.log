@@ -1,0 +1,13 @@
+control: reason-of-a-retry-not-kept
+claim: The receipt tells why an answer was asked for again
+file: generators/v2/kimi_pilot.py
+stage: restored
+detector: tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_why_an_answer_was_asked_for_again
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_receipt_tells_why_an_answer_was_asked_for_again (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_why_an_answer_was_asked_for_again) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.067s
+
+OK

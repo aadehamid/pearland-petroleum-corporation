@@ -1,0 +1,27 @@
+control: session-name-cut-by-the-cli
+claim: The name of a call's session is short enough for the CLI to keep it whole
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_the_cli_keeps_the_whole_name_of_a_session
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_cli_keeps_the_whole_name_of_a_session (tests.test_wm2_06_kimi_author.SessionTests.test_the_cli_keeps_the_whole_name_of_a_session) ... FAIL
+
+======================================================================
+FAIL: test_the_cli_keeps_the_whole_name_of_a_session (tests.test_wm2_06_kimi_author.SessionTests.test_the_cli_keeps_the_whole_name_of_a_session)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 916, in test_the_cli_keeps_the_whole_name_of_a_session
+    self.assertEqual((len(names), {name[:40] for name in names}), (50, names), "the CLI cuts a longer name, and no session is found")
+AssertionError: Tuples differ: (50, {'ppc-kimi-68dcd794dfa8dfca830b777aa2b59c2', 'ppc-ki[2144 chars]10'}) != (50, {'ppc-kimi-91c3447e8ef414f9769567a7defa4dbf', 'ppc-k[2194 chars]17'})
+
+First differing element 1:
+{'ppc-kimi-68dcd794dfa8dfca830b777aa2b59c2', 'ppc-ki[2143 chars]410'}
+{'ppc-kimi-91c3447e8ef414f9769567a7defa4dbf', 'ppc-k[2193 chars]117'}
+
+Diff is 7259 characters long. Set self.maxDiff to None to see it. : the CLI cuts a longer name, and no session is found
+
+----------------------------------------------------------------------
+Ran 1 test in 0.016s
+
+FAILED (failures=1)

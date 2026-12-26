@@ -11,14 +11,14 @@ test_an_entry_that_is_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_au
 FAIL: test_an_entry_that_is_a_link_is_neither_read_nor_sent (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_that_is_a_link_is_neither_read_nor_sent)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1183, in test_an_entry_that_is_a_link_is_neither_read_nor_sent
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1217, in test_an_entry_that_is_a_link_is_neither_read_nor_sent
     self.linked_entry_is_neither_read_nor_sent(real=True)
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1196, in linked_entry_is_neither_read_nor_sent
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1230, in linked_entry_is_neither_read_nor_sent
     with self.assertRaisesRegex(ka.AuthoringError, "is no link"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.009s
+Ran 1 test in 0.008s
 
 FAILED (failures=1)

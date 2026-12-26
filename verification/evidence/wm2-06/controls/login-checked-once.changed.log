@@ -11,12 +11,12 @@ test_the_login_is_checked_before_each_call (tests.test_wm2_06_kimi_author.LiveCa
 FAIL: test_the_login_is_checked_before_each_call (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_login_is_checked_before_each_call)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1331, in test_the_login_is_checked_before_each_call
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1365, in test_the_login_is_checked_before_each_call
     call("the prompt", 77)
-  File "<copy>/generators/v2/kimi_author.py", line 303, in call
+  File "<copy>/generators/v2/kimi_author.py", line 314, in call
     result = start(prompt, timeout_seconds, work_name)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 328, in start
+  File "<copy>/generators/v2/kimi_author.py", line 339, in start
     done = subprocess.run(command, cwd=root / work_name, env=cli_environment(environ, guards.output_limit(len(prompt))), stdin=subprocess.DEVNULL,
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1139, in __call__

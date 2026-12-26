@@ -1,5 +1,5 @@
 check: WM2-KIMI-01/author-tests
-revision: ce0639b277146b4197d2676201a0c9393e2869b0
+revision: d6a8036f4b53e5102d379bdd8876c21ab7f4124e
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
@@ -13,6 +13,7 @@ test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTest
 test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused) ... ok
 test_a_hidden_marker_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_hidden_marker_is_refused) ... ok
 test_a_number_is_read_with_its_sign_and_its_whole_form (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_number_is_read_with_its_sign_and_its_whole_form) ... ok
+test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking) ... ok
 test_a_sign_is_read_through_any_mark_around_it (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_sign_is_read_through_any_mark_around_it) ... ok
 test_a_sound_answer_passes (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_sound_answer_passes) ... ok
 test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier) ... ok
@@ -32,6 +33,7 @@ test_text_around_the_object_is_refused (tests.test_wm2_06_kimi_author.AnswerChec
 test_text_facts_are_cited_as_given (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_text_facts_are_cited_as_given) ... ok
 test_the_answer_gets_plain_punctuation (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_answer_gets_plain_punctuation) ... ok
 test_the_guards_are_not_in_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_guards_are_not_in_the_prompt) ... ok
+test_the_kind_of_thinking_is_told_without_its_text (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_the_kind_of_thinking_is_told_without_its_text) ... ok
 test_thinking_text_in_an_answer_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_in_an_answer_is_refused) ... ok
 test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt) ... ok
 test_thinking_text_is_found_in_an_answer_that_is_no_whole_object (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_in_an_answer_that_is_no_whole_object) ... ok
@@ -112,7 +114,9 @@ test_an_unreadable_session_is_not_made_good_by_the_stream (tests.test_wm2_06_kim
 test_every_transport_is_held_to_the_model_and_the_effort (tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort) ... ok
 test_one_unreadable_record_makes_the_tokens_unknown (tests.test_wm2_06_kimi_author.SessionTests.test_one_unreadable_record_makes_the_tokens_unknown) ... ok
 test_only_a_call_of_this_module_may_be_deleted (tests.test_wm2_06_kimi_author.SessionTests.test_only_a_call_of_this_module_may_be_deleted) ... ok
+test_the_cli_keeps_the_whole_name_of_a_session (tests.test_wm2_06_kimi_author.SessionTests.test_the_cli_keeps_the_whole_name_of_a_session) ... ok
 test_the_model_is_read_from_the_usage_record_too (tests.test_wm2_06_kimi_author.SessionTests.test_the_model_is_read_from_the_usage_record_too) ... ok
+test_the_model_that_replied_is_read_from_the_end_of_the_turn (tests.test_wm2_06_kimi_author.SessionTests.test_the_model_that_replied_is_read_from_the_end_of_the_turn) ... ok
 test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted (tests.test_wm2_06_kimi_author.SessionTests.test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted) ... ok
 test_a_later_line_does_not_hide_another_model (tests.test_wm2_06_kimi_author.StreamTests.test_a_later_line_does_not_hide_another_model) ... ok
 test_no_answer_is_a_transient_failure (tests.test_wm2_06_kimi_author.StreamTests.test_no_answer_is_a_transient_failure) ... ok
@@ -143,11 +147,12 @@ test_a_stopped_pilot_asks_for_no_ledger (tests.test_wm2_06_kimi_gate0.PilotTests
 test_text_before_the_object_leaves_the_reasoning_gate_open (tests.test_wm2_06_kimi_gate0.PilotTests.test_text_before_the_object_leaves_the_reasoning_gate_open) ... ok
 test_the_command_calls_nothing_without_live (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_command_calls_nothing_without_live) ... ok
 test_the_receipt_is_written_whole_while_the_run_is_held (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_is_written_whole_while_the_run_is_held) ... ok
+test_the_receipt_tells_why_an_answer_was_asked_for_again (tests.test_wm2_06_kimi_gate0.PilotTests.test_the_receipt_tells_why_an_answer_was_asked_for_again) ... ok
 test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_06_mutation_controls.NegativeControls.test_a_control_that_proves_nothing_is_reported_on_this_copy_too) ... ok
 test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 138 tests in 309.976s
+Ran 143 tests in 289.260s
 
 OK
 

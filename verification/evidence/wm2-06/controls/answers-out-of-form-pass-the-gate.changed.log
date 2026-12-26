@@ -11,7 +11,7 @@ test_text_before_the_object_leaves_the_reasoning_gate_open (tests.test_wm2_06_ki
 FAIL: test_text_before_the_object_leaves_the_reasoning_gate_open (tests.test_wm2_06_kimi_gate0.PilotTests.test_text_before_the_object_leaves_the_reasoning_gate_open)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 258, in test_text_before_the_object_leaves_the_reasoning_gate_open
+  File "<copy>/tests/test_wm2_06_kimi_gate0.py", line 268, in test_text_before_the_object_leaves_the_reasoning_gate_open
     self.assertEqual((receipt["status"], receipt["gates"]["reasoning"]["result"], receipt["bulk_run_allowed"]), ("COMPLETE", "NOT_ESTABLISHED", False))
 AssertionError: Tuples differ: ('COMPLETE', 'PASS', True) != ('COMPLETE', 'NOT_ESTABLISHED', False)
 
@@ -23,6 +23,6 @@ First differing element 1:
 + ('COMPLETE', 'NOT_ESTABLISHED', False)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.075s
+Ran 1 test in 0.068s
 
 FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: quoted-draft-counted-as-thinking
+claim: A draft of the document in quotation marks is no leaked thinking
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking) ... FAIL
+
+======================================================================
+FAIL: test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 785, in test_a_quoted_draft_of_the_document_is_no_thinking
+    self.assertFalse(ka.reasoning_leaks(answer, line), line)
+AssertionError: ['a copied line of 90 characters, with a word of planning, with a quotation mark'] is not false : "I will keep the lot on hold until the laboratory reports the second result to the shift."
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: planning-after-an-opening-quotation-passes
+claim: A line that opens with a quotation mark and plans counts as thinking
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking) ... FAIL
+
+======================================================================
+FAIL: test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 787, in test_a_quoted_draft_of_the_document_is_no_thinking
+    self.assertTrue(ka.reasoning_leaks(answer, line), line)
+AssertionError: [] is not true : "Hold." I will keep the lot on hold until the laboratory reports the second result to the shift.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

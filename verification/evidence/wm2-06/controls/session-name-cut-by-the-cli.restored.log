@@ -1,0 +1,13 @@
+control: session-name-cut-by-the-cli
+claim: The name of a call's session is short enough for the CLI to keep it whole
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.SessionTests.test_the_cli_keeps_the_whole_name_of_a_session
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_cli_keeps_the_whole_name_of_a_session (tests.test_wm2_06_kimi_author.SessionTests.test_the_cli_keeps_the_whole_name_of_a_session) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

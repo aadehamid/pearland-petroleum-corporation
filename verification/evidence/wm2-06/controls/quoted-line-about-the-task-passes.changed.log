@@ -1,0 +1,21 @@
+control: quoted-line-about-the-task-passes
+claim: A quoted line that speaks of the task counts as thinking
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking) ... FAIL
+
+======================================================================
+FAIL: test_a_quoted_draft_of_the_document_is_no_thinking (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_quoted_draft_of_the_document_is_no_thinking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 794, in test_a_quoted_draft_of_the_document_is_no_thinking
+    self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[aloud, "Hold."])}), f'"{aloud}"'), "it speaks of the task")
+AssertionError: [] is not true : it speaks of the task
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)

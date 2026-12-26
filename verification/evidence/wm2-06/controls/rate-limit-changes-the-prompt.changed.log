@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 3 != 1 : a transient failure changed the prompt
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.008s
+Ran 1 test in 0.009s
 
 FAILED (failures=1)
