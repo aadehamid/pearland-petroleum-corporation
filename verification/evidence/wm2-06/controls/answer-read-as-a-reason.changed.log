@@ -1,0 +1,24 @@
+control: answer-read-as-a-reason
+claim: The words of the model are no reason of a failure
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_reason_of_a_failure_is_read_from_both_outputs (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs) ... FAIL
+
+======================================================================
+FAIL: test_the_reason_of_a_failure_is_read_from_both_outputs (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 1185, in test_the_reason_of_a_failure_is_read_from_both_outputs
+    self.assertEqual(call("x", 1).failure, kind, (out, err))
+AssertionError: 'WINDOW_EXHAUSTED' != 'TRANSIENT'
+- WINDOW_EXHAUSTED
++ TRANSIENT
+ : ('{"role": "assistant", "content": "The lot waits 429 hours in usage window 401."}\n', 'socket closed')
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)

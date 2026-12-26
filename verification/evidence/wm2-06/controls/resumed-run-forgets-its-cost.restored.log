@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_run_stops_before_its_cap_and_keeps_what_it_checked (tests.test_wm2_06_kimi_author.CapTests.test_a_run_stops_before_its_cap_and_keeps_what_it_checked) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.028s
+Ran 1 test in 0.036s
 
 OK

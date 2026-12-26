@@ -1,5 +1,5 @@
 check: WM2-KIMI-01/author-tests
-revision: 162a2123e1cf94ea077876994064a7ce88b45757
+revision: 25c5367c1ed57517f9417a840768017378feabc2
 command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls
 exit code: 0
 --- stdout ---
@@ -8,6 +8,7 @@ exit code: 0
 test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_brief_that_leaks_is_never_sent) ... ok
 test_a_changed_or_invented_number_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_changed_or_invented_number_is_refused) ... ok
 test_a_fact_to_cite_must_be_cited (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_fact_to_cite_must_be_cited) ... ok
+test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused) ... ok
 test_a_hidden_marker_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_hidden_marker_is_refused) ... ok
 test_a_number_is_read_with_its_sign_and_its_whole_form (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_number_is_read_with_its_sign_and_its_whole_form) ... ok
 test_a_sound_answer_passes (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_sound_answer_passes) ... ok
@@ -16,6 +17,7 @@ test_a_text_fact_keeps_its_sign (tests.test_wm2_06_kimi_author.AnswerCheckTests.
 test_an_answer_of_another_shape_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_answer_of_another_shape_is_refused) ... ok
 test_an_identifier_that_is_not_in_the_brief_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_an_identifier_that_is_not_in_the_brief_is_refused) ... ok
 test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_another_form_of_a_number_does_not_pass) ... ok
+test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier) ... ok
 test_no_prompt_mixes_two_cutoffs (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_prompt_mixes_two_cutoffs) ... ok
 test_no_retry_note_or_report_repeats_what_the_author_may_not_know (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_no_retry_note_or_report_repeats_what_the_author_may_not_know)
 Also not what another document of the same chunk may not know. ... ok
@@ -66,6 +68,7 @@ test_a_failed_program_is_sorted (tests.test_wm2_06_kimi_author.LiveCallTests.tes
 test_a_long_prompt_is_not_sent (tests.test_wm2_06_kimi_author.LiveCallTests.test_a_long_prompt_is_not_sent) ... ok
 test_nothing_is_called_by_default_or_under_ci (tests.test_wm2_06_kimi_author.LiveCallTests.test_nothing_is_called_by_default_or_under_ci) ... ok
 test_the_command_has_no_tools_no_skills_and_a_fixed_effort (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_command_has_no_tools_no_skills_and_a_fixed_effort) ... ok
+test_the_reason_of_a_failure_is_read_from_both_outputs (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_reason_of_a_failure_is_read_from_both_outputs) ... ok
 test_only_the_author_may_write (tests.test_wm2_06_kimi_author.ModelRuleTests.test_only_the_author_may_write) ... ok
 test_the_provenance_needs_its_eight_fields (tests.test_wm2_06_kimi_author.ModelRuleTests.test_the_provenance_needs_its_eight_fields) ... ok
 test_a_chunk_past_its_allowance_makes_no_further_call (tests.test_wm2_06_kimi_author.RetryTests.test_a_chunk_past_its_allowance_makes_no_further_call) ... ok
@@ -79,6 +82,7 @@ test_a_transport_that_raises_is_charged_a_whole_allowance (tests.test_wm2_06_kim
 test_a_wave_holds_forty_chunks_and_a_stop_ends_the_run (tests.test_wm2_06_kimi_author.RetryTests.test_a_wave_holds_forty_chunks_and_a_stop_ends_the_run) ... ok
 test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone) ... ok
 test_a_wrong_login_or_model_stops_the_run (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_login_or_model_stops_the_run) ... ok
+test_a_wrong_model_after_five_failures_is_a_refusal (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_model_after_five_failures_is_a_refusal) ... ok
 test_an_exhausted_window_stops_at_once_and_writes_no_part (tests.test_wm2_06_kimi_author.RetryTests.test_an_exhausted_window_stops_at_once_and_writes_no_part) ... ok
 test_failures_are_sorted (tests.test_wm2_06_kimi_author.RetryTests.test_failures_are_sorted) ... ok
 test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first (tests.test_wm2_06_kimi_author.RetryTests.test_five_failures_in_a_row_stop_the_run_also_when_each_chunk_runs_out_first) ... ok
@@ -130,7 +134,7 @@ test_a_control_that_proves_nothing_is_reported_on_this_copy_too (tests.test_wm2_
 test_every_control_fails_when_changed_and_passes_when_restored (tests.test_wm2_06_mutation_controls.NegativeControls.test_every_control_fails_when_changed_and_passes_when_restored) ... ok
 
 ----------------------------------------------------------------------
-Ran 121 tests in 244.750s
+Ran 125 tests in 253.474s
 
 OK
 

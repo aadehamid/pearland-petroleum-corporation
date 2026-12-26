@@ -11,12 +11,12 @@ test_a_run_ledger_that_cannot_be_read_stops_the_run (tests.test_wm2_06_kimi_auth
 FAIL: test_a_run_ledger_that_cannot_be_read_stops_the_run (tests.test_wm2_06_kimi_author.CapTests.test_a_run_ledger_that_cannot_be_read_stops_the_run)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 212, in test_a_run_ledger_that_cannot_be_read_stops_the_run
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 214, in test_a_run_ledger_that_cannot_be_read_stops_the_run
     with self.assertRaises(ka.AuthoringError):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: AuthoringError not raised
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.008s
 
 FAILED (failures=1)

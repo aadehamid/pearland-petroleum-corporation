@@ -11,7 +11,7 @@ test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone (tests.test_wm2_0
 FAIL: test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 404, in test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 421, in test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone
     self.assertEqual([ids_in(prompt) for prompt in script.prompts],
 AssertionError: Lists differ: [['AR[32 chars]T-02', 'ART-03'], ['ART-02', 'ART-03'], ['ART-02'], ['ART-03']] != [['AR[32 chars]T-02', 'ART-03'], ['ART-02'], ['ART-03']]
 
@@ -31,6 +31,6 @@ First extra element 4:
 -  ['ART-03']]
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.013s
+Ran 1 test in 0.016s
 
 FAILED (failures=1)

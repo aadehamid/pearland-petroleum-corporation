@@ -11,7 +11,7 @@ test_an_exhausted_window_stops_at_once_and_writes_no_part (tests.test_wm2_06_kim
 FAIL: test_an_exhausted_window_stops_at_once_and_writes_no_part (tests.test_wm2_06_kimi_author.RetryTests.test_an_exhausted_window_stops_at_once_and_writes_no_part)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 364, in test_an_exhausted_window_stops_at_once_and_writes_no_part
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 381, in test_an_exhausted_window_stops_at_once_and_writes_no_part
     self.assertEqual((report.status, len(script.prompts), self.waits, len(report.narratives)), (ka.RESUME_LATER, 2, [], 3))
 AssertionError: Tuples differ: ('COMPLETE', 2, [], 3) != ('RESUME_LATER', 2, [], 3)
 
@@ -27,6 +27,6 @@ First differing element 0:
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.011s
+Ran 1 test in 0.012s
 
 FAILED (failures=1)

@@ -11,13 +11,13 @@ test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.Cac
 FAIL: test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/generators/v2/kimi_author.py", line 406, in read
+  File "<copy>/generators/v2/kimi_author.py", line 417, in read
     return None if entry_problems(entry, self.kind) else entry
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 355, in entry_problems
+  File "<copy>/generators/v2/kimi_author.py", line 366, in entry_problems
     body = entry_body(entry)
            ^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 335, in entry_body
+  File "<copy>/generators/v2/kimi_author.py", line 346, in entry_body
     return json.dumps(entry, indent=2, sort_keys=True, allow_nan=False) + "\n"
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/json/__init__.py", line 238, in dumps
@@ -40,17 +40,17 @@ ValueError: Out of range float values are not JSON compliant: nan
 The above exception was the direct cause of the following exception:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 918, in test_an_entry_edited_by_hand_is_checked_again
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 978, in test_an_entry_edited_by_hand_is_checked_again
     self.assertEqual(self.author(good).cached(brief())[0], g.MISS, body[:60])
                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 709, in cached
+  File "<copy>/generators/v2/kimi_author.py", line 721, in cached
     entry = self.store.read(doc["artifact_id"], wanted["facts_sha256"])
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 408, in read
+  File "<copy>/generators/v2/kimi_author.py", line 419, in read
     raise AssertionError("the entry stopped the run") from exc
 AssertionError: the entry stopped the run
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.013s
+Ran 1 test in 0.015s
 
 FAILED (failures=1)

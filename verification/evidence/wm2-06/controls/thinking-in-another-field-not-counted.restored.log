@@ -1,0 +1,13 @@
+control: thinking-in-another-field-not-counted
+claim: Thinking under a key that nobody asked for is counted
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_field_that_nobody_asked_for_is_refused (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_field_that_nobody_asked_for_is_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.035s
+
+OK

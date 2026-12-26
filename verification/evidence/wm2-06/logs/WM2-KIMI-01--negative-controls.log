@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: 162a2123e1cf94ea077876994064a7ce88b45757
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-a41l075u/controls
+revision: 25c5367c1ed57517f9417a840768017378feabc2
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-porprepb/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -102,6 +102,19 @@ exit code: 0
   ok    tag-with-digits-first-not-seen · A tag that starts with digits is an identifier
   ok    dots-of-a-tag-ignored · The site, unit and attribute of a tag belong to it
   ok    sign-of-a-text-fact-ignored · A text to cite keeps the sign of its number
+  ok    small-number-read-as-a-tag · A number with a negative power of ten is a number
+  ok    digit-that-nobody-reads · Each digit of a text belongs to a number or to an identifier
+  ok    part-of-a-number-cited · A text to cite is not found inside a longer number
+  ok    sign-word-with-two-spaces-ignored · The word minus counts with any space after it
+  ok    end-of-a-tag-dropped · A word joined to a tag with an underscore belongs to the tag
+  ok    unit-with-a-letter-not-a-tag · A whole number with a capital letter is checked as a tag too
+  ok    field-nobody-asked-for-accepted · An answer with a further key is refused
+  ok    thinking-in-another-field-not-counted · Thinking under a key that nobody asked for is counted
+  ok    thinking-beside-the-ledger-not-counted · Thinking beside the lists of the hidden ledger is counted
+  ok    brace-in-a-sentence-starts-the-object · Thinking before the object counts also when it has a brace
+  ok    refusal-hidden-by-the-fifth-failure · A wrong model on the fifth failure is a refusal and not a wait
+  ok    reason-on-the-other-output-ignored · The reason of a failure may be on either output
+  ok    answer-read-as-a-reason · The words of the model are no reason of a failure
   ok    paid-refusals-not-counted · Five paid refusals in a row stop the run
   ok    refusal-hidden-by-an-earlier-stop · A refusal is reported also when the run was stopping already
   ok    report-repeats-a-secret-of-a-sibling · The report names nothing that another document of the chunk may not know
@@ -110,7 +123,7 @@ exit code: 0
   ok    linked-entry-sent · An entry that is a link is not uploaded
   ok    version-not-checked-before-paying · A run without a CLI version makes no call
   ok    receipt-written-after-the-run-is-let-go · The receipt is written while the run is held
-107 of 107 negative controls failed before the change was undone and passed after it.
+120 of 120 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

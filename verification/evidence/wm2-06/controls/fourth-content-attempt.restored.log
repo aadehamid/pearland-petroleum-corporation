@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_answer_gets_three_attempts_and_the_last_one_alone) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.011s
+Ran 1 test in 0.050s
 
 OK

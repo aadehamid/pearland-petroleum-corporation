@@ -1,0 +1,28 @@
+control: refusal-hidden-by-the-fifth-failure
+claim: A wrong model on the fifth failure is a refusal and not a wait
+file: generators/v2/kimi_author.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_model_after_five_failures_is_a_refusal
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_wrong_model_after_five_failures_is_a_refusal (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_model_after_five_failures_is_a_refusal) ... FAIL
+
+======================================================================
+FAIL: test_a_wrong_model_after_five_failures_is_a_refusal (tests.test_wm2_06_kimi_author.RetryTests.test_a_wrong_model_after_five_failures_is_a_refusal)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 364, in test_a_wrong_model_after_five_failures_is_a_refusal
+    self.assertEqual((report.status, report.exit_code, len(script.prompts)), (ka.REFUSED, 5, 5), number)
+AssertionError: Tuples differ: ('RESUME_LATER', 75, 5) != ('REFUSED', 5, 5)
+
+First differing element 0:
+'RESUME_LATER'
+'REFUSED'
+
+- ('RESUME_LATER', 75, 5)
++ ('REFUSED', 5, 5) : 0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+FAILED (failures=1)

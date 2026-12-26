@@ -11,11 +11,11 @@ test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.Answe
 FAIL: test_another_form_of_a_number_does_not_pass (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_another_form_of_a_number_does_not_pass)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 450, in test_another_form_of_a_number_does_not_pass
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 485, in test_another_form_of_a_number_does_not_pass
     self.assertTrue(ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
 AssertionError: [] is not true : Sulfur is -8.4 ppm.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

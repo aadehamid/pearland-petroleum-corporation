@@ -11,7 +11,7 @@ test_a_call_that_was_cut_off_is_charged_its_whole_allowance (tests.test_wm2_06_k
 FAIL: test_a_call_that_was_cut_off_is_charged_its_whole_allowance (tests.test_wm2_06_kimi_author.CapTests.test_a_call_that_was_cut_off_is_charged_its_whole_allowance)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 226, in test_a_call_that_was_cut_off_is_charged_its_whole_allowance
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 228, in test_a_call_that_was_cut_off_is_charged_its_whole_allowance
     self.assertEqual((resumed.spent, resumed.in_flight), (g.Usage(10, 0, 20).plus(g.CUT_OFF_CALL), 0))
 AssertionError: Tuples differ: (Usage(input_tokens=10, cached_tokens=0, output_tokens=20, measured=True), 0) != (Usage(input_tokens=25010, cached_tokens=0, output_tokens=100[18 chars]), 0)
 
@@ -27,6 +27,6 @@ Usage(input_tokens=25010, cached_tokens=0, output_tokens=10020, measured=False)
 +  0)
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.020s
 
 FAILED (failures=1)

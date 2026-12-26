@@ -11,7 +11,7 @@ test_a_call_at_another_effort_is_refused_and_still_counted (tests.test_wm2_06_ki
 FAIL: test_a_call_at_another_effort_is_refused_and_still_counted (tests.test_wm2_06_kimi_author.SessionTests.test_a_call_at_another_effort_is_refused_and_still_counted)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 737, in test_a_call_at_another_effort_is_refused_and_still_counted
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 794, in test_a_call_at_another_effort_is_refused_and_still_counted
     self.assertEqual((report.status, report.spent, report.narratives), (ka.REFUSED, g.Usage(100, 40, 7), {}))
 AssertionError: Tuples differ: ('COMPLETE', Usage(input_tokens=100, cached[424 chars]']}}) != ('REFUSED', Usage(input_tokens=100, cached_[42 chars], {})
 

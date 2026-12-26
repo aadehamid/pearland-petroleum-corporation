@@ -22,31 +22,31 @@ Traceback (most recent call last):
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/thread.py", line 59, in run
     result = self.fn(*self.args, **self.kwargs)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 737, in <lambda>
+  File "<copy>/generators/v2/kimi_author.py", line 749, in <lambda>
     for report, done in pool.map(lambda part: self._chunk(*part), parts[start:start + guards.WAVE_CHUNKS]):
                                               ^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 769, in _chunk
+  File "<copy>/generators/v2/kimi_author.py", line 781, in _chunk
     result = self.caller.call(build_prompt(group, note), report)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/thread.py", line 59, in run
     result = self.fn(*self.args, **self.kwargs)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 737, in <lambda>
+  File "<copy>/generators/v2/kimi_author.py", line 749, in <lambda>
     for report, done in pool.map(lambda part: self._chunk(*part), parts[start:start + guards.WAVE_CHUNKS]):
                                               ^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 769, in _chunk
+  File "<copy>/generators/v2/kimi_author.py", line 781, in _chunk
     result = self.caller.call(build_prompt(group, note), report)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/thread.py", line 59, in run
     result = self.fn(*self.args, **self.kwargs)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 737, in <lambda>
+  File "<copy>/generators/v2/kimi_author.py", line 749, in <lambda>
     for report, done in pool.map(lambda part: self._chunk(*part), parts[start:start + guards.WAVE_CHUNKS]):
                                               ^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 769, in _chunk
+  File "<copy>/generators/v2/kimi_author.py", line 781, in _chunk
     result = self.caller.call(build_prompt(group, note), report)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 737, in run
+  File "<copy>/generators/v2/kimi_author.py", line 749, in run
     for report, done in pool.map(lambda part: self._chunk(*part), parts[start:start + guards.WAVE_CHUNKS]):
                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py", line 619, in result_iterator
@@ -63,13 +63,13 @@ Traceback (most recent call last):
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/concurrent/futures/thread.py", line 59, in run
     result = self.fn(*self.args, **self.kwargs)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 737, in <lambda>
+  File "<copy>/generators/v2/kimi_author.py", line 749, in <lambda>
     for report, done in pool.map(lambda part: self._chunk(*part), parts[start:start + guards.WAVE_CHUNKS]):
                                               ^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 769, in _chunk
+  File "<copy>/generators/v2/kimi_author.py", line 781, in _chunk
     result = self.caller.call(build_prompt(group, note), report)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/generators/v2/kimi_author.py", line 639, in call
+  File "<copy>/generators/v2/kimi_author.py", line 650, in call
     result, answered = self._checked(self.transport(prompt, timeout))
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1139, in __call__
@@ -80,7 +80,7 @@ Traceback (most recent call last):
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
     raise effect
-  File "<copy>/generators/v2/kimi_author.py", line 639, in call
+  File "<copy>/generators/v2/kimi_author.py", line 650, in call
     result, answered = self._checked(self.transport(prompt, timeout))
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1139, in __call__
@@ -91,7 +91,7 @@ Traceback (most recent call last):
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
     raise effect
-  File "<copy>/generators/v2/kimi_author.py", line 639, in call
+  File "<copy>/generators/v2/kimi_author.py", line 650, in call
     result, answered = self._checked(self.transport(prompt, timeout))
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1139, in __call__
@@ -102,7 +102,7 @@ Traceback (most recent call last):
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
     raise effect
-  File "<copy>/generators/v2/kimi_author.py", line 639, in call
+  File "<copy>/generators/v2/kimi_author.py", line 650, in call
     result, answered = self._checked(self.transport(prompt, timeout))
                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1139, in __call__

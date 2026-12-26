@@ -18,6 +18,6 @@ AssertionError: {} != {'live_model': 'FAIL'}
 + {'live_model': 'FAIL'} : (4, 'k3')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.050s
+Ran 1 test in 0.069s
 
 FAILED (failures=1)

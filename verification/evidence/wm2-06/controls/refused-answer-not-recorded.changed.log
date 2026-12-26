@@ -11,7 +11,7 @@ test_every_transport_is_held_to_the_model_and_the_effort (tests.test_wm2_06_kimi
 FAIL: test_every_transport_is_held_to_the_model_and_the_effort (tests.test_wm2_06_kimi_author.SessionTests.test_every_transport_is_held_to_the_model_and_the_effort)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 794, in test_every_transport_is_held_to_the_model_and_the_effort
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 851, in test_every_transport_is_held_to_the_model_and_the_effort
     self.assertEqual(report.chunks[0].answers, [({"effort": "high", **fields}["effort"], {"resolved_model_id": "k3.1-pro", **fields}["resolved_model_id"])])
 AssertionError: Lists differ: [] != [(None, None)]
 

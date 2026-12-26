@@ -11,11 +11,11 @@ test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_th
 FAIL: test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_06_kimi_author.py", line 605, in test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 650, in test_thinking_text_is_found_behind_escapes_in_short_lines_and_by_the_words_of_the_prompt
     self.assertTrue(ka.reasoning_leaks(json.dumps({"ART-01": narrative(bullet_points=[thought, "Hold."])}), f"First. {thought}\nNext."), thought)
 AssertionError: False is not true : The analyst says "hold the lot" and does not know the retest result at this time.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.002s
 
 FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: digit-that-nobody-reads
+claim: Each digit of a text belongs to a number or to an identifier
+file: generators/v2/kimi_answers.py
+stage: changed
+detector: tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier) ... FAIL
+
+======================================================================
+FAIL: test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_06_kimi_author.py", line 476, in test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier
+    self.assertTrue(an.numbers_in(token[0]) or an.identifiers_in(token[0]), repr((text, token[0])))
+AssertionError: set() is not true : ('.2028-04-01TK301,', '.2028-04-01TK301')
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)
