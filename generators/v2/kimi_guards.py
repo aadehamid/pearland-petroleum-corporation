@@ -253,7 +253,7 @@ def provenance_problems(record: Any) -> list[str]:
     if record["fallback_used"] is not False or record["fallback_reason"] is not None:
         found.append("a fallback was used, and none is named")
     for name in ("cli_version", "prompt_template_version"):
-        if not _text(record[name]):
+        if not is_text(record[name]):
             found.append(f"{name} is no text")
     if record["effective_effort"] != AUTHOR_EFFORT:
         found.append(f"effective_effort is not {AUTHOR_EFFORT}")
@@ -262,7 +262,7 @@ def provenance_problems(record: Any) -> list[str]:
     return found
 
 
-def _text(value: Any) -> bool:
+def is_text(value: Any) -> bool:
     return type(value) is str and value != "" and value == value.strip()
 
 

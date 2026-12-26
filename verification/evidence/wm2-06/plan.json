@@ -2,7 +2,7 @@
   "format": "verification-plan/1",
   "properties": {
     "WM2-KIMI-01": {
-      "requirement": "Only kimi-code/k3.1-pro writes a World Model v2 document, and no other model is a fallback. An answer whose recorded model or effort is another one, or was not recorded, does not count. No call starts unless its whole chunk allowance fits under the cap of the run, and a call that was cut off or timed out is charged that allowance. A document counts only when its numbers and identifiers stand in its brief, its facts to cite are cited, and it holds no fact from after its cutoff, no hidden marker and no thinking text. A cached document counts only when its eight provenance fields match the run. A rate limit waits and never changes the prompt, and a retry note never repeats what a document of the prompt may not know. One process holds a run. A run that stops early keeps the documents it has checked and ends with its own exit code. The bulk run opens only when all six gates of the pilot pass on measured tokens (ADR-0095, ADR-0102).",
+      "requirement": "Only kimi-code/k3.1-pro writes a World Model v2 document, and no other model is a fallback. An answer whose recorded model or effort is another one, or was not recorded, does not count. No call starts unless its whole chunk allowance fits under the cap of the run, and a call that was cut off or timed out is charged that allowance. A document counts only when its numbers and identifiers stand in its brief, its facts to cite are cited, and it holds no fact from after its cutoff, no hidden marker and no recognized thinking text. A cached document counts only when its eight provenance fields match the run. A rate limit waits and never changes the prompt, and a retry note never repeats what a document of the prompt may not know. One process holds a run. A run that stops early keeps the documents it has checked and ends with its own exit code. The bulk run opens only when all six gates of the pilot pass on measured tokens (ADR-0095, ADR-0102).",
       "criticality": "medium",
       "checks": {
         "author-tests": {
@@ -12,14 +12,14 @@
           "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls",
-          "scope": "121 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
+          "scope": "125 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
           "assumptions": [
             "No test calls Kimi. That the real CLI writes the session records the tests assume was read from sessions already on the build machine and is not shown by this check.",
             "The output limit counts 2,000 tokens for what the CLI adds to a prompt. That figure is an assumption until the pilot measures it.",
             "The bucket is a stand-in that keeps files in memory. No R2 bucket is written.",
             "The numbers of a brief and the forbidden facts are examples written by the coding agent.",
             "The checks compare sets of numbers and names. A number that is right for another fact of the same brief, a number written in words and a fact that is denied are not noticed.",
-            "A short thinking line without planning words is not noticed inside a document. Around the JSON object it is refused, and not counted as thinking."
+            "Thinking text inside a field of a document is noticed only when it has a mark of thinking, names a field of the prompt or copies a line of the thinking the CLI recorded. When the CLI records no thinking, a line such as I should wait passes. Short text around the JSON object or under another key is refused, and it counts as thinking only when it thinks aloud, is 60 characters long or stands under a key such as reasoning."
           ],
           "control_required": true,
           "inputs": {
@@ -116,7 +116,7 @@
           "version": "the committed revision of the script, with pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_06_mutation_controls --evidence <folder>",
-          "scope": "107 single changes applied one at a time to a disposable copy: 93 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
+          "scope": "120 single changes applied one at a time to a disposable copy: 106 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault."

@@ -8,7 +8,8 @@ author could know at the cutoff. ``validation_guards`` holds what the text must 
 (``required_fact_keys``). The guards are never sent to the model, and no message about an answer repeats them.
 
 What the checks cannot see: a number of the brief used for another quantity, a number spelled in words,
-a fact that is cited and denied in the same text, and a short line of thinking that reads like the document.
+a fact that is cited and denied in the same text, and thinking inside a document that has no mark of thinking, names no field
+of the prompt and copies no line of the thinking the CLI recorded.
 """
 from __future__ import annotations
 
@@ -29,22 +30,26 @@ HIDDEN_MARKER = "it holds a hidden marker"
 NOT_IN_THE_BRIEF = "it states something that is not in the brief"
 THINKING = "the answer holds thinking text"
 
-_DATE = re.compile(r"(?<![0-9A-Za-z_-])([0-9]{4})-([0-9]{2})-([0-9]{2})"
-                   r"(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?Z?)?(?![0-9A-Za-z])")
-_JOINED = r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*"
-# A name such as TK-301 or REFA.DHT.FI_5101.PV, or one that starts with digits, such as 510-P-0412.
-_NAME = re.compile(rf"(?<![0-9A-Za-z_-])(?:(?=[A-Za-z]){_JOINED}|[0-9][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)+)(?:\.{_JOINED})*")
-_WORDS_AFTER = re.compile(r"(?:[-_][A-Za-z]?[a-z]{2,})+$")
-_SIGN = re.compile(r"(?:(?<![0-9A-Za-z_)%])-|\b(?:minus|negative) )(?=\$?[0-9.])", re.I)
-_NUMBER = re.compile(r"(?:(?:(?<![0-9A-Za-z_)%])([-+])|\b(minus |negative ))\$?)?"
-                     r"((?:[0-9]{1,3}(?:,[0-9]{3})+(?![0-9])|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+)"
-                     r"([eE][-+]?[0-9]{1,3}(?![0-9A-Za-z]))?", re.I)
+_NOT_JOINED = r"(?![0-9A-Za-z_]|[-.][0-9A-Za-z])"  # the token ends here and is no part of a longer one
+_DATE = (r"(?P<date>([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?Z?)?)" + _NOT_JOINED)
+_PLAIN_NUMBER = r"(?:[0-9]{1,3}(?:,[0-9]{3})+(?![0-9])|[0-9]+)(?:\.[0-9]+)?"
+_POWER = rf"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)[eE][-+]?[0-9]{{1,3}}{_NOT_JOINED}"
+_REST = r"[0-9A-Za-z]*(?:[-_.][0-9A-Za-z]+)*"
+# One token of a text: a date, a number, a tag or a word, each as long as it goes, or one other mark. Every digit is in a token.
+_TOKEN = re.compile(rf"(?P<sign>(?<![0-9A-Za-z_)%])-\$?|\b(?:[Mm]inus|MINUS|[Nn]egative|NEGATIVE)[\s$]+)?"
+                    rf"(?:{_DATE}|(?P<power>{_POWER})|(?P<run>\.[0-9]{_REST}|{_PLAIN_NUMBER}(?:-{_PLAIN_NUMBER})*{_REST}|[A-Za-z]{_REST}))"
+                    r"|(?P<mark>[^\s_-])", re.ASCII)
+_WORDS_AFTER = re.compile(r"(?:-[A-Za-z]?[a-z]{2,})+$")
+_WITH_UNIT = re.compile(rf"({_PLAIN_NUMBER}|\.[0-9]+)-?([A-Za-z]+)")
+_ONE_NUMBER = re.compile(rf"{_PLAIN_NUMBER}|\.[0-9]+")
 _MARKS = re.compile(r"reasoning_content|</?think(?:ing)?>", re.I)
 _PROMPT_WORDS = re.compile(r"\b(?:as_of_cutoff\w*|facts_to_cite|structured_facts|stale_or_disputed_note|needs_dialogue_or_thread|"
                            r"table_rows\w*|artifact_id)\b", re.I)
 _THINKING_ALOUD = r"i should|i must|i will|i'll|i need to|let me|let's|we should|we need to|the user|the brief|the prompt"
 _PLANNING = re.compile(rf"\b(?:{_THINKING_ALOUD}|the answer|json)\b", re.I)
 _ALOUD = re.compile(rf"\b(?:{_THINKING_ALOUD})\b", re.I)
+_THINKING_KEY = re.compile(r"think|thought|reason|scratch|plan|analysis", re.I)
+_OBJECT_START = re.compile(r'\{\s*"[^"]*"\s*:')
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.I | re.S)
 _PLAIN = str.maketrans({"\u2014": " - ", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2212": "-", "\u2018": "'", "\u2019": "'",
                         "\u201c": '"', "\u201d": '"', "\u2026": "...", "\u00a0": " ", "\u202f": " ", "\u2009": " "})
@@ -136,38 +141,66 @@ def _keys(value: Any) -> Iterable[str]:
             yield from _keys(item)
 
 
-def _dates_as_numbers(text: str) -> str:
-    return _DATE.sub(lambda found: " " + " ".join(part for part in found.groups() if part) + " ", text)
+def _numbers_of(run: str) -> list[Decimal] | None:
+    """Return the numbers of a token without letters, such as 64,200 or 5-10. Something like 1.2.3 is no number."""
+    parts = re.split("[-_]", run)
+    return [Decimal(part.replace(",", "")) for part in parts] if all(map(_ONE_NUMBER.fullmatch, parts)) else None
 
 
-def _numbers(text: str) -> set[Decimal]:
-    found = set()
-    for sign, word, digits, power in _NUMBER.findall(text):
-        value = Decimal(digits.replace(",", "") + power)
-        found.add(value.copy_negate() if sign == "-" or word else value)
-    return found
+def _read_run(run: str) -> tuple[list[Decimal], str, list[str]]:
+    """Return the numbers, the identifier and the words of one token.
 
-
-def _identifier(name: str) -> str:
-    """Return the identifier in a name, or an empty text. A plain word after it, as in TK-301-related, is not part of it.
-
-    A name that starts with a digit counts when it has a capital letter or more digits after its letters. So 510-P-0412
-    is an identifier, and 24-hour is a number with a word.
+    A token with a digit always gives a number or an identifier. A plain word after a hyphen, as in 24-hour or
+    TK-301-related, is not part of either. A number with letters at its end, such as 8.4ppm or 8.5-PPM, is a number.
+    A whole number with one letter or a capital, such as 5A or 510-P, may be a tag too, so it counts as both.
     """
-    name = _WORDS_AFTER.sub("", name)
-    if not re.search("[0-9]", name) or not re.search("[A-Za-z]", name):
-        return ""
-    return name if name[0].isalpha() or re.search("[A-Z]|[a-z].*[0-9]", name) else ""
+    if not re.search("[0-9]", run):
+        return [], "", re.split("[-_.]", run)
+    stem = _WORDS_AFTER.sub("", run)
+    words = [word for word in run[len(stem):].split("-") if word]
+    numbers = _numbers_of(stem)
+    if numbers is not None:
+        return numbers, "", words
+    unit = _WITH_UNIT.fullmatch(stem)
+    if unit is None:
+        return [], stem, words
+    tag = unit[1].isdigit() and (len(unit[2]) == 1 or not unit[2].islower())
+    return _numbers_of(unit[1]) or [], stem if tag else "", [unit[2], *words]
+
+
+def tokens(text: str) -> list[tuple[str, Any]]:
+    """Read a text once, from left to right, as numbers with their sign, identifiers, words and marks.
+
+    Everything the checks know of a text comes from here, so no digit is read in two ways or not at all.
+    """
+    found: list[tuple[str, Any]] = []
+    for token in _TOKEN.finditer(tidy(text)):
+        if token["mark"]:
+            found.append(("mark", token["mark"].casefold()))
+            continue
+        sign = token["sign"] or ""
+        found += [("mark", "$")] * ("$" in sign)
+        if token["date"]:
+            numbers, name, words = [Decimal(part) for part in token.groups()[2:8] if part], "", []
+        elif token["power"]:
+            numbers, name, words = [Decimal(token["power"])], "", []
+        else:
+            numbers, name, words = _read_run(token["run"])
+        if sign.strip("$ ") and numbers:
+            numbers[0] = numbers[0].copy_negate()
+        found += [("name", name.lower())] * bool(name)
+        found += [("number", number) for number in numbers] + [("word", word.casefold()) for word in words if word]
+    return found
 
 
 def numbers_in(text: str) -> set[Decimal]:
     """Return the numbers a text states, each with its sign. A digit of an identifier such as TK-301 is no number."""
-    return _numbers(_NAME.sub(lambda found: " " if _identifier(found[0]) else found[0], _dates_as_numbers(text)))
+    return {value for kind, value in tokens(text) if kind == "number"}
 
 
 def identifiers_in(text: str) -> set[str]:
     """Return the identifiers of a text in small letters."""
-    return {name.lower() for found in _NAME.findall(_DATE.sub(" ", text)) if (name := _identifier(found))}
+    return {value for kind, value in tokens(text) if kind == "name"}
 
 
 def _parts_of(names: Iterable[str]) -> set[str]:
@@ -181,9 +214,9 @@ def _flat(text: str) -> str:
 
 
 def _states(text: str, value: str) -> bool:
-    """Tell whether a text holds a value word for word, with the sign of a number in front of it."""
-    text, value = (_flat(_SIGN.sub(" minus ", tidy(given))) for given in (text, value))
-    return re.search(rf"(?<![0-9a-z])(?<!minus ){re.escape(value)}(?![0-9a-z])", text) is not None
+    """Tell whether a text holds the tokens of a value in one piece. So 5 C is not in 2.5 C, and not in TK-5 C."""
+    held, wanted = tokens(text), tokens(value)
+    return bool(wanted) and any(held[start:start + len(wanted)] == wanted for start in range(len(held) - len(wanted) + 1))
 
 
 def _odd_characters(text: str, known: str) -> bool:
@@ -198,8 +231,9 @@ def leaks(text: str, doc: Mapping[str, Any]) -> list[str]:
     found = [HIDDEN_MARKER] if any(marker in low for marker in v1.HIDDEN_TRUTH_FORBIDDEN_MARKERS) else []
     found += [f"it holds future token {place}" for place, token in enumerate(rules.get("forbidden_future_tokens") or [], 1)
               if _flat(token) in flat]
-    dated = _dates_as_numbers(text)
-    shown = {number.copy_abs() for number in _numbers(dated) | numbers_in(text)}
+    # A number from after the cutoff may not stand inside a date or an identifier either.
+    digits = {Decimal(number.replace(",", "")) for number in _ONE_NUMBER.findall(tidy(text))}
+    shown = digits | {number.copy_abs() for number in numbers_in(text)}
     found += [f"it holds future number {place}" for place, number in enumerate(rules.get("forbidden_future_numbers") or [], 1)
               if Decimal(str(number)).copy_abs() in shown]
     return found
@@ -239,7 +273,7 @@ def brief_problems(doc: Mapping[str, Any]) -> list[str]:
         for key in spec["facts_to_cite"]:
             if key not in facts:
                 found.append(f"{key} is to be cited and is no fact")
-            elif type(facts[key]) not in (int, float, str) or not str(facts[key]).strip():
+            elif type(facts[key]) not in (int, float, str) or not tokens(str(facts[key])):
                 found.append(f"{key} is to be cited and is neither a number nor text")
         if found:
             return found
@@ -312,20 +346,39 @@ def answer_object(text: str) -> dict[str, Any]:
     return found
 
 
-def _thinks_around(text: str) -> bool:
-    """Tell whether an answer that is not one JSON object thinks before or after its braces.
+def _thinks(text: str, at_any_length: bool = True) -> bool:
+    """Tell whether text outside the asked fields thinks. It counts from 60 characters on, and at any length when it thinks aloud."""
+    text = " ".join(re.sub(r"```(?:json)?", " ", tidy(text), flags=re.I).split())
+    return at_any_length and len(text) >= 60 or _ALOUD.search(text) is not None
 
-    Such text counts from 60 characters on, and at any length when it thinks aloud. What follows the last brace of
-    an answer that was cut off is a piece of the document, so there only thinking aloud counts.
+
+def _thinks_around(text: str) -> bool:
+    """Tell whether an answer that is not one JSON object thinks before or after the object.
+
+    A brace in a sentence, as in {ART-01}, starts no object. What follows the last brace of an answer that was cut
+    off is a piece of the document, so there only thinking aloud counts.
     """
-    first = text.find("{")
+    start = _OBJECT_START.search(text)
+    if start is None:
+        return _thinks(text)
+    first = start.start()
     try:
-        end, whole = json.JSONDecoder().raw_decode(text, first)[1] if first >= 0 else len(text), True
+        end, whole = json.JSONDecoder().raw_decode(text, first)[1], True
     except (ValueError, RecursionError):
-        end, whole = text.rfind("}") + 1 or len(text), False
-    before, after = (" ".join(re.sub(r"```(?:json)?", " ", tidy(piece), flags=re.I).split())
-                     for piece in (text if first < 0 else text[:first], text[end:]))
-    return len(before) >= 60 or whole and len(after) >= 60 or any(_ALOUD.search(piece) for piece in (before, after))
+        end, whole = max(text.rfind("}") + 1, first), False
+    return _thinks(text[:first]) or _thinks(text[end:], whole)
+
+
+def thinks_outside(answer: Mapping[str, Any], asked: Iterable[str]) -> bool:
+    """Tell whether a field that nobody asked for holds thinking. ``asked`` names the keys of the answer.
+
+    A narrative under a wrong key is a document, not thinking. It is refused in another place.
+    """
+    asked = set(asked)
+    extra = [(key, value) for key, value in answer.items() if key not in asked and shape_problems(value)]
+    extra += [(key, value) for name in asked & set(answer) if isinstance(answer[name], Mapping)
+              for key, value in answer[name].items() if key not in _NARRATIVE_KEYS]
+    return any(_THINKING_KEY.search(key) or _thinks(" ".join(strings(value))) for key, value in extra)
 
 
 def reasoning_leaks(text: str, reasoning: str) -> bool:
@@ -361,7 +414,7 @@ def narrative_problems(doc: Mapping[str, Any], narrative: Any) -> list[str]:
         found.append(THINKING)
     if tidy(narrative) != narrative or _odd_characters(prose, brief):
         found.append("a digit or a punctuation mark in it is not plain")
-    shown, known = numbers_in(prose), numbers_in(brief) | _numbers(" ".join(re.sub(r"[^0-9]+", " ", key) for key in _keys(spec)))
+    shown, known = numbers_in(prose), numbers_in(brief) | {Decimal(number) for key in _keys(spec) for number in re.findall("[0-9]+", key)}
     unknown = [f"the number {number} is not in the brief" for number in sorted(shown - known)]
     unknown += [f"the identifier {name} is not in the brief" for name in sorted(identifiers_in(prose) - _parts_of(identifiers_in(brief)))]
     found += dict.fromkeys(NOT_IN_THE_BRIEF if _repeats(problem, doc) else problem for problem in unknown)

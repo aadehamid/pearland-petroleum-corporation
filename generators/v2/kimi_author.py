@@ -32,7 +32,7 @@ from generators.ppc018_world_alignment import canonical_json_sha256
 from generators.v2 import kimi_guards as guards
 from generators.v2.kimi_answers import (PROMPT_TEMPLATE_VERSION, SAFE_ID, THINKING, answer_object, brief_problems, build_prompt,
                                         corrective_note, facts_sha256, fit_to_tell, leaves_room, narrative_problems,
-                                        read_narrative, reasoning_leaks, shape_problems, strings, thinking_marks)
+                                        read_narrative, reasoning_leaks, shape_problems, strings, thinking_marks, thinks_outside)
 from generators.v2.kimi_guards import Caps, Usage
 
 CACHE_DIR_VARIABLE = "PPC_KIMI_CACHE_DIR"
@@ -164,6 +164,17 @@ def parse_stream(stdout: str) -> CallResult:
     empty = not text.strip()
     return CallResult(text, "\n".join(thoughts), _total(usages), _agreed(models, guards.is_author_model),
                       failure=guards.TRANSIENT if empty else "", message="the CLI returned no answer" if empty else "", ran=ran)
+
+
+def _said_by_the_cli(stdout: str) -> str:
+    """Return the lines of the output that are not the model's, because an answer may hold a number such as 429 or 401."""
+    def of_the_model(line: str) -> bool:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return False
+        return isinstance(event, dict) and (event.get("role") == "assistant" or "usage" in event)
+    return "\n".join(line for line in stdout.splitlines() if not of_the_model(line))
 
 
 def take_session(home: Path, work_name: str) -> dict[str, Any]:
@@ -302,7 +313,7 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
             except subprocess.TimeoutExpired:
                 return CallResult(failure=guards.TRANSIENT, message=TOOK_TOO_LONG, ran=True)
         if done.returncode != 0:
-            message = (done.stderr or done.stdout)[-2000:]
+            message = "\n".join(part.strip()[-2000:] for part in (done.stderr, _said_by_the_cli(done.stdout)) if part.strip())
             return replace(parse_stream(done.stdout), failure=guards.failure_class(message, False), message=message)
         return parse_stream(done.stdout)
 
@@ -311,8 +322,8 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
 
 def require_version(version: Any) -> None:
     """Refuse a run whose entries could not be kept, before any call is paid."""
-    if _name(version) is None:
-        raise AuthoringError("The version of the CLI is not known")
+    if not guards.is_text(version):
+        raise AuthoringError("The version of the CLI is not known, or has a space or a line end around it")
 
 
 def provenance_header(version: str, template: str, facts_sha: str, resolved: str | None) -> dict[str, Any]:
@@ -648,14 +659,15 @@ class Caller:
             report.warned = report.warned or guards.chunk_state(report.spent) != "OK"
             if answered:
                 report.answers.append((result.effort, result.resolved_model_id))
-            if self._too_many_failures(result.failure, usage):
+            too_many = self._too_many_failures(result.failure, usage)
+            if result.failure == guards.FATAL:  # first, because waiting does not mend it
+                self.halt(REFUSED)
+                continue
+            if too_many:
                 self.halt(RESUME_LATER)
                 continue
             if not result.failure:
                 return result
-            if result.failure == guards.FATAL:
-                self.halt(REFUSED)
-                continue
             if result.failure == guards.WINDOW_EXHAUSTED:
                 self.halt(RESUME_LATER)
                 continue
@@ -794,13 +806,16 @@ class KimiAuthor:
             broken = [f"the answer is no JSON object ({exc})"]
         else:
             broken = ["the answer has no object for it"]
-        leaked = reasoning_leaks(result.text, result.reasoning)
+        asked = {doc["artifact_id"] for doc in group}
+        leaked = reasoning_leaks(result.text, result.reasoning) or thinks_outside(answer, asked)
         report.reasoning_leaks += leaked
         failed = []
         for doc in group:
             name = doc["artifact_id"]
             given = answer.get(name)
             narrative, problems = read_narrative(doc, given) if name in answer else ({}, list(broken))
+            if set(answer) - asked:
+                problems.append("the answer holds a key that nobody asked for")
             if leaked and THINKING not in problems:
                 problems.append(THINKING)
             if problems:
@@ -895,7 +910,7 @@ def author_hidden_ledger(caller: Caller, store: CacheStore, *, version: str, con
         except ValueError:
             answer = None
         problems = ledger_problems(answer, decision_ids, artifact_ids)
-        if reasoning_leaks(result.text, result.reasoning):
+        if reasoning_leaks(result.text, result.reasoning) or thinks_outside(answer or {}, _LEDGER_KEYS):
             report.reasoning_leaks += 1
             problems.append(THINKING)
         if not problems:

@@ -151,6 +151,7 @@ SUITES = {
                      ("numpy", "scipy", "pyyaml", "pyomo", "highspy", "crosshair-tool", "z3-solver"),
                      ("generators/v2/kimi_guards.py", "generators/v2/kimi_answers.py", "generators/v2/kimi_author.py",
                       "generators/v2/kimi_cache_sync.py", "generators/v2/kimi_gate0.py", "generators/v2/kimi_pilot.py", "generators/ppc018_kimi_author.py",
+                      "generators/ppc018_world_alignment.py",
                       "generators/ppc018_corpus_catalog.py", "evaluations/v2_r2_prefix_map.py",
                       "scripts/wm2_06_mutation_controls.py", "scripts/wm2_mutation_controls.py",
                       "verification/crosshair/check_wm2_kimi.py", "verification/crosshair/contracts.toml")),

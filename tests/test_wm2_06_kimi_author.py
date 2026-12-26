@@ -5,6 +5,8 @@ import dataclasses
 import io
 import json
 import os
+import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -224,6 +226,7 @@ class CapTests(Case):
         ledger.close_call(g.Usage(10, 0, 20))
         resumed = self.open_ledger(g.PILOT_RUN)
         self.assertEqual((resumed.spent, resumed.in_flight), (g.Usage(10, 0, 20).plus(g.CUT_OFF_CALL), 0))
+        self.assertEqual(self.open_ledger(g.PILOT_RUN).spent, resumed.spent, "the charge was made twice")
 
     def test_a_part_of_the_tokens_does_not_lower_the_charge_of_a_cut_off_call(self) -> None:
         for seen, charge in ((None, g.CUT_OFF_CALL), (g.Usage(100, 40, 7), g.CUT_OFF_CALL), (g.Usage(25_000, 0, 10_000), g.CUT_OFF_CALL),
@@ -350,6 +353,20 @@ class RetryTests(Case):
             caller.halt(second)
             self.assertEqual(caller.stopped, kept, (first, second))
 
+    def test_a_wrong_model_after_five_failures_is_a_refusal(self) -> None:
+        docs = [brief(f"ART-{n:02d}") for n in range(24)]
+        down, paid = failure(g.TRANSIENT, "socket closed"), ka.CallResult(failure=g.RATE_LIMITED, message="429", ran=True)
+        for number, (before, last) in enumerate(((down, answered("{}", resolved_model_id="k3")), (paid, answered("{}", effort="max")),
+                                                 (down, failure(g.FATAL, "401")))):
+            self.root = self.root / str(number)
+            script = Script(before, before, before, before, last)
+            report = self.author(script, workers=1).run(docs)
+            self.assertEqual((report.status, report.exit_code, len(script.prompts)), (ka.REFUSED, 5, 5), number)
+        caller = self.author(Script(failure(g.FATAL, "401"))).caller
+        caller._failed_in_a_row = 5  # another worker saw the fifth failure while this call was open
+        caller.call("x", ka.ChunkReport("late"))
+        self.assertEqual(caller.stopped, ka.REFUSED)
+
     def test_a_failure_before_the_answer_says_nothing_about_the_author(self) -> None:
         for number, kind in enumerate((g.RATE_LIMITED, g.TRANSIENT)):
             self.root = self.root / str(number)
@@ -441,13 +458,36 @@ class AnswerCheckTests(Case):
     def test_a_number_is_read_with_its_sign_and_its_whole_form(self) -> None:
         for text, numbers in (("-8.0 C", ["-8"]), ("(+8.0)", ["8"]), ("minus 8", ["-8"]), ("-$5", ["-5"]), (".5", ["0.5"]), ("8.4e1", ["84"]),
                               ("1,2", ["1", "2"]), ("64,200 bbl", ["64200"]), ("12,3456", ["12", "3456"]), ("5-10", ["5", "10"]),
-                              ("TK-301 and LOT_44", []), ("Unit 5A", ["5"]), ("2028-04-01T05:30:00.000000Z", ["2028", "4", "1", "5", "30", "0"])):
+                              ("TK-301 and LOT_44", []), ("Unit 5A", ["5"]), ("2028-04-01T05:30:00.000000Z", ["2028", "4", "1", "5", "30", "0"]),
+                              ("1e-05", ["0.00001"]), ("-8.4e-06 of it", ["-0.0000084"]), ("8.5-PPM", ["8.5"]), ("8.4ppm", ["8.4"]), ("180,000-bbl", ["180000"]),
+                              ("5-64,200", ["5", "64200"]), ("minus  8", ["-8"]), ("minus\n8", ["-8"]), ("negative $5", ["-5"]), ("\u22128", ["-8"]),
+                              ("a 5-7-day hold", ["5", "7"]), ("_8.5_", ["8.5"]), ("08:30", ["8", "30"]), ("510.P-0412", []), ("version 1.2.3", [])):
             self.assertEqual(an.numbers_in(text), {Decimal(number) for number in numbers}, text)
+
+    def test_every_digit_is_read_as_a_number_or_as_part_of_an_identifier(self) -> None:
+        draw = random.Random(269)
+        pieces = ["0", "5", "42", "301", ".", ",", "-", "_", " ", "e", "E", "A", "ppm", "TK", "$", "%", ")", "+", "minus ", "\n", "2028-04-01", "T05:30Z"]
+        for _ in range(20_000):
+            text = "".join(draw.choice(pieces) for _ in range(draw.randint(1, 9)))
+            read = list(an._TOKEN.finditer(text))
+            self.assertEqual(sum(len(re.findall("[0-9]", token[0])) for token in read), len(re.findall("[0-9]", text)), repr(text))
+            for token in read:
+                if re.search("[0-9]", token[0]):
+                    self.assertTrue(an.numbers_in(token[0]) or an.identifiers_in(token[0]), repr((text, token[0])))
+        for _ in range(5_000):
+            value = draw.choice((-1, 1)) * round(draw.random() * 10 ** draw.randint(-9, 9), draw.randint(0, 12))
+            for text in (str(value), f"It is {value} ppm.", f"({value})"):
+                self.assertEqual({number + 0 for number in an.numbers_in(text)}, {Decimal(str(value)) + 0}, text)
 
     def test_another_form_of_a_number_does_not_pass(self) -> None:
         for text in ("Sulfur is -8.4 ppm.", "Sulfur is minus 8.4 ppm.", "Sulfur is .5 ppm.", "Sulfur is 8.4e1 ppm.", "Read 8.4,71.6 there.",
                      "Sulfur is \uff18.\uff14 ppm.", "Sulfur is \u00bd ppm.", "It is \u2011\u200b8.4 ppm."):
             self.assertTrue(ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
+        small = brief()
+        small["knowledge_state"]["structured_facts"]["fraction"] = 8.4e-06
+        small["validation_guards"]["required_fact_keys"] = ["fraction"]
+        for text, sound in (("It is 8.4e-06.", True), ("It is 0.0000084.", True), ("It is 8.0.", False), ("It is low.", False)):
+            self.assertEqual(ka.narrative_problems(small, narrative(bullet_points=[text, "Hold."])) == [], sound, text)
         cold = brief()
         cold["knowledge_state"]["structured_facts"]["cloud_point_c"] = -8.0
         cold["validation_guards"]["required_fact_keys"] = ["cloud_point_c"]
@@ -463,19 +503,24 @@ class AnswerCheckTests(Case):
     def test_a_tag_that_starts_with_digits_or_has_dots_is_an_identifier(self) -> None:
         for text, names in (("510-P-0412 runs", {"510-p-0412"}), ("pump 1-K-05", {"1-k-05"}), ("REFA.DHT.FI_5101.PV reads", {"refa.dht.fi_5101.pv"}),
                             ("See TK-301. Hold.", {"tk-301"}), ("a 24-hour hold", set()), ("the TK-301-related work", {"tk-301"}),
-                            ("LOT-2028-04-01", {"lot-2028-04-01"}), ("5-10 days", set())):
+                            ("LOT-2028-04-01", {"lot-2028-04-01"}), ("5-10 days", set()), ("5A.FI_5101.PV", {"5a.fi_5101.pv"}), ("Unit 5A", {"5a"}),
+                            ("510.FI_5101.PV", {"510.fi_5101.pv"}), ("FI_5101_val", {"fi_5101_val"}), ("TK-301_bypass", {"tk-301_bypass"}),
+                            ("2028-04-01-A", {"2028-04-01-a"}), ("8.5-PPM", set()), ("8.4ppm", set())):
             self.assertEqual(an.identifiers_in(text), names, text)
         self.assertEqual((an.numbers_in("a 24-hour hold"), an.numbers_in("510-P-0412")), ({Decimal(24)}, set()))
         doc = brief()
-        doc["entity_refs"] += ["510-P-0412", "REFA.DHT.FI_5101.PV"]
+        doc["entity_refs"] += ["510-P-0412", "REFA.DHT.FI_5101.PV", "Unit 5A"]
         for text, sound in (("Pump 510-P-0412 runs.", True), ("Pump 510-K-0412 runs.", False), ("Pump 1-K-05 runs.", False), ("Wait 412 hours.", False),
                             ("Tag REFA.DHT.FI_5101.PV is steady.", True), ("Tag FI_5101.PV is steady.", True), ("Tag FI_5101 is steady.", True),
-                            ("Tag REFA.HCU.FI_5101.PV is steady.", False), ("Tag REFA.DHT.FI_5101.SP is steady.", False)):
+                            ("Tag 4B.FI_5101.PV is steady.", False), ("Tag FI_5101_val is steady.", False), ("The TK-301_bypass is open.", False),
+                            ("Unit 5A runs.", True), ("Unit 4B runs.", False), ("Tag REFA.HCU.FI_5101.PV is steady.", False), ("Tag REFA.DHT.FI_5101.SP is steady.", False)):
             self.assertEqual(ka.narrative_problems(doc, narrative(bullet_points=[text, "Hold."])) == [], sound, text)
 
     def test_a_text_fact_keeps_its_sign(self) -> None:
         for value, text, sound in (("-5.0 C", "It is -5.0 C.", True), ("-5.0 C", "It is minus 5.0 C.", True), ("-5.0 C", "It is 5.0 C.", False),
-                                   ("-5.0 C", "It is +5.0 C.", False), ("5.0 C", "It is -5.0 C.", False), ("5.0 C", "It is 5.0 C.", True)):
+                                   ("-5.0 C", "It is +5.0 C.", False), ("5.0 C", "It is -5.0 C.", False), ("5.0 C", "It is 5.0 C.", True),
+                                   ("5.0 C", "It is negative  5.0 C.", False), ("5 C", "It fell 2.5 C.", False), ("200 bbl", "It holds 64,200 bbl.", False),
+                                   ("8", "It is 8.4.", False), ("5 C", "See TK-5 C.", False), ("5 C", "It is 5-C cold.", True), ("200 bbl", "It holds 200 bbl.", True)):
             doc = brief()
             doc["knowledge_state"]["structured_facts"].update(cloud_point=value)
             doc["validation_guards"]["required_fact_keys"] = ["cloud_point"]
@@ -609,6 +654,17 @@ class AnswerCheckTests(Case):
             self.assertIn(ka.THINKING, ka.narrative_problems(brief(), narrative(bullet_points=[text, "Hold."])), text)
 
 
+    def test_a_field_that_nobody_asked_for_is_refused(self) -> None:
+        aloud, plain = "I should keep that value out of this memo.", "Two entries follow."
+        sound = {"ART-01": narrative()}
+        for number, (answer, leaks) in enumerate((({"reasoning": "Two entries.", **sound}, 1), ({"notes": aloud, **sound}, 1), ({"notes": plain, **sound}, 0),
+                                                  ({"notes": "word " * 13, **sound}, 1), ({"ART-99": narrative(), **sound}, 0),
+                                                  ({"ART-01": narrative(thought=plain)}, 1), ({"ART-01": narrative(title=plain)}, 0))):
+            self.root = self.root / str(number)
+            script = Script(answered(answer, g.Usage(1, 0, 1)), good)
+            report = self.author(script).run([brief()])
+            self.assertEqual((report.status, report.reasoning_leaks, len(script.prompts)), (ka.COMPLETE, leaks, 2), list(answer))
+
     def test_text_around_the_object_is_refused(self) -> None:
         sound = json.dumps({"ART-01": narrative()})
         for text in (sound, f"\n{sound}\n", f"```json\n{sound}\n```", f"```\n{sound}\n```"):
@@ -617,7 +673,8 @@ class AnswerCheckTests(Case):
         long = "The analyst would not know the retest result yet, so that value stays out of the memo."
         for text, leaked in ((f"{aloud}\n{sound}", True), (f"{sound}\n{aloud}", True), (f"{long}\n```json\n{sound}\n```", True), (aloud, True),
                              ("First check as_of_cutoff_utc.", True), (f"Here it is:\n{sound}", False), (sound[:-1], False), (sound[:-30], False),
-                             (sound + sound, True), ("[" * 100_000, True), ("[" * 9, False), ("[1]", False), ('{"a": NaN}', False), ('{"a": 1, "a": 2}', False)):
+                             (sound + sound, True),
+                             (f"For {{ART-01}}: {long}\n{sound}", True), (f"Note {{ART-01}}: {long}", True), (f"Use {{ART-01}}:\n{sound}", False), ("[" * 100_000, True), ("[" * 9, False), ("[1]", False), ('{"a": NaN}', False), ('{"a": 1, "a": 2}', False)):
             with self.assertRaises(ValueError, msg=text[:60]):
                 an.answer_object(text)
             self.assertEqual(ka.reasoning_leaks(text, ""), leaked, text[:60])
@@ -842,10 +899,13 @@ class HiddenLedgerTests(Case):
         self.root = self.root / "around"
         report, script, _ = self.ask(answered("I should give the outcome.\n" + json.dumps(self.answer()), g.Usage(1, 0, 1)), self.answer())
         self.assertEqual((report.reasoning_leaks, report.problems, len(script.prompts)), (1, {}, 2))
+        self.root = self.root / "beside"
+        report, script, _ = self.ask(answered({"thought": "First the outcome.", **self.answer()}, g.Usage(1, 0, 1)), self.answer())
+        self.assertEqual((report.reasoning_leaks, report.problems, len(script.prompts)), (1, {}, 2))
 
     def test_a_run_whose_entries_could_not_be_kept_pays_nothing(self) -> None:
         script = Script(good)
-        for version in ("", " ", None):
+        for version in ("", " ", None, " 2.11.0", "2.11.0\n"):
             with self.assertRaisesRegex(ka.AuthoringError, "version"):
                 self.author(script, version=version)
         for change in ({"version": ""}, {"run_id": "../x"}, {"run_id": None}):
@@ -1114,6 +1174,15 @@ class LiveCallTests(Case):
                 with mock.patch.object(subprocess, "run", run):
                     got = call("x", 1)
                     self.assertEqual((got.failure, got.usage, got.ran), (kind, g.CUT_OFF_CALL if run is late else None, run is late))
+
+    def test_the_reason_of_a_failure_is_read_from_both_outputs(self) -> None:
+        model = stream("The lot waits 429 hours in usage window 401.")
+        for out, err, kind in (("HTTP 429\n", "a warning", g.RATE_LIMITED), ('{"type": "error", "message": "5-hour usage limit"}\n', "a warning", g.WINDOW_EXHAUSTED),
+                               (model + "\n", "socket closed", g.TRANSIENT), (model + "\n401 Unauthorized\n", "", g.FATAL)):
+            done = subprocess.CompletedProcess([], 1, out, err)
+            with mock.patch.object(ka, "_find_cli", return_value="kimi"), mock.patch.object(subprocess, "run", return_value=done):
+                call = ka.live_transport(allow_live=True, environ={"KIMI_CODE_HOME": str(self.root / "home")})
+                self.assertEqual(call("x", 1).failure, kind, (out, err))
 
     def test_a_long_prompt_is_not_sent(self) -> None:
         script = Script(good)

@@ -44,6 +44,10 @@ REQUIRED = NAMED_BY_THE_ISSUE | {
     "paid-refusals-not-counted", "refusal-hidden-by-an-earlier-stop", "report-repeats-a-secret-of-a-sibling",
     "unreadable-entry-stops-the-run", "linked-entry-read", "linked-entry-sent", "version-not-checked-before-paying",
     "receipt-written-after-the-run-is-let-go",
+    "small-number-read-as-a-tag", "digit-that-nobody-reads", "part-of-a-number-cited", "sign-word-with-two-spaces-ignored",
+    "end-of-a-tag-dropped", "unit-with-a-letter-not-a-tag", "field-nobody-asked-for-accepted",
+    "thinking-in-another-field-not-counted", "thinking-beside-the-ledger-not-counted", "brace-in-a-sentence-starts-the-object",
+    "refusal-hidden-by-the-fifth-failure", "reason-on-the-other-output-ignored", "answer-read-as-a-reason",
 }
 
 
