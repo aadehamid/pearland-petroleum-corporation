@@ -12,15 +12,15 @@
           "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_06_kimi_author tests.test_wm2_06_kimi_gate0 tests.test_wm2_06_mutation_controls",
-          "scope": "138 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
+          "scope": "143 tests with a stand-in for the Kimi CLI. The model rule, the caps of the full, Branch and pilot runs, the backoff, the three attempts, the checks of an answer against its brief, the reading of a CLI session, the cache header, the two bucket prefixes, the hidden evaluation ledger, the six gates of the pilot and the pilot command. Two of the tests hold the table of the negative controls and run every one of them once more.",
           "assumptions": [
-            "No test calls Kimi. That the real CLI writes the session records the tests assume was read from sessions already on the build machine and is not shown by this check.",
-            "The output limit counts 2,000 tokens for what the CLI adds to a prompt. That figure is an assumption until the pilot measures it.",
+            "No test calls Kimi. That the real CLI writes the session records the tests assume was seen in the live pilots of 2026-12-26 and is not shown by this check.",
+            "The output limit counts 2,000 tokens for what the CLI adds to a prompt. That figure is an assumption.",
             "The bucket is a stand-in that keeps files in memory. No R2 bucket is written.",
             "The code reads the settings of the CLI and the names of the environment variables to see that a call uses the subscription login. Whether the account of that login may charge extra usage is a setting of the account that no file here shows.",
             "The numbers of a brief and the forbidden facts are examples written by the coding agent.",
             "The checks compare sets of numbers and names. A number that is right for another fact of the same brief, a number written in words, a fact that is denied, and minus with another word between it and its number are not noticed.",
-            "Thinking text inside a field of a document is noticed only when it has a mark of thinking, names a field of the prompt or copies a line of the thinking the CLI recorded. Marks, tags and spaces inside a phrase do not hide it, and a phrase from after the cutoff is found the same way. The checks look for the slips of a model and not for a text made to deceive them. Markup that the brief does not hold is refused, whatever it hides. When the CLI records no thinking, a line such as I should wait passes. An answer with any text around the JSON object, or with a key or an object outside the form that was asked for, is refused. It is counted, and the reasoning gate of the pilot then stays NOT_ESTABLISHED."
+            "Thinking text inside a field of a document is noticed only when it has a mark of thinking, names a field of the prompt or copies a line of the thinking the CLI recorded. Marks, tags and spaces inside a phrase do not hide it, and a phrase from after the cutoff is found the same way. The checks look for the slips of a model and not for a text made to deceive them. Markup that the brief does not hold is refused, whatever it hides. When the CLI records no thinking, a line such as I should wait passes. A line of the thinking that is a draft of the document in quotation marks does not count, so thinking written inside quotation marks and then copied passes, unless it speaks of the task. An answer with any text around the JSON object, or with a key or an object outside the form that was asked for, is refused. It is counted, and the reasoning gate of the pilot then stays NOT_ESTABLISHED."
           ],
           "control_required": true,
           "inputs": {
@@ -119,7 +119,7 @@
           "version": "the committed revision of the script, with pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, pyomo 6.11.0, highspy 1.16.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_06_mutation_controls --evidence <folder>",
-          "scope": "153 single changes applied one at a time to a disposable copy: 139 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
+          "scope": "162 single changes applied one at a time to a disposable copy: 148 must make a named test fail by assertion and print the text that ties the failure to the claim, and 14 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The first ones are the six the ticket names: a fact from after the cutoff, a changed digit, thinking text, a model that may not write, a missing provenance field and a rate limit that changes the prompt.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault."
@@ -186,7 +186,7 @@
           "configuration": "python3 -m generators.v2.kimi_pilot --briefs <file> --hidden-context <file> --run-dir <folder> --live",
           "scope": "The one pilot of 12 documents and one hidden ledger, capped at 300,000 tokens, 1.00 US dollar and 15 minutes, judged by six gates.",
           "assumptions": [
-            "Not run in this change. It waits for the 12 briefs of issue 268, and issue 269 stays open until its receipt is recorded.",
+            "Not run on this commit. Three pilots ran on earlier commits of the branch and none passed all six gates. Issue 269 stays open until a pilot passes and its receipt is recorded.",
             "Until it passes, whether the full corpus fits under 46.00 US dollars of API-equivalent usage is not established and no bulk run may start."
           ],
           "control_required": false,
