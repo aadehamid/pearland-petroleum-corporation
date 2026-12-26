@@ -22,6 +22,6 @@ First differing element 0:
 Diff is 2952 characters long. Set self.maxDiff to None to see it. : ART-01
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.007s
+Ran 1 test in 0.008s
 
 FAILED (failures=1)

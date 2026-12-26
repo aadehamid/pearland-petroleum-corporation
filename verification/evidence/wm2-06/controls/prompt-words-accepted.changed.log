@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 'the answer holds thinking text' not found in [] : The as_of_cutoff_utc is near.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.003s
+Ran 1 test in 0.011s
 
 FAILED (failures=1)

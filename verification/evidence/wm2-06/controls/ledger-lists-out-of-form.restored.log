@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_thinking_text_in_the_ledger_is_counted (tests.test_wm2_06_kimi_author.HiddenLedgerTests.test_thinking_text_in_the_ledger_is_counted) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.030s
+Ran 1 test in 0.029s
 
 OK

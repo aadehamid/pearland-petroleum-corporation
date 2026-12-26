@@ -21,9 +21,9 @@ First differing element 0:
 
 + (3, [])
 - (1,
--  [PosixPath('<tmp>/tmpq_lm1er8/ledger/by_doc/PILOT-1__kimi-code_k3.1-pro__559c60327b11.json')]) : {'decisions_hidden': [{'decision_id': 'DEC-0001', 'canonical_rationale': 'r', 'actual_outcome_summary': 'o'}], 'contradictions_hidden': [{'contradiction_id': 'C1', 'classification': 'c', 'summary': 's', 'artifact_ids': ['ART-99'], 'true_resolution': 't'}], 'golden_evaluation_questions': [{'question_id': 'Q1', 'as_of_utc': '2028-04-01T05:00:00Z', 'question': 'q', 'expected_answer_summary': 'a', 'expected_evidence_artifacts': ['ART-01']}]}
+-  [PosixPath('<tmp>/tmpcvl8fqd6/ledger/by_doc/PILOT-1__kimi-code_k3.1-pro__559c60327b11.json')]) : {'decisions_hidden': [{'decision_id': 'DEC-0001', 'canonical_rationale': 'r', 'actual_outcome_summary': 'o'}], 'contradictions_hidden': [{'contradiction_id': 'C1', 'classification': 'c', 'summary': 's', 'artifact_ids': ['ART-99'], 'true_resolution': 't'}], 'golden_evaluation_questions': [{'question_id': 'Q1', 'as_of_utc': '2028-04-01T05:00:00Z', 'question': 'q', 'expected_answer_summary': 'a', 'expected_evidence_artifacts': ['ART-01']}]}
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.018s
+Ran 1 test in 0.014s
 
 FAILED (failures=1)

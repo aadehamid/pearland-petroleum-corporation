@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_entry_edited_by_hand_is_checked_again (tests.test_wm2_06_kimi_author.CacheTests.test_an_entry_edited_by_hand_is_checked_again) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.019s
+Ran 1 test in 0.023s
 
 OK

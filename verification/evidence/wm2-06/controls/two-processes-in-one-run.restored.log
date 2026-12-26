@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_one_process_holds_a_run (tests.test_wm2_06_kimi_author.CapTests.test_one_process_holds_a_run) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 1.535s
+Ran 1 test in 1.387s
 
 OK

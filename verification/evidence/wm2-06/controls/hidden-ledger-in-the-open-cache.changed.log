@@ -21,6 +21,6 @@ Traceback (most recent call last):
 AssertionError: "hidden cache only" does not match "The observable cache does not take this entry: the entry belongs to the other cache"
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.006s
+Ran 1 test in 0.005s
 
 FAILED (failures=1)

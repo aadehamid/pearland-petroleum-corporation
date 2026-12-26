@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_transport_that_raises_is_charged_a_whole_allowance (tests.test_wm2_06_kimi_author.RetryTests.test_a_transport_that_raises_is_charged_a_whole_allowance) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.006s
 
 OK

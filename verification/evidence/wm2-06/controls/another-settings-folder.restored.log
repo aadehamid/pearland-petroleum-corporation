@@ -1,0 +1,13 @@
+control: another-settings-folder
+claim: The CLI reads the settings folder that was checked
+file: generators/v2/kimi_author.py
+stage: restored
+detector: tests.test_wm2_06_kimi_author.LiveCallTests.test_the_cli_reads_the_settings_folder_that_was_checked
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_cli_reads_the_settings_folder_that_was_checked (tests.test_wm2_06_kimi_author.LiveCallTests.test_the_cli_reads_the_settings_folder_that_was_checked) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+OK

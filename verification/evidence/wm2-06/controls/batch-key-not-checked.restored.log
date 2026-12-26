@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_brief_that_leaks_is_never_sent (tests.test_wm2_06_kimi_author.AnswerCheckTests.test_a_brief_that_leaks_is_never_sent) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.032s
+Ran 1 test in 0.025s
 
 OK

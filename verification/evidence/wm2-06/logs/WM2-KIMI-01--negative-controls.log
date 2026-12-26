@@ -1,6 +1,6 @@
 check: WM2-KIMI-01/negative-controls
-revision: 1006ba0bf38157c9c6c5f0362885b919a851f83c
-command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-9d9td924/controls
+revision: ce0639b277146b4197d2676201a0c9393e2869b0
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with pyomo==6.11.0 --with highspy==1.16.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_06_mutation_controls --evidence <tmp>/wm2-06-evidence-ho0q58p6/controls
 exit code: 0
 --- stdout ---
   ok    future-token-accepted · A brief that holds a fact from after the cutoff is never sent
@@ -21,6 +21,7 @@ exit code: 0
   ok    no-subscription-login · A provider without the subscription login stops a live call
   ok    another-service · A live call goes to the subscription service only
   ok    login-checked-once · The login is checked before each call
+  ok    another-settings-folder · The CLI reads the settings folder that was checked
   ok    payment-is-retried · A call that asks for a payment stops the run
   ok    output-not-capped · Each call has an output cap
   ok    output-cap-over-the-allowance · The output cap keeps a call inside its chunk allowance
@@ -155,7 +156,7 @@ exit code: 0
   ok    linked-entry-sent · An entry that is a link is not uploaded
   ok    version-not-checked-before-paying · A run without a CLI version makes no call
   ok    receipt-written-after-the-run-is-let-go · The receipt is written while the run is held
-152 of 152 negative controls failed before the change was undone and passed after it.
+153 of 153 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_no_cache_lands_in_a_tracked_folder (tests.test_wm2_06_kimi_author.CacheTests.test_no_cache_lands_in_a_tracked_folder) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.016s
 
 OK

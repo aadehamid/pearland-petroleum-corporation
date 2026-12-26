@@ -28,6 +28,6 @@ Usage(input_tokens=25000, cached_tokens=0, output_tokens=10000, measured=False)
 +  'the chunk used its allowance')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.022s
+Ran 1 test in 0.020s
 
 FAILED (failures=1)

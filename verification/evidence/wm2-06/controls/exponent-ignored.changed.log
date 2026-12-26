@@ -19,6 +19,6 @@ Items in the second set but not the first:
 Decimal('84') : 8.4e1
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

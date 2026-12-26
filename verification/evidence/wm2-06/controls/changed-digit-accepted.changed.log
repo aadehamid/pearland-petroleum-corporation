@@ -23,6 +23,6 @@ First extra element 0:
 + ['the number 8.5 is not in the brief']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.003s
 
 FAILED (failures=1)

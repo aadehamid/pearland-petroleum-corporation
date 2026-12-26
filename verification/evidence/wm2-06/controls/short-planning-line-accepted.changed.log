@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not true : I should not name the retest.
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

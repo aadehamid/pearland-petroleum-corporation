@@ -19,6 +19,6 @@ AssertionError: 'HIT' != 'MISS'
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.016s
+Ran 1 test in 0.009s
 
 FAILED (failures=1)
