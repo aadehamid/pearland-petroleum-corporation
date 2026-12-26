@@ -11,13 +11,13 @@ test_oxigraph_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_
 FAIL: test_oxigraph_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1379, in test_oxigraph_returns_exactly_the_hand_written_rows
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1380, in test_oxigraph_returns_exactly_the_hand_written_rows
     self.assertFalse(found, f"Oxigraph does not return the hand-written rows:\n{found}")
 AssertionError: 'lot_states: expected row is missing: (LOT-44 [string], QUALITY_HOLD [string], 1 [integer], False [boolean])\nlot_states: unexpected row: (LOT-44 [string], RELEASED [string], 1 [integer], False [boolean])' is not false : Oxigraph does not return the hand-written rows:
 lot_states: expected row is missing: (LOT-44 [string], QUALITY_HOLD [string], 1 [integer], False [boolean])
 lot_states: unexpected row: (LOT-44 [string], RELEASED [string], 1 [integer], False [boolean])
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.050s
+Ran 1 test in 0.054s
 
 FAILED (failures=1)

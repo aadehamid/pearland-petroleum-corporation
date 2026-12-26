@@ -1,0 +1,13 @@
+control: record-that-is-gone-not-noticed
+claim: Every listed record is in the release graph
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_has_exactly_the_listed_records_with_the_listed_classes (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.225s
+
+OK

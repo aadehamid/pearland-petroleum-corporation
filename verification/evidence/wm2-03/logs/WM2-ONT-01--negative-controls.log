@@ -1,6 +1,6 @@
 check: WM2-ONT-01/negative-controls
-revision: 193ee9795aa3ea02e4113b87d65b7385a1fcb50b
-command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-xlyh7p20/controls --live
+revision: 3b38dacb2c67a00b6fa5ed45cde0394f93bf30f6
+command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-1eg9u1rd/controls --live
 relate --version: Relate v1.4.0
 exit code: 0
 --- stdout ---
@@ -85,6 +85,9 @@ exit code: 0
   ok    property-of-one-class-too-many · The class table allows no class that no record shows
   ok    link-to-a-record-of-any-class · A produced product is a Data Product Binding, so the rules of gate 7 read it
   ok    retyped-record-accepted · No record leaves the rules of its class by taking another class
+  ok    record-list-not-asked · The release build compares the records of the graph with the listed ones
+  ok    record-classes-not-compared · A listed record has exactly the listed classes
+  ok    record-that-is-gone-not-noticed · Every listed record is in the release graph
   ok    product-class-not-read-by-oxigraph · Oxigraph and Relate place only Data Product Bindings
   ok    shape-switched-off-OneValueOneDatatypeOneSpelling · A property no engine reads is reported by the shape OneValueOneDatatypeOneSpelling
   ok    person-written-in-any-spelling · A person identifier has one spelling, so the Python rule and the graph engines read one person
@@ -115,7 +118,7 @@ exit code: 0
   ok    live-row-for-a-probe-without-an-identifier · Relate itself returns no resolution row for a probe that names no native identifier
   ok    live-same-as-list-not-unwound · Relate itself returns one row for each owl:sameAs statement of a record
   ok    live-answer-cut-at-a-line-separator · An answer of Relate is read one line at a time, and a line ends only at a line feed
-111 of 111 negative controls failed before the change was undone and passed after it.
+114 of 114 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

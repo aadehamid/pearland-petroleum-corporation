@@ -11,12 +11,12 @@ test_the_recorded_relate_run_returns_exactly_the_hand_written_rows (tests.test_w
 FAIL: test_the_recorded_relate_run_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_recorded_relate_run_returns_exactly_the_hand_written_rows)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1386, in test_the_recorded_relate_run_returns_exactly_the_hand_written_rows
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1387, in test_the_recorded_relate_run_returns_exactly_the_hand_written_rows
     self.assertFalse(findings(problems), f"the recorded Relate run does not return the hand-written rows:\n{findings(problems)}")
 AssertionError: 'lot_states: the record was made from another text of this query' is not false : the recorded Relate run does not return the hand-written rows:
 lot_states: the record was made from another text of this query
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.043s
+Ran 1 test in 0.045s
 
 FAILED (failures=1)

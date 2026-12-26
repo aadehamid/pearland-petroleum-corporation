@@ -11,7 +11,7 @@ test_the_record_of_the_whole_sweep_is_of_the_present_rules (tests.test_wm2_03_se
 FAIL: test_the_record_of_the_whole_sweep_is_of_the_present_rules (tests.test_wm2_03_semantic_release.SweepTests.test_the_record_of_the_whole_sweep_is_of_the_present_rules)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1987, in test_the_record_of_the_whole_sweep_is_of_the_present_rules
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 2029, in test_the_record_of_the_whole_sweep_is_of_the_present_rules
     self.assertEqual((record["relate_version"], record["provenance_class"]), (sr.RELATE_VERSION, "OBSERVED"))
 AssertionError: Tuples differ: ('1.3.9', 'OBSERVED') != ('1.4.0', 'OBSERVED')
 
@@ -27,6 +27,6 @@ First differing element 0:
 
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.077s
+Ran 1 test in 0.070s
 
 FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: record-classes-not-compared
+claim: A listed record has exactly the listed classes
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_has_exactly_the_listed_records_with_the_listed_classes (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes) ... FAIL
+
+======================================================================
+FAIL: test_the_release_has_exactly_the_listed_records_with_the_listed_classes (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1665, in test_the_release_has_exactly_the_listed_records_with_the_listed_classes
+    self.assertEqual(len(sr.record_problems(graph)), 1, node)
+AssertionError: 0 != 1 : https://w3id.org/ds-bp/ontology/process/DSBP-P-000633
+
+----------------------------------------------------------------------
+Ran 1 test in 0.049s
+
+FAILED (failures=1)

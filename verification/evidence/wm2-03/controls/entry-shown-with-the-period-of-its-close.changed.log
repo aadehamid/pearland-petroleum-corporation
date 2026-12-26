@@ -11,12 +11,12 @@ test_oxigraph__an_entry_of_another_period_is_in_the_close (tests.test_wm2_03_sem
 FAIL: test_oxigraph__an_entry_of_another_period_is_in_the_close (tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__an_entry_of_another_period_is_in_the_close)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1741, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1782, in <lambda>
     setattr(BrokenGateTests, f"test_oxigraph__{slug(name)}", lambda self, name=name: self.sparql_shows(name))
                                                                                      ^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1667, in sparql_shows
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1708, in sparql_shows
     self.rows_show(name, sr.sparql_gate_problems(broken_graph(name), EXPECTED), "Oxigraph", BROKEN_BY_NAME[name].rows)
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1662, in rows_show
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1703, in rows_show
     self.assertEqual(sorted(changed), sorted(wanted), f"{engine}, the queries whose rows changed on: {name}")
 AssertionError: Lists differ: [] != ['close_entries']
 
@@ -28,6 +28,6 @@ First extra element 0:
 + ['close_entries'] : Oxigraph, the queries whose rows changed on: an entry of another period is in the close
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.060s
+Ran 1 test in 0.053s
 
 FAILED (failures=1)

@@ -11,7 +11,7 @@ test_an_assertion_whose_validity_cannot_be_read_leaves_doubt (tests.test_wm2_03_
 FAIL: test_an_assertion_whose_validity_cannot_be_read_leaves_doubt (tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_assertion_whose_validity_cannot_be_read_leaves_doubt)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1161, in test_an_assertion_whose_validity_cannot_be_read_leaves_doubt
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1162, in test_an_assertion_whose_validity_cannot_be_read_leaves_doubt
     self.assertEqual(self.resolve([one, {**other, clock: unread}]), xw.UNRESOLVED,
 AssertionError: 'ppc:unit/5A' != 'UNRESOLVED'
 - ppc:unit/5A

@@ -11,12 +11,12 @@ test_two_terms_with_one_name_in_the_property_graph_are_not_merged (tests.test_wm
 FAIL: test_two_terms_with_one_name_in_the_property_graph_are_not_merged (tests.test_wm2_03_semantic_release.LossReportTests.test_two_terms_with_one_name_in_the_property_graph_are_not_merged)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1793, in test_two_terms_with_one_name_in_the_property_graph_are_not_merged
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1834, in test_two_terms_with_one_name_in_the_property_graph_are_not_merged
     self.assertEqual({(row["predicate"], row["reason"]) for row in lpg["not_projected"]}, {
 AssertionError: Items in the second set but not the first:
 ('http://www.w3.org/1999/02/22-rdf-syntax-ns#type', 'the label already stands for another class') : two terms share one name in the property graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.058s
+Ran 1 test in 0.054s
 
 FAILED (failures=1)

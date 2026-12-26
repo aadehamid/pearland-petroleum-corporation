@@ -1,0 +1,13 @@
+control: record-list-not-asked
+claim: The release build compares the records of the graph with the listed ones
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_the_shapes_accept_under_another_class_stops_the_release
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_the_shapes_accept_under_another_class_stops_the_release (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_the_shapes_accept_under_another_class_stops_the_release) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 18.764s
+
+OK

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__the_reader_owns_a_data_product_that_is_typed_as_a_concept (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_reader_owns_a_data_product_that_is_typed_as_a_concept) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 4.132s
+Ran 1 test in 3.295s
 
 OK

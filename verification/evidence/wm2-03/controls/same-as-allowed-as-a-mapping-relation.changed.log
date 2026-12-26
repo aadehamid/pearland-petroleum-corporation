@@ -11,7 +11,7 @@ test_owl_same_as_is_no_mapping_relation (tests.test_wm2_03_semantic_release.Cros
 FAIL: test_owl_same_as_is_no_mapping_relation (tests.test_wm2_03_semantic_release.CrosswalkTests.test_owl_same_as_is_no_mapping_relation)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1108, in test_owl_same_as_is_no_mapping_relation
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1109, in test_owl_same_as_is_no_mapping_relation
     self.assertNotIn(xw.BANNED_RELATION, schema["properties"]["mapping_relation"]["enum"])
 AssertionError: 'owl:sameAs' unexpectedly found in ['skos:exactMatch', 'skos:closeMatch', 'skos:broadMatch', 'skos:narrowMatch', 'skos:relatedMatch', 'ppcb:identifies', 'ppcb:formerlyIdentified', 'owl:sameAs']
 

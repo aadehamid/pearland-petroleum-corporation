@@ -1,5 +1,5 @@
 check: WM2-ONT-01/semantic-tests
-revision: 193ee9795aa3ea02e4113b87d65b7385a1fcb50b
+revision: 3b38dacb2c67a00b6fa5ed45cde0394f93bf30f6
 command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_03_semantic_release
 relate --version: Relate v1.4.0
 exit code: 0
@@ -427,7 +427,10 @@ test_every_gate_passed_and_the_committed_manifest_is_the_one_the_build_gives (te
 test_the_manifest_is_a_closed_record_that_can_only_say_pass (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_the_manifest_is_a_closed_record_that_can_only_say_pass) ... ok
 test_the_manifest_pins_every_input_by_its_digest (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_the_manifest_pins_every_input_by_its_digest) ... ok
 test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class)
-The two classes that ask least of a record. The record of the whole sweep holds all pairs of classes. ... ok
+The three classes that some record can take in the shapes. The record of the whole sweep holds every class. ... ok
+test_a_record_is_listed_once (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_is_listed_once) ... ok
+test_a_record_the_shapes_accept_under_another_class_stops_the_release (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_the_shapes_accept_under_another_class_stops_the_release) ... ok
+test_the_release_has_exactly_the_listed_records_with_the_listed_classes (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes) ... ok
 test_a_stored_answer_that_was_changed_is_refused (tests.test_wm2_03_semantic_release.StoredAnswerTests.test_a_stored_answer_that_was_changed_is_refused) ... ok
 test_keeping_parsed_queries_changes_no_verdict (tests.test_wm2_03_semantic_release.SweepTests.test_keeping_parsed_queries_changes_no_verdict) ... ok
 test_the_record_of_the_whole_sweep_is_of_the_present_rules (tests.test_wm2_03_semantic_release.SweepTests.test_the_record_of_the_whole_sweep_is_of_the_present_rules) ... ok
@@ -435,7 +438,7 @@ test_the_sampled_changes_are_refused_or_answered_alike (tests.test_wm2_03_semant
 test_the_sweep_changes_every_statement_in_every_way (tests.test_wm2_03_semantic_release.SweepTests.test_the_sweep_changes_every_statement_in_every_way) ... ok
 
 ----------------------------------------------------------------------
-Ran 420 tests in 525.686s
+Ran 423 tests in 508.121s
 
 OK
 

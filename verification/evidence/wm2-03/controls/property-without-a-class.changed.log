@@ -13,7 +13,7 @@ FAIL: test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_s
 A property without a line could be stated under a class whose rules no engine applies.
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1303, in test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1304, in test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph
     self.assertEqual(sorted(properties - free - never - set(subjects)), [], "a property has no line in the class table")
 AssertionError: Lists differ: [rdflib.term.URIRef('https://ppc.local/ontology/bridge#owningProcess')] != []
 
@@ -25,6 +25,6 @@ rdflib.term.URIRef('https://ppc.local/ontology/bridge#owningProcess')
 + [] : a property has no line in the class table
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.025s
+Ran 1 test in 0.024s
 
 FAILED (failures=1)

@@ -11,10 +11,10 @@ test_pyshacl__a_stored_identity_answer_has_another_class_and_merges_a_colliding_
 FAIL: test_pyshacl__a_stored_identity_answer_has_another_class_and_merges_a_colliding_tag (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_stored_identity_answer_has_another_class_and_merges_a_colliding_tag)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1740, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1781, in <lambda>
     setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1658, in shapes_report
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1699, in shapes_report
     self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 AssertionError: Lists differ: ['PropertyBelongsToItsClass'] != ['Gate5ProbeHasOneAnswer', 'PropertyBelongsToItsClass']
 
@@ -30,6 +30,6 @@ First extra element 1:
 + ['Gate5ProbeHasOneAnswer', 'PropertyBelongsToItsClass'] : pyshacl on: a stored identity answer has another class and merges a colliding tag
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.650s
+Ran 1 test in 3.287s
 
 FAILED (failures=1)

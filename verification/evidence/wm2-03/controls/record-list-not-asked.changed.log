@@ -1,0 +1,21 @@
+control: record-list-not-asked
+claim: The release build compares the records of the graph with the listed ones
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_the_shapes_accept_under_another_class_stops_the_release
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_the_shapes_accept_under_another_class_stops_the_release (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_the_shapes_accept_under_another_class_stops_the_release) ... FAIL
+
+======================================================================
+FAIL: test_a_record_the_shapes_accept_under_another_class_stops_the_release (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_a_record_the_shapes_accept_under_another_class_stops_the_release)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1679, in test_a_record_the_shapes_accept_under_another_class_stops_the_release
+    self.assertEqual(len(lines), 1, f"no line about the records on: {path} as {other}")
+AssertionError: 0 != 1 : no line about the records on: exposure/EXP-0001 as Concept
+
+----------------------------------------------------------------------
+Ran 1 test in 6.698s
+
+FAILED (failures=1)

@@ -11,7 +11,7 @@ test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_
 FAIL: test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1496, in test_a_decimal_that_is_no_finite_number_is_no_value
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1497, in test_a_decimal_that_is_no_finite_number_is_no_value
     self.assertNotEqual(sr.row_differences([("A", Decimal(bad))], one, decimal_digits=digits), [], f"{bad} is taken for 1.5")
 AssertionError: [] == [] : Infinity is taken for 1.5
 

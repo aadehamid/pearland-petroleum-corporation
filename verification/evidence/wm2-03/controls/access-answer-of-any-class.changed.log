@@ -11,10 +11,10 @@ test_pyshacl__a_stored_access_answer_has_another_class_and_opens_the_hold_out_da
 FAIL: test_pyshacl__a_stored_access_answer_has_another_class_and_opens_the_hold_out_data (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_stored_access_answer_has_another_class_and_opens_the_hold_out_data)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1740, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1781, in <lambda>
     setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1658, in shapes_report
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1699, in shapes_report
     self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 AssertionError: Lists differ: ['PropertyBelongsToItsClass'] != ['Gate6ProbeHasOneAnswer', 'PropertyBelongsToItsClass']
 
@@ -30,6 +30,6 @@ First extra element 1:
 + ['Gate6ProbeHasOneAnswer', 'PropertyBelongsToItsClass'] : pyshacl on: a stored access answer has another class and opens the hold-out data
 
 ----------------------------------------------------------------------
-Ran 1 test in 3.722s
+Ran 1 test in 3.196s
 
 FAILED (failures=1)

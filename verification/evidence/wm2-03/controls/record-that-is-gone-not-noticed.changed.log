@@ -1,0 +1,28 @@
+control: record-that-is-gone-not-noticed
+claim: Every listed record is in the release graph
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_has_exactly_the_listed_records_with_the_listed_classes (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes) ... FAIL
+
+======================================================================
+FAIL: test_the_release_has_exactly_the_listed_records_with_the_listed_classes (tests.test_wm2_03_semantic_release.RetypedRecordTests.test_the_release_has_exactly_the_listed_records_with_the_listed_classes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1667, in test_the_release_has_exactly_the_listed_records_with_the_listed_classes
+    self.assertEqual(sr.record_problems(graph), [f"record is missing: {node}"])
+AssertionError: Lists differ: [] != ['record is missing: https://w3id.org/ds-bp/ontology/process/DSBP-P-000633']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'record is missing: https://w3id.org/ds-bp/ontology/process/DSBP-P-000633'
+
+- []
++ ['record is missing: https://w3id.org/ds-bp/ontology/process/DSBP-P-000633']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.052s
+
+FAILED (failures=1)

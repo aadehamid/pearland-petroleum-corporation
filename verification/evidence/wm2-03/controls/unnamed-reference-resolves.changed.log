@@ -11,7 +11,7 @@ test_an_accepted_assertion_that_names_nothing_resolves_nothing (tests.test_wm2_0
 FAIL: test_an_accepted_assertion_that_names_nothing_resolves_nothing (tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_accepted_assertion_that_names_nothing_resolves_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1150, in test_an_accepted_assertion_that_names_nothing_resolves_nothing
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1151, in test_an_accepted_assertion_that_names_nothing_resolves_nothing
     self.assertEqual(self.resolve([{**one, "canonical_ref": nameless}]), xw.UNRESOLVED,
 AssertionError: '' != 'UNRESOLVED'
 + UNRESOLVED
